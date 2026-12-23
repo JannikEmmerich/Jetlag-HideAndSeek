@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "engines": {
-    "node": ">=22.12"
+    "node": ">=22.18"
   },
   "workspaces": [
     "packages/*",
@@ -16,7 +16,7 @@
     "start": "node apps/server/dist/main.mjs",
     "check": "node scripts/check.mjs",
     "test": "vitest run",
-    "e2e": "playwright test"
+    "e2e": "node scripts/build.mjs && playwright test"
   },
   "devDependencies": {
     "@playwright/test": "1.63.0",

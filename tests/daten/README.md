@@ -1,0 +1,31 @@
+# Testdaten
+
+Ein kleiner Ausschnitt echter OpenStreetMap-Daten, damit die Tests ohne Netz laufen.
+
+| Datei | Inhalt |
+|---|---|
+| `karlsruhe.osm.pbf` | OSM-Auszug: Linien und Halte der Karlsruher Innenstadt und am Pforzheimer Hauptbahnhof, dazu Orte, Gewässer und Grenzen im Umland |
+| `overpass/*.json.gz` | Vier aufgezeichnete Overpass-Antworten für dasselbe Gebiet in der Innenstadt |
+| `anzahl.json` | Zahl der Elemente im Auszug laut `osmium`, als Gegenprobe für den eigenen PBF-Leser |
+
+Der Auszug stammt von [BBBike](https://download.bbbike.org/osm/bbbike/Karlsruhe/) und hat den
+Stand 19.12.2026. Die Overpass-Antworten sind vom 23.12.2026. Wer etwas wann in OpenStreetMap
+eingetragen hat, ist überall entfernt, ebenso die Gleise und Straßen der Linien.
+
+**Die Daten in diesem Ordner sind © [OpenStreetMap-Mitwirkende](https://www.openstreetmap.org/copyright)
+und stehen unter der [Open Database License (ODbL) 1.0](https://opendatacommons.org/licenses/odbl/1-0/).**
+
+## Neu erzeugen
+
+Nötig ist das nur, wenn der Import andere Daten braucht.
+
+```sh
+# Auszug, braucht osmium-tool und den Karlsruher Auszug von BBBike
+sh tests/daten/erzeugen.sh Karlsruhe.osm.pbf
+
+# Overpass-Antworten, sobald sich die Abfragen in packages/import/src/overpass.ts ändern
+node tests/daten/overpass-aufnehmen.ts https://overpass-api.de/api/interpreter "dein-user-agent/1.0"
+```
+
+Danach können sich Zahlen und Namen in `packages/import/test/karlsruhe.test.ts` ändern. Beide
+Quellen sollten ungefähr gleich alt sein, denn ein Test vergleicht sie miteinander.

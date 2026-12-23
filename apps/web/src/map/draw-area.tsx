@@ -1,10 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
+import type { Map as MapLibreMap } from 'maplibre-gl';
 import {
   TerraDraw,
   TerraDrawModeUndoRedo,
   TerraDrawPolygonMode,
   TerraDrawSelectMode,
   ValidateNotSelfIntersecting,
+  type GeoJSONStoreFeatures,
+  type TerraDrawExtend,
 } from 'terra-draw';
 import { TerraDrawMapLibreGLAdapter } from 'terra-draw-maplibre-gl-adapter';
 import type { LonLat, MultiPolygonCoords } from '@app/spiel';
@@ -17,6 +20,26 @@ const DARK = '#0d1f1d';
 /** So weit darf ein Finger danebentippen, in Pixeln. */
 const TOUCH_DISTANCE = 28;
 
+/**
+ * Von sich aus prüft die Bibliothek erst bei der ersten Bewegung, ob der Finger an einer
+ * Ecke liegt. Oft ist er dann schon zu weit weg, und statt der Ecke wandert die Karte.
+ * Hier zählt die Stelle, an der er aufgesetzt hat.
+ */
+class TouchAdapter extends TerraDrawMapLibreGLAdapter<MapLibreMap> {
+  override register(callbacks: TerraDrawExtend.TerraDrawCallbacks): void {
+    super.register({
+      ...callbacks,
+      onDragStart: (event, setMapDraggability) =>
+        callbacks.onDragStart(this._lastDrawEvent ?? event, setMapDraggability),
+    });
+  }
+}
+
+/** Zahl der gesetzten Ecken. Der Punkt, der beim Zeichnen der Maus folgt, zählt nicht. */
+function cornersOf(properties: Record<string, unknown> | undefined): number {
+  return Number(properties?.committedCoordinateCount ?? 0);
+}
+
 /** Zeichnet die Fläche eines Spielgebiets. Danach lassen sich die Ecken verschieben. */
 export function DrawArea({ onChange }: { onChange: (area: MultiPolygonCoords | null) => void }) {
   const map = useMap();
@@ -25,16 +48,19 @@ export function DrawArea({ onChange }: { onChange: (area: MultiPolygonCoords | n
   report.current = onChange;
   const [corners, setCorners] = useState(0);
   const [closed, setClosed] = useState(false);
+  /** Zahl der Ecken beim letzten vergeblichen Versuch, die Fläche zu schließen */
+  const [crossedAt, setCrossedAt] = useState<number | null>(null);
 
   useEffect(() => {
-    const validation = (
-      feature: Parameters<typeof ValidateNotSelfIntersecting>[0],
-      context: { updateType: string },
-    ) =>
-      // Beim Zeichnen darf sich der Rand kurz selbst kreuzen, am Ende nicht mehr.
-      context.updateType === 'finish' ? ValidateNotSelfIntersecting(feature) : { valid: true };
+    // Beim Zeichnen darf sich der Rand kurz selbst kreuzen, am Ende nicht mehr.
+    const validation = (feature: GeoJSONStoreFeatures, { updateType }: { updateType: string }) => {
+      if (updateType !== 'finish') return { valid: true };
+      const result = ValidateNotSelfIntersecting(feature);
+      if (!result.valid) setCrossedAt(cornersOf(feature.properties));
+      return result;
+    };
     const instance = new TerraDraw({
-      adapter: new TerraDrawMapLibreGLAdapter({ map }),
+      adapter: new TouchAdapter({ map }),
       modes: [
         new TerraDrawPolygonMode({
           pointerDistance: TOUCH_DISTANCE,
@@ -91,11 +117,7 @@ export function DrawArea({ onChange }: { onChange: (area: MultiPolygonCoords | n
       instance
         .getSnapshot()
         .find((f) => f.geometry.type === 'Polygon' && f.properties.mode === 'polygon');
-    instance.on('change', () => {
-      const ring = polygon()?.geometry.coordinates as LonLat[][] | undefined;
-      // Der letzte Punkt schließt den Ring, der vorletzte folgt beim Zeichnen der Maus.
-      setCorners(ring ? Math.max(1, new Set(ring[0].map(String)).size) : 0);
-    });
+    instance.on('change', () => setCorners(cornersOf(polygon()?.properties)));
     instance.on('finish', (id) => {
       const ring = polygon()?.geometry.coordinates as LonLat[][] | undefined;
       if (!ring) return;
@@ -120,19 +142,21 @@ export function DrawArea({ onChange }: { onChange: (area: MultiPolygonCoords | n
     draw.current?.setMode('polygon');
     setClosed(false);
     setCorners(0);
+    setCrossedAt(null);
     report.current(null);
   };
+
+  let hint = 'Weitere Ecken antippen oder mit einem grünen Punkt schließen.';
+  if (closed) hint = 'Zieh an den Punkten, um die Fläche anzupassen.';
+  else if (corners < 3) hint = 'Zoome zu eurem Gebiet und tippe seine Ecken der Reihe nach an.';
+  else if (corners === crossedAt) hint = 'So kreuzt sich der Rand selbst. Nimm den letzten Punkt zurück.';
 
   return (
     <>
       <p className="map__message" role="status">
-        {closed
-          ? 'Zieh an den Punkten, um die Fläche anzupassen.'
-          : corners < 3
-            ? 'Zoome zu eurem Gebiet und tippe seine Ecken der Reihe nach an.'
-            : 'Weitere Ecken antippen oder mit einem grünen Punkt schließen.'}
+        {hint}
       </p>
-      {corners > 0 && (
+      {(corners > 0 || closed) && (
         <div className="map__tools">
           {!closed && <Button onClick={() => draw.current?.undo()}>Punkt zurück</Button>}
           <Button onClick={restart}>Neu zeichnen</Button>

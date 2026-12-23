@@ -1,4 +1,5 @@
 import { existsSync, mkdirSync } from 'node:fs';
+import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { APP_NAME } from '@app/spiel';
@@ -26,7 +27,8 @@ async function main(): Promise<void> {
     scriptFile: fileURLToPath(new URL('../dist/gebiet-import.mjs', import.meta.url)),
   });
   await app.listen({ port: env.port, host: '0.0.0.0' });
-  console.log(`${APP_NAME} läuft auf http://localhost:${env.port}`);
+  const { port } = app.server.address() as AddressInfo;
+  console.log(`${APP_NAME} läuft auf http://localhost:${port}`);
   if (!env.nominatimUrl) {
     console.log('Die Ortssuche ist aus. Wie du sie einschaltest, steht in .env.example.');
   }
