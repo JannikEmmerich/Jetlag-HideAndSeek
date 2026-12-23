@@ -9,34 +9,36 @@ import { answerFromRecording } from './overpass-recording.ts';
 export interface FakeService {
   url: string;
   requests: { url: URL; userAgent: string | undefined; body: string }[];
+  /** Austauschbar, um Störungen nachzustellen */
+  answer: (url: URL, body: string) => Response | Promise<Response>;
   close: () => Promise<void>;
 }
 
-type Answer = (url: URL, body: string) => Response | Promise<Response>;
-
-async function serve(answer: Answer, port = 0): Promise<FakeService> {
-  const requests: FakeService['requests'] = [];
+async function serve(answer: FakeService['answer']): Promise<FakeService> {
   const server: Server = createServer(async (request, response) => {
     const url = new URL(request.url!, 'http://localhost');
     const body = await readBody(request);
-    requests.push({ url, userAgent: request.headers['user-agent'], body });
-    const result = await answer(url, body);
+    service.requests.push({ url, userAgent: request.headers['user-agent'], body });
+    const result = await service.answer(url, body);
     response.writeHead(result.status, {
       ...Object.fromEntries(result.headers),
       'Access-Control-Allow-Origin': '*',
     });
     response.end(Buffer.from(await result.arrayBuffer()));
   });
-  await new Promise<void>((resolve) => server.listen(port, '127.0.0.1', resolve));
-  return {
-    url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
-    requests,
+  const service: FakeService = {
+    url: '',
+    requests: [],
+    answer,
     close: () =>
       new Promise((resolve) => {
         server.close(() => resolve());
         server.closeAllConnections();
       }),
   };
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  service.url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  return service;
 }
 
 async function readBody(request: IncomingMessage): Promise<string> {
@@ -45,8 +47,17 @@ async function readBody(request: IncomingMessage): Promise<string> {
   return Buffer.concat(chunks).toString('utf8');
 }
 
-export const fakeOverpass = (port?: number) =>
-  serve((_url, body) => answerFromRecording(body), port);
+export const fakeOverpass = () => serve((_url, body) => answerFromRecording(body));
+
+/** Eine Hintergrundkarte aus einer einzigen Farbe */
+export const fakeMap = () =>
+  serve(() =>
+    Response.json({
+      version: 8,
+      sources: {},
+      layers: [{ id: 'land', type: 'background', paint: { 'background-color': '#e9efe9' } }],
+    }),
+  );
 
 /** Orte, die die nachgebaute Ortssuche kennt */
 const KNOWN: {
@@ -72,7 +83,7 @@ const KNOWN: {
   },
 ];
 
-export const fakeNominatim = (port?: number) =>
+export const fakeNominatim = () =>
   serve((url) => {
     if (url.pathname === '/search') {
       const query = url.searchParams.get('q')!.toLowerCase();
@@ -102,4 +113,4 @@ export const fakeNominatim = (port?: number) =>
           : { type: 'Point', coordinates: [8.405, 49.0025] },
       },
     ]);
-  }, port);
+  });

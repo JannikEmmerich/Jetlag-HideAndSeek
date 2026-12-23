@@ -45,9 +45,14 @@ export function distance(a: LonLat, b: LonLat): number {
 
 /** Kürzester Abstand vom Punkt p zum Großkreisbogen zwischen a und b. */
 export function vecDistanceToSegment(p: Vec3, a: Vec3, b: Vec3): number {
-  const n = cross(a, b);
+  // (a + b) × (b − a) ist 2 (a × b). Direkt gerechnet gingen bei Strecken unter
+  // einem Meter so viele Stellen verloren, dass das Ergebnis um Zentimeter abweicht.
+  const n = cross(
+    [a[0] + b[0], a[1] + b[1], a[2] + b[2]],
+    [b[0] - a[0], b[1] - a[1], b[2] - a[2]],
+  );
   const len = length(n);
-  if (len > 1e-15) {
+  if (len > 0) {
     // Der Lotfußpunkt liegt zwischen a und b, wenn p auf der richtigen Seite
     // der beiden Ebenen liegt, die senkrecht auf dem Bogen durch a und b stehen.
     if (dot(cross(n, a), p) >= 0 && dot(cross(b, n), p) >= 0) {

@@ -1,0 +1,357 @@
+import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
+import type { Page } from '@playwright/test';
+import { APP_NAME, multiPolygonAreaM2, type ImportRequest, type Region } from '@app/spiel';
+import { expect, logIn, PASSWORD, test } from '../helpers/app.ts';
+import { EXTRACT } from '../helpers/job.ts';
+import { tinyRegion } from '../helpers/region.ts';
+
+/** Der Host legt ein Spielgebiet an und prüft es. Alles über das, was auf dem Bildschirm steht. */
+
+const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
+const tab = (page: Page, name: string) => page.getByRole('tab', { name }).click();
+const saved = (page: Page) => expect(page.getByText('Gespeichert', { exact: true })).toBeVisible();
+
+/** Sucht „Karlsruhe“, nimmt den Treffer mit Fläche und wählt Tram und Bus. */
+async function chooseCentre(page: Page) {
+  await page.goto('/gebiete/neu');
+  await page.getByLabel('Stadt, Landkreis oder Land').fill('Karlsruhe');
+  await button(page, 'Suchen').click();
+  await page.getByRole('list', { name: 'Treffer' }).getByRole('button', { name: /Karlsruhe Mitte/ }).click();
+  await expect(page.getByLabel('Name des Gebiets')).toHaveValue('Karlsruhe Mitte');
+  await page.getByText('Tram und Stadtbahn', { exact: true }).click();
+  await page.getByText('Bus', { exact: true }).click();
+}
+
+async function importExtract(page: Page) {
+  await page.getByRole('combobox', { name: /^Quelle/ }).selectOption('karlsruhe.osm.pbf');
+  await button(page, 'Import starten').click();
+  await expect(page.getByRole('tab', { name: 'Überblick' })).toBeVisible({ timeout: 20_000 });
+}
+
+/** Lädt eine kleine erfundene Gebietsdatei hoch und öffnet sie. */
+async function openTinyRegion(page: Page) {
+  await page.goto('/');
+  await page.getByTestId('gebietsdatei').setInputFiles({
+    name: 'gebiet-testdorf.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(tinyRegion())),
+  });
+  await expect(page.getByRole('heading', { name: 'Testdorf' })).toBeVisible();
+}
+
+test('vom Passwort bis zum geprüften Gebiet', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: APP_NAME })).toBeVisible();
+  await page.getByLabel('Passwort').fill('falsch');
+  await button(page, 'Anmelden').click();
+  await expect(page.getByRole('alert')).toHaveText('Das Passwort stimmt nicht.');
+  await page.getByLabel('Passwort').fill(PASSWORD);
+  await button(page, 'Anmelden').click();
+  await page.getByRole('link', { name: 'Neues Gebiet' }).click();
+
+  await test.step('ein Treffer ohne Fläche reicht nicht', async () => {
+    await page.getByLabel('Stadt, Landkreis oder Land').fill('Karlsruhe');
+    await button(page, 'Suchen').click();
+    await page.getByRole('button', { name: /Punkt ohne Fläche/ }).click();
+    await expect(page.getByText('Für „Karlsruhe“ ist in OpenStreetMap keine Fläche')).toBeVisible();
+    await button(page, 'Import starten').click();
+    await expect(page.getByRole('alert')).toContainText('Wähle zuerst ein Gebiet');
+  });
+
+  await chooseCentre(page);
+  await expect(page.getByText('Die Fläche auf der Karte ist 8,1 km² groß.')).toBeVisible();
+  await importExtract(page);
+  await expect(page.locator('dd').first()).toHaveText('38');
+
+  await test.step('Name und Linien einer Haltestelle', async () => {
+    await tab(page, 'Haltestellen');
+    await page.getByLabel('Haltestelle suchen').fill('kronenpl');
+    await page.getByRole('button', { name: /^Kronenplatz/ }).click();
+    await expect(page.getByRole('heading', { name: 'Kronenplatz' })).toBeVisible();
+    await expect(page.getByText(/Zusammengefasst aus \d+ Bahnsteigen/)).toBeVisible();
+    await expect(page.getByRole('button', { name: 'S2' })).toBeVisible();
+  });
+
+  await test.step('ein Tipp auf die Karte öffnet dieselbe Haltestelle', async () => {
+    // Die Karte ist noch auf sie zentriert.
+    await button(page, '‹ Alle Haltestellen').click();
+    await expect(page.getByRole('heading', { name: 'Kronenplatz' })).toBeHidden();
+    await page.waitForTimeout(800);
+    await page.locator('.map canvas').tap();
+    await expect(page.getByRole('heading', { name: 'Kronenplatz' })).toBeVisible();
+  });
+
+  await test.step('eine Haltestelle und einen Ort streichen', async () => {
+    await page.getByRole('switch', { name: 'Spielt mit' }).click();
+    await saved(page);
+    await tab(page, 'Orte');
+    await page.getByRole('button', { name: /^Museen/ }).click();
+    await page.getByRole('switch').first().click();
+    await saved(page);
+    await tab(page, 'Überblick');
+    await expect(page.locator('dd').first()).toHaveText('37');
+  });
+
+  await test.step('nach dem Neuladen ist alles noch da', async () => {
+    await page.reload();
+    await expect(page.locator('dd').first()).toHaveText('37');
+    await tab(page, 'Haltestellen');
+    await expect(page.getByRole('switch', { name: 'Kronenplatz spielt mit' })).not.toBeChecked();
+    await tab(page, 'Orte');
+    await page.getByRole('button', { name: /^Museen/ }).click();
+    await expect(page.getByRole('switch').first()).not.toBeChecked();
+  });
+
+  await page.getByRole('link', { name: 'Zurück' }).click();
+  await expect(page.getByRole('link', { name: /Karlsruhe Mitte 37 Haltestellen/ })).toBeVisible();
+});
+
+test('über Overpass, mit eigener Auswahl an Ortstypen und Grenzen', async ({ page, app }) => {
+  await logIn(page);
+  await chooseCentre(page);
+  await page.getByText('Ortstypen und Grenzen ändern').click();
+  const types = page.getByRole('group', { name: 'Ortstypen' }).getByRole('switch');
+  const wanted = ['Parks', 'Bibliotheken', 'Museen', 'Golfplätze', 'Aquarien', 'Gewässer'];
+  for (const type of await types.all()) {
+    const label = await type.locator('xpath=..').innerText();
+    if (!wanted.includes(label)) await type.click();
+  }
+  for (const level of ['Bundesland', 'Regierungsbezirk']) {
+    await page.getByRole('switch', { name: `${level} laden` }).click();
+  }
+  await button(page, 'Import starten').click();
+
+  await expect(page.locator('dd').first()).toHaveText('38', { timeout: 20_000 });
+  expect(app.overpass.requests).toHaveLength(4);
+  await tab(page, 'Grenzen');
+  await expect(page.getByText('Stadtteil', { exact: true })).toBeVisible();
+  await expect(page.getByText('Bundesland', { exact: true })).toBeHidden();
+  await tab(page, 'Orte');
+  await page.getByRole('button', { name: /^Aquarien 0 im Gebiet/ }).click();
+  await expect(page.getByText(/von keinem Punkt im Gebiet weiter als \d+/)).toBeVisible();
+});
+
+test('mit dem Skript auf dem eigenen Rechner', async ({ page, app }, info) => {
+  await logIn(page);
+  await chooseCentre(page);
+  await page.getByText('Lieber auf meinem Rechner laden').click();
+  const download = async (action: () => Promise<void>) => {
+    const [file] = await Promise.all([page.waitForEvent('download'), action()]);
+    await file.saveAs(info.outputPath(file.suggestedFilename()));
+    return file.suggestedFilename();
+  };
+  const script = await download(() => page.getByRole('link', { name: 'Skript' }).click());
+  const job = await download(() => button(page, 'Auftrag').click());
+
+  // Der Befehl steht so auf der Seite.
+  const command = `node ${script} ${job}`;
+  await expect(page.getByText(command, { exact: true })).toBeVisible();
+  await page.getByText('Mit OSM-Auszug statt Overpass').click();
+  await expect(page.getByText(`${command} --auszug DATEI.osm.pbf`)).toBeVisible();
+  const output = execFileSync(process.execPath, [script, job, '--auszug', EXTRACT], {
+    cwd: info.outputDir,
+    encoding: 'utf8',
+  });
+  const result = /hoch: (\S+)/.exec(output)![1];
+
+  await page.getByTestId('gebietsdatei').setInputFiles(info.outputPath(result));
+  await expect(page.getByRole('heading', { name: 'Karlsruhe Mitte' })).toBeVisible();
+  await expect(page.locator('dd').first()).toHaveText('38');
+  expect(app.overpass.requests).toEqual([]);
+});
+
+test('sichern, umbenennen, löschen und wieder hochladen', async ({ page }) => {
+  await logIn(page);
+  await openTinyRegion(page);
+  await tab(page, 'Linien');
+  // Der Bus ist hier anfangs aus.
+  await page.getByRole('switch', { name: /^Bus/ }).click();
+  await saved(page);
+  await tab(page, 'Überblick');
+
+  await button(page, 'Umbenennen').click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Name des Gebiets').fill('Übungsdorf');
+  await dialog.getByRole('button', { name: 'Umbenennen' }).click();
+  await expect(page.getByRole('heading', { name: 'Übungsdorf' })).toBeVisible();
+
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('link', { name: 'Gebietsdatei sichern' }).click(),
+  ]);
+  const name = download.suggestedFilename();
+  expect(name).toBe('gebiet-uebungsdorf.json.gz');
+  const buffer = readFileSync(await download.path());
+  const region = JSON.parse(gunzipSync(buffer).toString('utf8')) as Region;
+  expect(region.name).toBe('Übungsdorf');
+  expect(region.edits!.modes).toEqual(['tram', 'bus']);
+
+  await button(page, 'Gebiet löschen').click();
+  await dialog.getByRole('button', { name: 'Behalten' }).click();
+  await button(page, 'Gebiet löschen').click();
+  await dialog.getByRole('button', { name: 'Löschen' }).click();
+  await expect(page.getByText('Noch ist keins da.')).toBeVisible();
+
+  await page.getByTestId('gebietsdatei').setInputFiles({ name, mimeType: 'application/gzip', buffer });
+  await expect(page.getByRole('heading', { name: 'Übungsdorf' })).toBeVisible();
+  await tab(page, 'Linien');
+  await expect(page.getByRole('switch', { name: /^Bus/ })).toBeChecked();
+});
+
+test('eine falsche Datei wird erklärt', async ({ page }) => {
+  await logIn(page);
+  await page.goto('/');
+  await page.getByTestId('gebietsdatei').setInputFiles({
+    name: 'urlaub.jpg',
+    mimeType: 'image/jpeg',
+    buffer: Buffer.from([0xff, 0xd8, 0xff, 0xe0]),
+  });
+  await expect(page.getByRole('alert')).toContainText('Das ist keine Gebietsdatei.');
+});
+
+test.describe('Fläche zeichnen', () => {
+  const corners: [number, number][] = [[0.3, 0.35], [0.7, 0.35], [0.7, 0.65], [0.3, 0.65]];
+  for (const pointer of ['Finger', 'Maus'] as const) {
+    test.describe(pointer, () => {
+      if (pointer === 'Maus') {
+        test.use({ viewport: { width: 1200, height: 800 }, isMobile: false, hasTouch: false });
+      }
+      test('Ecken setzen, zurücknehmen, schließen und verschieben', async ({ page }) => {
+        await logIn(page);
+        await page.goto('/gebiete/neu');
+        await button(page, 'Fläche selbst zeichnen').click();
+        const hint = page.locator('.map__message');
+        const box = (await page.locator('.map').boundingBox())!;
+        const at = ([x, y]: [number, number]) => [box.x + box.width * x, box.y + box.height * y] as const;
+        const press = async (corner: [number, number]) => {
+          const [x, y] = at(corner);
+          if (pointer === 'Finger') await page.touchscreen.tap(x, y);
+          else await page.mouse.click(x, y);
+          // Zwei schnelle Klicks hintereinander gelten der Karte als Doppelklick.
+          await page.waitForTimeout(350);
+        };
+
+        // Eine Schleife: Der Rand kreuzt sich selbst.
+        await expect(hint).toContainText('tippe seine Ecken der Reihe nach an');
+        for (const i of [0, 1, 3, 2]) await press(corners[i]);
+        await expect(hint).toContainText('mit einem grünen Punkt schließen');
+        await press(corners[0]);
+        await expect(hint).toContainText('So kreuzt sich der Rand selbst');
+        await expect(button(page, 'Fertig')).toBeDisabled();
+        await button(page, 'Punkt zurück').click();
+        await expect(hint).toContainText('mit einem grünen Punkt schließen');
+        await button(page, 'Neu zeichnen').click();
+        await expect(hint).toContainText('tippe seine Ecken der Reihe nach an');
+
+        for (const corner of corners) await press(corner);
+        await press(corners[0]);
+        await expect(hint).toContainText('Zieh an den Punkten');
+        const area = () =>
+          page.evaluate(
+            () => (JSON.parse(sessionStorage.getItem('neues-gebiet')!) as ImportRequest).area,
+          );
+        const before = multiPolygonAreaM2(await area());
+
+        // Schnell gezogen: Schon die erste Bewegung ist weit von der Ecke entfernt.
+        const [from, to] = [at(corners[1]), at([0.9, 0.2])];
+        const steps = [0.4, 0.7, 1].map((t) => ({
+          x: from[0] + (to[0] - from[0]) * t,
+          y: from[1] + (to[1] - from[1]) * t,
+        }));
+        if (pointer === 'Finger') {
+          const cdp = await page.context().newCDPSession(page);
+          const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', points: object[]) =>
+            cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points as never });
+          await touch('touchStart', [{ x: from[0], y: from[1] }]);
+          for (const step of steps) await touch('touchMove', [step]);
+          await touch('touchEnd', []);
+        } else {
+          await page.mouse.move(...from);
+          await page.mouse.down();
+          for (const { x, y } of steps) await page.mouse.move(x, y);
+          await page.mouse.up();
+        }
+        await expect.poll(async () => multiPolygonAreaM2(await area())).toBeGreaterThan(before * 1.3);
+
+        await button(page, 'Fertig').click();
+        await page.getByLabel('Name des Gebiets').fill('Gezeichnet');
+        await button(page, 'Import starten').click();
+        await expect(page.getByRole('alert')).toHaveText('Wähle mindestens ein Verkehrsmittel.');
+      });
+    });
+  }
+});
+
+test.describe('Störungen', () => {
+  test('ein gescheiterter Import führt zurück zum ausgefüllten Formular', async ({ page, app }) => {
+    app.overpass.answer = () => new Response('', { status: 403 });
+    await logIn(page);
+    await chooseCentre(page);
+    await button(page, 'Import starten').click();
+    await expect(page.getByRole('alert')).toContainText('hat die Abfrage abgelehnt (HTTP 403)');
+    await button(page, 'Zurück zu den Einstellungen').click();
+    await expect(page.getByLabel('Name des Gebiets')).toHaveValue('Karlsruhe Mitte');
+    await expect(page.getByRole('checkbox', { name: 'Tram und Stadtbahn' })).toBeChecked();
+    await expect(page.getByRole('checkbox', { name: 'S-Bahn' })).not.toBeChecked();
+    // Von hier geht es mit einer anderen Quelle weiter.
+    await importExtract(page);
+  });
+
+  test('ein laufender Import lässt sich abbrechen und übersteht das Neuladen', async ({ page, app }) => {
+    app.overpass.answer = () => new Promise(() => {});
+    await logIn(page);
+    await chooseCentre(page);
+    await button(page, 'Import starten').click();
+    await expect(page.getByText('Linien und Haltestellen laden')).toBeVisible();
+    await page.reload();
+    await expect(page.getByText('Linien und Haltestellen laden')).toBeVisible();
+    await page.getByRole('link', { name: 'Zurück' }).click();
+    await page.getByRole('link', { name: /Karlsruhe Mitte Import läuft/ }).click();
+    await button(page, 'Abbrechen').click();
+    await expect(page.getByLabel('Name des Gebiets')).toHaveValue('Karlsruhe Mitte');
+    expect(await (await page.request.get('/api/import')).json()).toEqual({ status: 'idle' });
+  });
+
+  test('ohne Hintergrundkarte bleibt alles bedienbar', async ({ page, app }) => {
+    app.map.answer = () => new Response('', { status: 503 });
+    await logIn(page);
+    await openTinyRegion(page);
+    await expect(page.getByText('Die Hintergrundkarte ist nicht erreichbar.')).toBeVisible();
+    await expect(page.locator('.map')).toContainText('OpenStreetMap');
+    await tab(page, 'Haltestellen');
+    await page.getByRole('switch').first().click();
+    await saved(page);
+  });
+
+  test('scheitert das Speichern, sagt die App es und versucht es auf Wunsch noch einmal', async ({ page }) => {
+    await logIn(page);
+    await openTinyRegion(page);
+    await tab(page, 'Haltestellen');
+    await page.route('**/edits', (route) => route.abort());
+    await page.getByRole('switch').first().click();
+    await page.getByRole('switch').nth(1).click();
+    const retry = button(page, 'Nicht gespeichert, noch einmal');
+    await expect(retry).toBeVisible();
+    await page.unroute('**/edits');
+    await retry.click();
+    await saved(page);
+    await page.reload();
+    await tab(page, 'Haltestellen');
+    await expect(page.getByRole('switch').first()).not.toBeChecked();
+    await expect(page.getByRole('switch').nth(1)).not.toBeChecked();
+  });
+
+  test('läuft die Anmeldung ab, geht es nach dem Passwort an derselben Stelle weiter', async ({ page, context }) => {
+    await logIn(page);
+    await openTinyRegion(page);
+    const address = page.url();
+    await context.clearCookies();
+    await page.reload();
+    await page.getByLabel('Passwort').fill(PASSWORD);
+    await button(page, 'Anmelden').click();
+    await expect(page.getByRole('heading', { name: 'Testdorf' })).toBeVisible();
+    expect(page.url()).toBe(address);
+  });
+});

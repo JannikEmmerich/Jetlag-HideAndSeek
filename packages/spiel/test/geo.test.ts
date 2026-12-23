@@ -67,8 +67,25 @@ describe('Entfernung', () => {
           const size = Math.hypot(x, y, z);
           sampled = Math.min(sampled, vecDistance(vp, [x / size, y / size, z / size]));
         }
-        expect(exact).toBeLessThanOrEqual(sampled + 0.001);
-        expect(exact).toBeGreaterThanOrEqual(sampled - distance(a, b) / steps - 0.001);
+        expect(exact).toBeLessThanOrEqual(sampled + 1e-6);
+        expect(exact).toBeGreaterThanOrEqual(sampled - distance(a, b) / steps - 1e-6);
+      }),
+    );
+  });
+
+  test('stimmt auch neben Strecken, die nur Millimeter lang sind', async () => {
+    const angle = number(0, 2 * Math.PI);
+    await fc.assert(
+      fc.property(nearKarlsruhe, angle, number(0.001, 5), number(0, 0.3), (a, w, metres, away) => {
+        const [east, north] = [Math.cos(w), Math.sin(w)];
+        const cosLat = Math.cos(a[1] * RAD);
+        const b: LonLat = [a[0] + (east * metres) / 111_195 / cosLat, a[1] + (north * metres) / 111_195];
+        const p: LonLat = [a[0] - (north * away) / cosLat, a[1] + east * away];
+        const [vp, va, vb] = [p, a, b].map(toVec);
+        const exact = vecDistanceToSegment(vp, va, vb);
+        const ends = [vecDistance(vp, va), vecDistance(vp, vb)];
+        expect(exact).toBeLessThanOrEqual(Math.min(...ends) + 1e-6);
+        expect(exact).toBeGreaterThanOrEqual(Math.max(...ends) - distance(a, b) - 1e-6);
       }),
     );
   });
