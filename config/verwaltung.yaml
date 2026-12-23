@@ -1,0 +1,30 @@
+# Verwaltungsgrenzen für die Frage „Bist du im selben Stadtteil wie wir?“
+#
+# „ebenen“ sind die Werte von admin_level in OpenStreetMap. Jedes Land benutzt sie
+# anders, manchmal sogar jede Stadt. Stehen mehrere da, legt der Import sie zusammen,
+# und es gilt immer die kleinste Fläche: In Karlsruhe liegen die Stadtteile teils auf
+# Ebene 9, teils auf 10. Beim Import kannst du die Ebenen noch ändern.
+#
+# Das erste Land ist vorausgewählt. Geprüft ist nur Deutschland. Für andere Länder
+# hilft https://wiki.openstreetmap.org/wiki/Tag:boundary=administrative
+#
+# Nach einer Änderung den Server neu starten. Sie gilt für neue Importe.
+
+laender:
+  - id: deutschland
+    name: Deutschland
+    grenzen:
+      - { id: land, name: Bundesland, ebenen: [4] }
+      - { id: bezirk, name: Regierungsbezirk, ebenen: [5] }
+      - { id: kreis, name: Stadt- oder Landkreis, ebenen: [6] }
+      - { id: gemeinde, name: Gemeinde, ebenen: [6, 8] }
+      - { id: stadtteil, name: Stadtteil, ebenen: [9, 10] }
+
+  - id: anderes
+    name: anderes Land
+    grenzen:
+      - { id: ebene4, name: Ebene 4, ebenen: [4] }
+      - { id: ebene6, name: Ebene 6, ebenen: [6] }
+      - { id: ebene8, name: Ebene 8, ebenen: [8] }
+      - { id: ebene9, name: Ebene 9, ebenen: [9] }
+      - { id: ebene10, name: Ebene 10, ebenen: [10] }

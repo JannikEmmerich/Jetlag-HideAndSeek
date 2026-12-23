@@ -1,0 +1,280 @@
+/**
+ * Geometrie auf der Erdkugel.
+ *
+ * Koordinaten sind immer [Länge, Breite] in Grad, Entfernungen in Metern.
+ * Gerechnet wird mit Einheitsvektoren, weil flache Projektionen über ganz
+ * Baden-Württemberg bis zu 1,9 km danebenliegen.
+ */
+
+export type LonLat = [lon: number, lat: number];
+export type Vec3 = [x: number, y: number, z: number];
+/** [West, Süd, Ost, Nord] */
+export type Bbox = [west: number, south: number, east: number, north: number];
+export type Ring = LonLat[];
+export type PolygonCoords = Ring[];
+export type MultiPolygonCoords = PolygonCoords[];
+
+export const EARTH_RADIUS_M = 6371008.8;
+const RAD = Math.PI / 180;
+const METERS_PER_DEGREE = EARTH_RADIUS_M * RAD;
+
+export function toVec([lon, lat]: LonLat): Vec3 {
+  const cosLat = Math.cos(lat * RAD);
+  return [cosLat * Math.cos(lon * RAD), cosLat * Math.sin(lon * RAD), Math.sin(lat * RAD)];
+}
+
+export function dot(a: Vec3, b: Vec3): number {
+  return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+}
+
+export function cross(a: Vec3, b: Vec3): Vec3 {
+  return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+}
+
+export function length(a: Vec3): number {
+  return Math.hypot(a[0], a[1], a[2]);
+}
+
+export function vecDistance(a: Vec3, b: Vec3): number {
+  return EARTH_RADIUS_M * Math.atan2(length(cross(a, b)), dot(a, b));
+}
+
+export function distance(a: LonLat, b: LonLat): number {
+  return vecDistance(toVec(a), toVec(b));
+}
+
+/** Kürzester Abstand vom Punkt p zum Großkreisbogen zwischen a und b. */
+export function vecDistanceToSegment(p: Vec3, a: Vec3, b: Vec3): number {
+  const n = cross(a, b);
+  const len = length(n);
+  if (len > 1e-15) {
+    // Der Lotfußpunkt liegt zwischen a und b, wenn p auf der richtigen Seite
+    // der beiden Ebenen liegt, die senkrecht auf dem Bogen durch a und b stehen.
+    if (dot(cross(n, a), p) >= 0 && dot(cross(b, n), p) >= 0) {
+      return EARTH_RADIUS_M * Math.abs(Math.asin(Math.max(-1, Math.min(1, dot(p, n) / len))));
+    }
+  }
+  return Math.min(vecDistance(p, a), vecDistance(p, b));
+}
+
+export function emptyBbox(): Bbox {
+  return [Infinity, Infinity, -Infinity, -Infinity];
+}
+
+export function extendBbox(bbox: Bbox, [lon, lat]: LonLat): void {
+  if (lon < bbox[0]) bbox[0] = lon;
+  if (lat < bbox[1]) bbox[1] = lat;
+  if (lon > bbox[2]) bbox[2] = lon;
+  if (lat > bbox[3]) bbox[3] = lat;
+}
+
+export function bboxOf(points: Iterable<LonLat>): Bbox {
+  const bbox = emptyBbox();
+  for (const p of points) extendBbox(bbox, p);
+  return bbox;
+}
+
+export function bboxOfArea(area: MultiPolygonCoords): Bbox {
+  const bbox = emptyBbox();
+  for (const polygon of area) for (const p of polygon[0] ?? []) extendBbox(bbox, p);
+  return bbox;
+}
+
+export function bboxCenter(bbox: Bbox): LonLat {
+  return [(bbox[0] + bbox[2]) / 2, (bbox[1] + bbox[3]) / 2];
+}
+
+export function inBbox([lon, lat]: LonLat, bbox: Bbox): boolean {
+  return lon >= bbox[0] && lon <= bbox[2] && lat >= bbox[1] && lat <= bbox[3];
+}
+
+export function bboxesOverlap(a: Bbox, b: Bbox): boolean {
+  return a[0] <= b[2] && b[0] <= a[2] && a[1] <= b[3] && b[1] <= a[3];
+}
+
+/** Vergrößert das Rechteck so, dass alles im Umkreis von `meters` darin liegt. */
+export function expandBbox(bbox: Bbox, meters: number): Bbox {
+  const dLat = meters / METERS_PER_DEGREE;
+  const south = Math.max(-90, bbox[1] - dLat);
+  const north = Math.min(90, bbox[3] + dLat);
+  const cosLat = Math.max(0.01, Math.cos(Math.max(Math.abs(south), Math.abs(north)) * RAD));
+  const dLon = dLat / cosLat;
+  return [Math.max(-180, bbox[0] - dLon), south, Math.min(180, bbox[2] + dLon), north];
+}
+
+function pointInRing([x, y]: LonLat, ring: Ring): boolean {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi, yi] = ring[i];
+    const [xj, yj] = ring[j];
+    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+
+export function pointInPolygon(p: LonLat, polygon: PolygonCoords): boolean {
+  if (polygon.length === 0 || !pointInRing(p, polygon[0])) return false;
+  for (let i = 1; i < polygon.length; i++) if (pointInRing(p, polygon[i])) return false;
+  return true;
+}
+
+/**
+ * Schneller Test für viele Punkte gegen dieselbe Fläche. Die Kanten werden nach
+ * geografischer Breite in Streifen sortiert, geprüft wird nur der Streifen des Punkts.
+ */
+export function areaTester(area: MultiPolygonCoords): (p: LonLat) => boolean {
+  const bbox = bboxOfArea(area);
+  const [, south, , north] = bbox;
+  const edges: number[] = [];
+  for (const polygon of area) {
+    for (const ring of polygon) {
+      for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+        if (ring[i][1] !== ring[j][1]) edges.push(...ring[j], ...ring[i]);
+      }
+    }
+  }
+  const count = Math.max(1, Math.min(2048, Math.ceil(edges.length / 32)));
+  const height = (north - south) / count || 1;
+  const bandOf = (lat: number) =>
+    Math.max(0, Math.min(count - 1, Math.floor((lat - south) / height)));
+  const bands: number[][] = Array.from({ length: count }, () => []);
+  for (let e = 0; e < edges.length; e += 4) {
+    const low = bandOf(Math.min(edges[e + 1], edges[e + 3]));
+    const high = bandOf(Math.max(edges[e + 1], edges[e + 3]));
+    for (let k = low; k <= high; k++) bands[k].push(e);
+  }
+  return (p) => {
+    if (!inBbox(p, bbox)) return false;
+    const [x, y] = p;
+    let inside = false;
+    for (const e of bands[bandOf(y)]) {
+      const y1 = edges[e + 1];
+      const y2 = edges[e + 3];
+      if (y1 > y !== y2 > y) {
+        const x1 = edges[e];
+        if (x < ((edges[e + 2] - x1) * (y - y1)) / (y2 - y1) + x1) inside = !inside;
+      }
+    }
+    return inside;
+  };
+}
+
+/** Fläche eines Rings auf der Kugel in Quadratmetern, ohne Vorzeichen. */
+export function ringAreaM2(ring: Ring): number {
+  let sum = 0;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [lon1, lat1] = ring[j];
+    const [lon2, lat2] = ring[i];
+    sum += (lon2 - lon1) * RAD * (2 + Math.sin(lat1 * RAD) + Math.sin(lat2 * RAD));
+  }
+  return Math.abs((sum * EARTH_RADIUS_M * EARTH_RADIUS_M) / 2);
+}
+
+export function polygonAreaM2(polygon: PolygonCoords): number {
+  return polygon.reduce((sum, ring, i) => sum + (i === 0 ? 1 : -1) * ringAreaM2(ring), 0);
+}
+
+export function multiPolygonAreaM2(area: MultiPolygonCoords): number {
+  return area.reduce((sum, polygon) => sum + polygonAreaM2(polygon), 0);
+}
+
+/**
+ * Vereinfacht einen Linienzug nach Douglas-Peucker. Anfang und Ende bleiben,
+ * kein weggelassener Punkt liegt weiter als `toleranceM` von der neuen Linie.
+ */
+export function simplifyLine(line: LonLat[], toleranceM: number): LonLat[] {
+  if (line.length <= 2 || toleranceM <= 0) return line.slice();
+  const cosLat = Math.cos(line[0][1] * RAD);
+  const x = line.map((p) => p[0] * cosLat * METERS_PER_DEGREE);
+  const y = line.map((p) => p[1] * METERS_PER_DEGREE);
+  const keep = new Uint8Array(line.length);
+  keep[0] = keep[line.length - 1] = 1;
+  const stack: [number, number][] = [[0, line.length - 1]];
+  const tolerance2 = toleranceM * toleranceM;
+  while (stack.length > 0) {
+    const [first, last] = stack.pop()!;
+    let worst = tolerance2;
+    let index = -1;
+    const dx = x[last] - x[first];
+    const dy = y[last] - y[first];
+    const len2 = dx * dx + dy * dy;
+    for (let i = first + 1; i < last; i++) {
+      let t = len2 > 0 ? ((x[i] - x[first]) * dx + (y[i] - y[first]) * dy) / len2 : 0;
+      t = t < 0 ? 0 : t > 1 ? 1 : t;
+      const ex = x[i] - x[first] - t * dx;
+      const ey = y[i] - y[first] - t * dy;
+      const d2 = ex * ex + ey * ey;
+      if (d2 > worst) {
+        worst = d2;
+        index = i;
+      }
+    }
+    if (index >= 0) {
+      keep[index] = 1;
+      stack.push([first, index], [index, last]);
+    }
+  }
+  return line.filter((_, i) => keep[i] === 1);
+}
+
+/** Vereinfacht einen geschlossenen Ring. Liefert null, wenn nichts Flächiges übrig bleibt. */
+export function simplifyRing(ring: Ring, toleranceM: number): Ring | null {
+  if (ring.length < 4) return null;
+  // Ein Ring hat keinen natürlichen Anfang. Er wird deshalb am Punkt geteilt,
+  // der am weitesten vom Startpunkt entfernt ist, und in zwei Hälften vereinfacht.
+  let far = 0;
+  let farDistance = -1;
+  for (let i = 1; i < ring.length - 1; i++) {
+    const d = distance(ring[0], ring[i]);
+    if (d > farDistance) {
+      farDistance = d;
+      far = i;
+    }
+  }
+  const first = simplifyLine(ring.slice(0, far + 1), toleranceM);
+  const second = simplifyLine(ring.slice(far), toleranceM);
+  const result = [...first, ...second.slice(1)];
+  return result.length >= 4 ? result : null;
+}
+
+export function simplifyArea(area: MultiPolygonCoords, toleranceM: number): MultiPolygonCoords {
+  const result: MultiPolygonCoords = [];
+  for (const polygon of area) {
+    const outer = polygon[0] && simplifyRing(polygon[0], toleranceM);
+    if (!outer) continue;
+    const holes = polygon.slice(1).map((ring) => simplifyRing(ring, toleranceM));
+    result.push([outer, ...holes.filter((ring) => ring !== null)]);
+  }
+  return result;
+}
+
+/** Kreis als Polygon, nur für die Anzeige. */
+export function circlePolygon(center: LonLat, radiusM: number, steps = 48): PolygonCoords {
+  const c = toVec(center);
+  const axis: Vec3 = Math.abs(c[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0];
+  const e = cross(axis, c);
+  const eLen = length(e);
+  const east: Vec3 = [e[0] / eLen, e[1] / eLen, e[2] / eLen];
+  const north = cross(c, east);
+  const angle = radiusM / EARTH_RADIUS_M;
+  const cos = Math.cos(angle);
+  const sin = Math.sin(angle);
+  const ring: Ring = [];
+  for (let i = 0; i < steps; i++) {
+    const a = (i / steps) * 2 * Math.PI;
+    const v = [0, 1, 2].map(
+      (k) => c[k] * cos + (east[k] * Math.cos(a) + north[k] * Math.sin(a)) * sin,
+    );
+    ring.push([
+      Math.atan2(v[1], v[0]) / RAD,
+      Math.atan2(v[2], Math.hypot(v[0], v[1])) / RAD,
+    ]);
+  }
+  ring.push(ring[0]);
+  return [ring];
+}
+
+/** Rundet auf 6 Nachkommastellen, das sind höchstens 11 cm. */
+export function roundLonLat([lon, lat]: LonLat): LonLat {
+  return [Math.round(lon * 1e6) / 1e6, Math.round(lat * 1e6) / 1e6];
+}

@@ -1,0 +1,14 @@
+{
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2024", "DOM"],
+    "types": ["node"]
+  },
+  "include": [
+    "**/*.ts",
+    "../packages/*/test/**/*.ts",
+    "../apps/server/test/**/*.ts",
+    "../vitest.config.ts",
+    "../playwright.config.ts"
+  ]
+}

@@ -1,0 +1,165 @@
+# Ortstypen für die Fragen nach dem nächsten Ort
+#
+# Passt die Liste an eure Karten an: Einträge löschen, ändern oder ergänzen. Tags
+# schlägst du auf https://wiki.openstreetmap.org nach. Welche Tags ein Ort hat, zeigt
+# https://www.openstreetmap.org beim Anklicken.
+#
+#   bezug        punkt:   Es zählt die Mitte des Ortes.
+#                verlauf: Es zählt die ganze Linie, zum Beispiel ein Ufer.
+#   puffer_km    So weit um das Spielgebiet herum wird mindestens geladen. Reicht das
+#                nicht, um den nächsten Ort sicher zu kennen, lädt der Import nach.
+#                Für Tentakel-Fragen muss der Puffer größer sein als deren Umkreis.
+#   osm, nicht   wie in verkehrsmittel.yaml: eine Regel aus „osm“ muss ganz zutreffen,
+#                keine aus „nicht“.
+#
+# Nach einer Änderung den Server neu starten. Sie gilt für neue Importe.
+
+ortstypen:
+  - id: park
+    name: Park
+    mehrzahl: Parks
+    bezug: punkt
+    puffer_km: 10
+    osm:
+      - leisure: park
+        name: '*'
+
+  - id: bibliothek
+    name: Bibliothek
+    mehrzahl: Bibliotheken
+    bezug: punkt
+    puffer_km: 10
+    osm:
+      - amenity: library
+
+  - id: museum
+    name: Museum
+    mehrzahl: Museen
+    bezug: punkt
+    puffer_km: 10
+    osm:
+      - tourism: museum
+
+  - id: bahnhof
+    name: Bahnhof
+    mehrzahl: Bahnhöfe
+    bezug: punkt
+    puffer_km: 10
+    osm:
+      - railway: station
+
+  - id: berggipfel
+    name: Berggipfel
+    mehrzahl: Berggipfel
+    bezug: punkt
+    puffer_km: 10
+    osm:
+      - natural: peak
+        name: '*'
+
+  - id: krankenhaus
+    name: Krankenhaus
+    mehrzahl: Krankenhäuser
+    bezug: punkt
+    puffer_km: 10
+    osm:
+      - amenity: hospital
+
+  - id: kino
+    name: Kino
+    mehrzahl: Kinos
+    bezug: punkt
+    puffer_km: 10
+    osm:
+      - amenity: cinema
+
+  - id: golfplatz
+    name: Golfplatz
+    mehrzahl: Golfplätze
+    bezug: punkt
+    puffer_km: 20
+    osm:
+      - leisure: golf_course
+
+  # Ohne die vielen Vogelparks der Zuchtvereine.
+  - id: zoo
+    name: Zoo
+    mehrzahl: Zoos
+    bezug: punkt
+    puffer_km: 30
+    osm:
+      - tourism: zoo
+    nicht:
+      - zoo: birds
+
+  - id: aquarium
+    name: Aquarium
+    mehrzahl: Aquarien
+    bezug: punkt
+    puffer_km: 30
+    osm:
+      - tourism: aquarium
+
+  - id: freizeitpark
+    name: Freizeitpark
+    mehrzahl: Freizeitparks
+    bezug: punkt
+    puffer_km: 30
+    osm:
+      - tourism: theme_park
+
+  - id: konsulat
+    name: Konsulat
+    mehrzahl: Konsulate
+    bezug: punkt
+    puffer_km: 30
+    osm:
+      - office: diplomatic
+    nicht:
+      - consulate: ['honorary_consul', 'honorary_consulate', 'honorary_consulate_general']
+      - diplomatic: ['honorary_consulate', 'honorary_consul']
+
+  - id: flughafen
+    name: Verkehrsflughafen
+    mehrzahl: Verkehrsflughäfen
+    bezug: punkt
+    puffer_km: 100
+    osm:
+      - aeroway: aerodrome
+        iata: '*'
+
+  - id: gewaesser
+    name: Gewässer
+    mehrzahl: Gewässer
+    bezug: verlauf
+    puffer_km: 5
+    osm:
+      - natural: water
+        name: '*'
+      - waterway: river
+
+  - id: kueste
+    name: Küste
+    mehrzahl: Küsten
+    bezug: verlauf
+    puffer_km: 50
+    osm:
+      - natural: coastline
+
+  - id: schnellfahrstrecke
+    name: Schnellfahrstrecke
+    mehrzahl: Schnellfahrstrecken
+    bezug: verlauf
+    puffer_km: 50
+    osm:
+      - railway: rail
+        highspeed: 'yes'
+
+  - id: staatsgrenze
+    name: Staatsgrenze
+    mehrzahl: Staatsgrenzen
+    bezug: verlauf
+    puffer_km: 50
+    osm:
+      - boundary: administrative
+        admin_level: 2

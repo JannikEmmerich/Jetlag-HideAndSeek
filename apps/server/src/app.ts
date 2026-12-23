@@ -1,0 +1,296 @@
+import { existsSync } from 'node:fs';
+import { mkdir, readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import cookie from '@fastify/cookie';
+import fastifyStatic from '@fastify/static';
+import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
+import { z } from 'zod';
+import type { SourceSpec } from '@app/import';
+import {
+  APP_NAME,
+  describeIssues,
+  editsSchema,
+  importRequestSchema,
+  importStartSchema,
+  regionNameSchema,
+  slug,
+  type AppConfig,
+  type AppInfo,
+  type SetupInfo,
+} from '@app/spiel';
+import { HostAuth } from './auth.ts';
+import type { Db } from './db.ts';
+import type { Env } from './env.ts';
+import { HttpError } from './http-error.ts';
+import { createJob, ImportRunner, listExtracts } from './imports.ts';
+import { Nominatim } from './nominatim.ts';
+import { RegionStore } from './regions.ts';
+
+export interface AppOptions {
+  env: Env;
+  config: AppConfig;
+  db: Db;
+  /** Gebaute Oberfläche, fehlt in der Entwicklung */
+  webDir?: string;
+  /** Gebautes Import-Skript */
+  scriptFile?: string;
+  logger?: boolean;
+}
+
+const HOST_COOKIE = 'host';
+const MAX_UPLOAD_BYTES = 60 * 1024 * 1024;
+
+export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
+  const { env, config, db } = options;
+  const extractDir = join(env.dataDir, 'auszuege');
+  await mkdir(extractDir, { recursive: true });
+
+  const app = Fastify({
+    logger: options.logger ? { level: 'warn' } : false,
+    bodyLimit: 20 * 1024 * 1024,
+    // Nur ein Proxy im eigenen Netz darf die Adresse der Mitspielenden weitergeben.
+    trustProxy: ['loopback', 'linklocal', 'uniquelocal'],
+  });
+  const auth = new HostAuth(db, env.hostPassword);
+  const regions = new RegionStore(db);
+  const imports = new ImportRunner(regions, (message) => app.log.error(message));
+  const nominatim = env.nominatimUrl
+    ? new Nominatim({ url: env.nominatimUrl, userAgent: env.userAgent, db })
+    : null;
+  app.addHook('onClose', () => imports.clear());
+
+  await app.register(cookie);
+  app.addContentTypeParser(
+    'application/octet-stream',
+    { parseAs: 'buffer', bodyLimit: MAX_UPLOAD_BYTES },
+    (_request, body, done) => done(null, body),
+  );
+
+  const mapOrigin = new URL(env.mapStyle).origin;
+  const csp = [
+    "default-src 'self'",
+    `connect-src 'self' ${mapOrigin}`,
+    `img-src 'self' data: blob: ${mapOrigin}`,
+    "style-src 'self' 'unsafe-inline'",
+    "worker-src 'self' blob:",
+    "object-src 'none'",
+    "base-uri 'none'",
+    "form-action 'self'",
+    "frame-ancestors 'none'",
+  ].join('; ');
+
+  app.addHook('onRequest', async (request, reply) => {
+    reply.headers({
+      'Content-Security-Policy': csp,
+      'X-Content-Type-Options': 'nosniff',
+      // Der Kartenserver muss nicht erfahren, von welcher Adresse die App kommt.
+      'Referrer-Policy': 'no-referrer',
+      'Permissions-Policy': 'geolocation=(self), camera=(self), microphone=()',
+    });
+    if (request.url.startsWith('/api/')) reply.header('Cache-Control', 'no-store');
+    // Fremde Seiten dürfen im Namen des Hosts nichts auslösen.
+    const site = request.headers['sec-fetch-site'];
+    if (!['GET', 'HEAD'].includes(request.method) && site && site !== 'same-origin') {
+      throw new HttpError(403, 'Diese Anfrage kam von einer anderen Seite.');
+    }
+  });
+
+  app.setErrorHandler((error: Error & { statusCode?: number; code?: string }, _request, reply) => {
+    if (error instanceof HttpError) {
+      return reply.code(error.statusCode).send({ message: error.message });
+    }
+    if (error.code === 'FST_ERR_CTP_BODY_TOO_LARGE') {
+      return reply.code(413).send({ message: 'Die Datei ist zu groß.' });
+    }
+    if (error.statusCode && error.statusCode < 500) {
+      return reply.code(error.statusCode).send({ message: 'Der Server hat die Anfrage nicht verstanden.' });
+    }
+    app.log.error(error);
+    return reply.code(500).send({
+      message: 'Auf dem Server ist ein Fehler aufgetreten. Einzelheiten stehen im Protokoll.',
+    });
+  });
+
+  const isHost = (request: FastifyRequest) => auth.isValid(request.cookies[HOST_COOKIE]);
+
+  app.get('/api/info', (request): AppInfo => ({
+    name: APP_NAME,
+    host: isHost(request),
+    mapStyle: env.mapStyle,
+  }));
+
+  app.post('/api/login', async (request, reply) => {
+    if (auth.isBlocked(request.ip)) {
+      throw new HttpError(429, 'Zu viele Versuche. Warte zehn Minuten.');
+    }
+    const { password } = parseBody(z.object({ password: z.string().max(200) }), request.body);
+    const token = auth.login(password, request.ip);
+    if (!token) throw new HttpError(401, 'Das Passwort stimmt nicht.');
+    reply.setCookie(HOST_COOKIE, token, {
+      path: '/',
+      httpOnly: true,
+      sameSite: 'strict',
+      secure: request.protocol === 'https',
+      maxAge: auth.cookieMaxAge,
+    });
+    return { ok: true };
+  });
+
+  app.post('/api/logout', async (request, reply) => {
+    const token = request.cookies[HOST_COOKIE];
+    if (token) auth.logout(token);
+    reply.clearCookie(HOST_COOKIE, { path: '/' });
+    return { ok: true };
+  });
+
+  // Alles Weitere darf nur der Host.
+  await app.register(async (host) => {
+    host.addHook('onRequest', async (request) => {
+      if (!isHost(request)) throw new HttpError(401, 'Bitte melde dich als Host an.');
+    });
+
+    host.get('/api/setup', async (): Promise<SetupInfo> => ({
+      modes: config.modes.map(({ id, name, always }) => ({ id, name, always })),
+      placeTypes: config.placeTypes.map(({ id, name, plural, reference }) => ({
+        id,
+        name,
+        plural,
+        reference,
+      })),
+      countries: config.countries,
+      search: nominatim !== null,
+      overpass: new URL(env.overpassUrl).host,
+      extracts: await listExtracts(extractDir),
+    }));
+
+    const searchOrFail = () => {
+      if (nominatim) return nominatim;
+      throw new HttpError(404, 'Die Ortssuche ist auf diesem Server nicht eingerichtet.');
+    };
+
+    host.get('/api/search', async (request) => {
+      const { q } = parseBody(z.object({ q: z.string().trim().min(2).max(200) }), request.query);
+      return searchOrFail().search(q);
+    });
+
+    host.get('/api/outline/:osm', async (request) => {
+      const { osm } = parseBody(z.object({ osm: z.string().regex(/^[NWR]\d{1,18}$/) }), request.params);
+      return searchOrFail().outline(osm);
+    });
+
+    host.get('/api/import', () => imports.state);
+
+    host.post('/api/import', async (request) => {
+      const { request: wanted, source } = parseBody(importStartSchema, request.body);
+      let spec: SourceSpec;
+      if (source.kind === 'extract') {
+        const known = await listExtracts(extractDir);
+        if (!known.some((e) => e.file === source.file)) {
+          throw new HttpError(404, 'Diesen OSM-Auszug gibt es auf dem Server nicht mehr.');
+        }
+        spec = { kind: 'extract', path: join(extractDir, source.file) };
+      } else {
+        spec = { kind: 'overpass', endpoint: env.overpassUrl, userAgent: env.userAgent };
+      }
+      imports.start(createJob(wanted, config), spec);
+      return imports.state;
+    });
+
+    host.delete('/api/import', async () => {
+      await imports.clear();
+      return imports.state;
+    });
+
+    host.post('/api/job', async (request, reply) => {
+      const job = createJob(parseBody(importRequestSchema, request.body), config);
+      return sendFile(reply, `auftrag-${slug(job.name)}.json`, JSON.stringify(job));
+    });
+
+    host.get('/api/import-script', async (_request, reply) => {
+      const { scriptFile } = options;
+      if (!scriptFile || !existsSync(scriptFile)) {
+        throw new HttpError(404, 'Das Skript fehlt. Baue es mit „npm run build“.');
+      }
+      return reply
+        .type('text/javascript')
+        .header('Content-Disposition', 'attachment; filename="gebiet-import.mjs"')
+        .send(await readFile(scriptFile));
+    });
+
+    host.get('/api/regions', () => regions.list());
+
+    host.post('/api/regions', async (request) => {
+      if (!Buffer.isBuffer(request.body) || request.body.length === 0) {
+        throw new HttpError(400, 'Die Datei ist leer.');
+      }
+      return regions.addFile(request.body);
+    });
+
+    host.get<{ Params: { id: string } }>('/api/regions/:id', (request) =>
+      regions.get(request.params.id),
+    );
+
+    host.get<{ Params: { id: string } }>('/api/regions/:id/data', (request, reply) =>
+      reply
+        .type('application/json')
+        .headers({
+          'Content-Encoding': 'gzip',
+          // Importdaten ändern sich nie, ein neuer Import bekommt eine neue Kennung.
+          'Cache-Control': 'private, max-age=31536000, immutable',
+        })
+        .send(regions.packedData(request.params.id)),
+    );
+
+    host.get<{ Params: { id: string } }>('/api/regions/:id/file', async (request, reply) => {
+      const { name, file } = await regions.exportFile(request.params.id);
+      return sendFile(reply, `gebiet-${slug(name)}.json.gz`, file);
+    });
+
+    host.put<{ Params: { id: string } }>('/api/regions/:id/edits', async (request) =>
+      regions.setEdits(request.params.id, parseBody(editsSchema, request.body)),
+    );
+
+    host.patch<{ Params: { id: string } }>('/api/regions/:id', (request) => {
+      const { name } = parseBody(z.object({ name: regionNameSchema }), request.body);
+      return regions.rename(request.params.id, name);
+    });
+
+    host.delete<{ Params: { id: string } }>('/api/regions/:id', (request) => {
+      regions.remove(request.params.id);
+      return { ok: true };
+    });
+  });
+
+  if (options.webDir) {
+    await app.register(fastifyStatic, {
+      root: options.webDir,
+      setHeaders: (reply, path) => {
+        // Dateien mit Prüfsumme im Namen ändern sich nie, die Startseite dagegen schon.
+        const fixed = path.includes('/assets/') || path.includes('\\assets\\');
+        reply.header('Cache-Control', fixed ? 'public, max-age=31536000, immutable' : 'no-cache');
+      },
+    });
+  }
+  app.setNotFoundHandler((request, reply) => {
+    const isPage = request.method === 'GET' && !request.url.startsWith('/api/');
+    if (isPage && options.webDir && !/\.\w+$/.test(request.url.split('?')[0])) {
+      return reply.sendFile('index.html');
+    }
+    return reply.code(404).send({ message: 'Diese Adresse gibt es nicht.' });
+  });
+
+  return app;
+}
+
+function parseBody<T>(schema: z.ZodType<T>, data: unknown): T {
+  const result = schema.safeParse(data);
+  if (result.success) return result.data;
+  throw new HttpError(400, describeIssues(result.error, 3).join('; '));
+}
+
+function sendFile(reply: FastifyReply, name: string, content: string | Buffer) {
+  return reply
+    .type('application/octet-stream')
+    .header('Content-Disposition', `attachment; filename="${name}"`)
+    .send(content);
+}
