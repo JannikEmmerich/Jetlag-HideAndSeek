@@ -1,0 +1,83 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { Region, RegionEdits, RegionSummary } from '@app/spiel';
+import { api } from '../../lib/api.ts';
+
+/** Was das Bedienfeld gerade zeigt. Danach richtet sich auch die Karte. */
+export type View =
+  | { tab: 'overview' }
+  | { tab: 'stations'; id?: string }
+  | { tab: 'lines'; id?: string }
+  | { tab: 'places'; type?: string; key?: string }
+  | { tab: 'borders'; level?: string; area?: string };
+
+export interface ReviewProps {
+  region: Region;
+  edits: RegionEdits;
+  update: (part: Partial<RegionEdits>) => void;
+  view: View;
+  /** Wechselt die Ansicht. Mit `fly` bewegt sich die Karte dorthin. */
+  go: (view: View, options?: { fly?: boolean }) => void;
+}
+
+export type SaveState = 'untouched' | 'saving' | 'saved' | 'failed';
+
+/** Speichert jede Änderung sofort, aber nie zwei Anfragen gleichzeitig. */
+export function useEdits(
+  id: string,
+  initial: RegionEdits,
+  onSaved: (summary: RegionSummary) => void,
+): { edits: RegionEdits; update: ReviewProps['update']; state: SaveState; retry: () => void } {
+  const [edits, setEdits] = useState(initial);
+  const [state, setState] = useState<SaveState>('untouched');
+  const wanted = useRef(initial);
+  const stored = useRef(initial);
+  const running = useRef(false);
+  const saved = useRef(onSaved);
+  useEffect(() => {
+    saved.current = onSaved;
+  });
+
+  const flush = useCallback(async () => {
+    if (running.current) return;
+    running.current = true;
+    setState('saving');
+    try {
+      while (stored.current !== wanted.current) {
+        const next = wanted.current;
+        const summary = await api.saveEdits(id, next);
+        stored.current = next;
+        saved.current(summary);
+      }
+      setState('saved');
+    } catch {
+      setState('failed');
+    } finally {
+      running.current = false;
+    }
+  }, [id]);
+
+  const update = useCallback(
+    (part: Partial<RegionEdits>) => {
+      wanted.current = { ...wanted.current, ...part };
+      setEdits(wanted.current);
+      void flush();
+    },
+    [flush],
+  );
+
+  // Wer die Seite schließt, bevor alles gespeichert ist, bekommt eine Rückfrage.
+  useEffect(() => {
+    if (state !== 'saving' && state !== 'failed') return;
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [state]);
+
+  return { edits, update, state, retry: () => void flush() };
+}
+
+/** Nimmt einen Schlüssel in eine Liste der Streichungen auf oder wieder heraus. */
+export function withKey(list: string[], key: string, include: boolean): string[] {
+  const rest = list.filter((other) => other !== key);
+  return include ? [...rest, key] : rest;
+}

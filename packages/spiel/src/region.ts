@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { idSchema } from './config.ts';
+import { FORMAT_VERSION, MAX_AREA_KM2, REGION_FORMAT } from './constants.ts';
 import type { MultiPolygonCoords } from './geo.ts';
 import { multiPolygonAreaM2 } from './geo.ts';
 
@@ -7,15 +8,6 @@ import { multiPolygonAreaM2 } from './geo.ts';
  * Die Gebietsdatei: alles, was die App über ein Spielgebiet weiß. Server und
  * Skript erzeugen sie mit demselben Code, hochgeladene Dateien werden hier geprüft.
  */
-
-export const REGION_FORMAT = 'spielgebiet';
-export const JOB_FORMAT = 'import-auftrag';
-export const FORMAT_VERSION = 1;
-
-export const OSM_ATTRIBUTION = '© OpenStreetMap-Mitwirkende, ODbL 1.0';
-
-/** Größer darf ein Spielgebiet nicht sein. Baden-Württemberg hat 35.751 km². */
-export const MAX_AREA_KM2 = 150_000;
 
 const MAX_POINTS = 400_000;
 

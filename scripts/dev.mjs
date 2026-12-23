@@ -1,6 +1,10 @@
 // Startet Server und Oberfläche für die Entwicklung. Beide laden bei Änderungen neu.
 import { spawn } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { createServer } from 'vite';
+
+// Die Oberfläche braucht den PORT aus der .env, um Anfragen an den Server weiterzugeben.
+if (existsSync('.env')) process.loadEnvFile('.env');
 
 const server = spawn(
   process.execPath,
