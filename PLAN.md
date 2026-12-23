@@ -81,11 +81,11 @@ Geprüft wird direkt mit Entfernungen, nicht mit gezeichneten Polygonen. Das ist
 
 | Frage | Ja, wärmer oder Ort genannt | Nein, kälter oder außerhalb |
 |---|---|---|
-| Radar mit Radius $D$ um $s$ | $d(h,s) \le D + r$ | $d(h,s) + r > D$ |
+| Radar mit Radius $D$ um $s$ | $d(h,s) \le D + r$ | $d(h,s) + r \gt D$ |
 | Thermometer von $a$ nach $b$ | $\delta_{ab}(h) \ge -r$ | $\delta_{ab}(h) \le r$ |
-| Matching, nächster Ort der Fragenden ist $x_0$ | $d(h,V_0) \le r$ | $\delta_{i0}(h) < r$ für mindestens einen anderen Ort $x_i$ |
+| Matching, nächster Ort der Fragenden ist $x_0$ | $d(h,V_0) \le r$ | $\delta_{i0}(h) \lt r$ für mindestens einen anderen Ort $x_i$ |
 | Measuring, Abstand der Fragenden zu $X$ ist $D$ | $d(h,X) \le D + r$ | es gibt $p \in Z_h$ mit $d(p,X) \ge D$ |
-| Tentakel mit Radius $N$ um $s$, genannter Ort $x_k$ | $Z_h$ berührt $V_k \cap K(s,N)$ | $d(h,s) + r > N$ |
+| Tentakel mit Radius $N$ um $s$, genannter Ort $x_k$ | $Z_h$ berührt $V_k \cap K(s,N)$ | $d(h,s) + r \gt N$ |
 | Verwaltungsgrenze | $Z_h$ berührt das Polygon | $Z_h$ liegt nicht ganz im Polygon |
 | Linie | Haltestelle liegt an der Linie | Haltestelle liegt nicht an der Linie |
 
