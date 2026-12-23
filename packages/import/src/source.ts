@@ -16,11 +16,16 @@ export interface RawStop {
   tags: Tags;
 }
 
+export interface RouteStop {
+  id: OsmId;
+  platform: boolean;
+}
+
 export interface RawRoute {
   id: number;
   tags: Tags;
-  /** Halte und Bahnsteige in Fahrtreihenfolge. Nicht alle davon müssen geladen sein. */
-  stops: OsmId[];
+  /** Halte und Bahnsteige wie in der Relation. Nicht alle davon müssen geladen sein. */
+  stops: RouteStop[];
 }
 
 /** route_master oder stop_area */
@@ -99,8 +104,8 @@ export function isStopCandidate(member: OsmMember): boolean {
   return member.type === 'n' || member.role.startsWith('platform');
 }
 
-/** Halte einer Linie in Fahrtreihenfolge. Ohne passende Rolle entscheiden die Tags. */
-export function stopsOfRoute(members: OsmMember[], loaded: Map<OsmId, RawStop>): OsmId[] {
+/** Halte und Bahnsteige einer Linie. Ohne passende Rolle entscheiden die Tags. */
+export function stopsOfRoute(members: OsmMember[], loaded: Map<OsmId, RawStop>): RouteStop[] {
   return members
     .filter((member) => {
       if (!isStopCandidate(member)) return false;
@@ -108,5 +113,5 @@ export function stopsOfRoute(members: OsmMember[], loaded: Map<OsmId, RawStop>):
       const stop = loaded.get(memberId(member));
       return stop !== undefined && looksLikeStop(stop.tags);
     })
-    .map(memberId);
+    .map((member) => ({ id: memberId(member), platform: member.role.startsWith('platform') }));
 }

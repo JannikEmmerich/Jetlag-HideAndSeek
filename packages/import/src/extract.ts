@@ -270,7 +270,7 @@ export class ExtractSource implements OsmSource {
     const stops = new Map([...this.stops].filter(([, s]) => inBbox(s.position, bbox)));
     return {
       routes: this.routes.filter(
-        (r) => modes.some((m) => matchesFilter(m, r.tags)) && r.stops.some((id) => stops.has(id)),
+        (r) => modes.some((m) => matchesFilter(m, r.tags)) && r.stops.some((stop) => stops.has(stop.id)),
       ),
       masters: this.masters,
       stopAreas: this.stopAreas.filter((a) => a.members.some((id) => stops.has(id))),

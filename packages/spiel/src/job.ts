@@ -5,7 +5,8 @@ import {
   modeSchema,
   placeTypeSchema,
 } from './config.ts';
-import { areaSchema, FORMAT_VERSION, JOB_FORMAT, regionNameSchema } from './region.ts';
+import { FORMAT_VERSION, JOB_FORMAT } from './constants.ts';
+import { areaSchema, regionNameSchema } from './region.ts';
 
 /**
  * Der Importauftrag: Gebiet, Verkehrsmittel und Ortstypen samt OSM-Tags. Er

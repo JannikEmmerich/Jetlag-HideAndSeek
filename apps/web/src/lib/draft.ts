@@ -1,0 +1,61 @@
+import type { AdminLevelConfig, ImportStart, MultiPolygonCoords, SetupInfo } from '@app/spiel';
+
+/** Das halb ausgefüllte Formular für ein neues Gebiet. Es übersteht Neuladen und Fehler. */
+export interface Draft {
+  name: string;
+  area: MultiPolygonCoords | null;
+  selectedModes: string[];
+  placeTypes: string[];
+  country: string;
+  adminLevels: (AdminLevelConfig & { on: boolean })[];
+  source: ImportStart['source'];
+}
+
+const KEY = 'neues-gebiet';
+
+export function emptyDraft(setup: SetupInfo): Draft {
+  const [country] = setup.countries;
+  return {
+    name: '',
+    area: null,
+    selectedModes: [],
+    placeTypes: setup.placeTypes.map((t) => t.id),
+    country: country.id,
+    adminLevels: country.levels.map((level) => ({ ...level, on: true })),
+    source: { kind: 'overpass' },
+  };
+}
+
+/** Liest den Entwurf und verwirft, was es laut Server nicht mehr gibt. */
+export function loadDraft(setup: SetupInfo): Draft {
+  const empty = emptyDraft(setup);
+  let stored: Partial<Draft>;
+  try {
+    stored = JSON.parse(sessionStorage.getItem(KEY) ?? '{}') as Partial<Draft>;
+  } catch {
+    return empty;
+  }
+  const draft = { ...empty, ...stored };
+  const { source } = draft;
+  return {
+    ...draft,
+    selectedModes: draft.selectedModes.filter((id) => setup.modes.some((m) => m.id === id)),
+    placeTypes: draft.placeTypes.filter((id) => setup.placeTypes.some((t) => t.id === id)),
+    source:
+      source.kind === 'extract' && !setup.extracts.some((e) => e.file === source.file)
+        ? empty.source
+        : source,
+  };
+}
+
+export function saveDraft(draft: Draft): void {
+  try {
+    sessionStorage.setItem(KEY, JSON.stringify(draft));
+  } catch {
+    // Kein Speicher frei oder privater Modus: Dann gilt der Entwurf nur bis zum Neuladen.
+  }
+}
+
+export function clearDraft(): void {
+  sessionStorage.removeItem(KEY);
+}

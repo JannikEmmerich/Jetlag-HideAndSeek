@@ -7,7 +7,7 @@ import {
   type Station,
 } from '@app/spiel';
 import type { AreaIndex } from './area.ts';
-import type { OsmId, RawGroup, RawRoute, RawStop, RawTransit } from './source.ts';
+import type { OsmId, RawGroup, RawRoute, RawStop, RawTransit, RouteStop } from './source.ts';
 import { matchesFilter, type Tags } from './tagfilter.ts';
 import { UnionFind } from './union-find.ts';
 
@@ -55,10 +55,10 @@ export function buildTransit(raw: RawTransit, job: ImportJob, area: AreaIndex): 
   const linesAtStop = new Map<OsmId, Set<string>>();
   for (const { line, routes: own } of lines) {
     for (const route of own) {
-      for (const stop of route.stops) {
-        if (!stationOf.has(stop)) continue;
-        const at = linesAtStop.get(stop) ?? new Set();
-        linesAtStop.set(stop, at.add(line.id));
+      for (const { id } of route.stops) {
+        if (!stationOf.has(id)) continue;
+        const at = linesAtStop.get(id) ?? new Set();
+        linesAtStop.set(id, at.add(line.id));
       }
     }
   }
@@ -80,6 +80,11 @@ export function buildTransit(raw: RawTransit, job: ImportJob, area: AreaIndex): 
     )
     .sort((a, b) => compareNames(a.name, b.name) || byOsmId(a.id, b.id));
 
+  for (const id of job.selectedModes) {
+    if (lines.some(({ line }) => line.modes.includes(id))) continue;
+    const name = job.modes.find((m) => m.id === id)?.name ?? id;
+    notes.push({ kind: 'warning', text: `${name}: Im Gebiet hält keine solche Linie.` });
+  }
   if (unnamed > 0) {
     notes.push({
       kind: 'warning',
@@ -145,7 +150,7 @@ function usedRoutes(routes: RawRoute[], job: ImportJob): UsedRoute[] {
 function stopsInUse(routes: UsedRoute[], all: Map<OsmId, RawStop>): RawStop[] {
   const used = new Map<OsmId, RawStop>();
   for (const route of routes) {
-    for (const id of route.stops) {
+    for (const { id } of route.stops) {
       const stop = all.get(id);
       if (stop) used.set(id, stop);
     }
@@ -208,7 +213,7 @@ function groupStops(
   });
   const routesAt = new Map<OsmId, Set<number>>();
   for (const route of routes) {
-    for (const id of route.stops) {
+    for (const { id } of route.stops) {
       const at = routesAt.get(id) ?? new Set();
       routesAt.set(id, at.add(route.id));
     }
@@ -251,16 +256,19 @@ function groupStops(
 /** „Gleis 24“, „Steig B“ oder „3“ sind Namen von Bahnsteigen, nicht von Haltestellen. */
 const PLATFORM_NAME = /^(gleis(e)?|bahnsteig|bussteig|steig|platform|quai|bstg\.?)?\s*[\d/+\- ]*[a-z]?$/i;
 
-/** Schreibweise zum Vergleichen, null bei Bahnsteignamen */
+/**
+ * Schreibweise zum Vergleichen, null bei Bahnsteignamen. Die Reihenfolge der Wörter
+ * zählt nicht: „Bahnhof Hagsfeld“ und „Hagsfeld Bahnhof“ sind dieselbe Haltestelle.
+ */
 export function comparableName(name: string | undefined): string | null {
   if (!name || PLATFORM_NAME.test(name.trim())) return null;
-  const plain = withoutSuffix(name)
+  const words = withoutSuffix(name)
     .toLowerCase()
     .replace(/straße|strasse|str\./g, 'str')
     .replace(/ß/g, 'ss')
-    .replace(/[^\p{L}\p{N}]+/gu, ' ')
-    .trim();
-  return plain || null;
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter(Boolean);
+  return words.length > 0 ? words.sort().join(' ') : null;
 }
 
 /**
@@ -363,7 +371,7 @@ function buildLines(
         id: `r${route.id}`,
         from: route.tags.from?.trim() || null,
         to: route.tags.to?.trim() || null,
-        stations: withoutRepeats(route.stops.flatMap((s) => stationOf.get(s) ?? [])),
+        stations: stationSequence(route.stops, stationOf),
       }))
       .filter((v) => v.stations.length > 0);
     if (variants.length === 0) continue;
@@ -450,8 +458,26 @@ function byFrequency(values: string[]): string[] {
   return [...counts].sort((a, b) => b[1] - a[1] || compareNames(a[0], b[0])).map(([v]) => v);
 }
 
-function withoutRepeats(ids: OsmId[]): OsmId[] {
-  return ids.filter((id, i) => id !== ids[i - 1]);
+/**
+ * Haltestellen einer Fahrt der Reihe nach, jede einmal. In OSM stehen Halt und Bahnsteig
+ * mal abwechselnd, mal kommen erst alle Halte und dann alle Bahnsteige, und einzelne
+ * Bahnsteige stehen an der falschen Stelle. Deshalb geben die Halte die Reihenfolge vor.
+ * Bahnsteige ergänzen nur, was sonst fehlen würde.
+ */
+function stationSequence(stops: RouteStop[], stationOf: Map<OsmId, OsmId>): OsmId[] {
+  const sequence = [
+    ...new Set(stops.filter((s) => !s.platform).flatMap((s) => stationOf.get(s.id) ?? [])),
+  ];
+  let previous: OsmId | undefined;
+  for (const stop of stops) {
+    const station = stationOf.get(stop.id);
+    if (!station) continue;
+    if (!sequence.includes(station)) {
+      sequence.splice(previous === undefined ? 0 : sequence.indexOf(previous) + 1, 0, station);
+    }
+    previous = station;
+  }
+  return sequence;
 }
 
 function shareAny<T>(a: Set<T>, b: Set<T>): boolean {
