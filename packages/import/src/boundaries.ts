@@ -27,7 +27,7 @@ import { compareNames } from './transit.ts';
 
 const GRID_POINTS = 20_000;
 /** Näher am Rand zählt eine Überdeckung nicht, sonst rutschen Nachbargemeinden mit hinein. */
-const BORDER_MARGIN_M = 30;
+const MIN_BORDER_MARGIN_M = 30;
 /** Reste und Lücken unter diesem Anteil sind Ungenauigkeiten der Grenzen. */
 const NEGLIGIBLE = 0.005;
 
@@ -55,14 +55,15 @@ export function buildAdminLevels(
   const adminLevels: AdminLevelInfo[] = [];
   if (configs.length === 0) return { adminLevels, notes };
 
+  const marginM = Math.max(MIN_BORDER_MARGIN_M, 5 * area.toleranceM);
+  const isInside = (p: LonLat) => area.contains(p) && area.distanceToBorder(p) > marginM;
+
   const broken: string[] = [];
   const shapes: Shape[] = [];
   for (const boundary of raw) {
     const name = boundary.tags.name?.trim() || `Fläche r${boundary.id}`;
     const { polygons, complete } = assemblePolygons(boundary, area.toleranceM);
-    if (!complete && boundary.ways.some((w) => w.line.some((p) => area.contains(p)))) {
-      broken.push(name);
-    }
+    if (!complete && boundary.ways.some((w) => w.line.some(isInside))) broken.push(name);
     if (polygons.length === 0) continue;
     shapes.push({
       id: boundary.id,
@@ -75,15 +76,13 @@ export function buildAdminLevels(
     });
   }
 
-  const samples = area
-    .grid(GRID_POINTS)
-    .points.filter((p) => area.distanceToBorder(p) > BORDER_MARGIN_M);
+  const samples = area.grid(GRID_POINTS).points.filter(isInside);
 
   for (const config of configs) {
     const candidates = shapes
       .filter((s) => config.levels.includes(s.level))
       .sort((a, b) => a.size - b.size || a.id - b.id);
-    const result = overlay(candidates, samples, area);
+    const result = overlay(candidates, samples, isInside);
     if (result.areas.length === 0) {
       notes.push({ kind: 'info', text: `${config.name}: Im Gebiet verläuft keine solche Grenze. Die Frage danach entfällt.` });
       continue;
@@ -133,7 +132,7 @@ function listOf(names: string[], limit = 12): string {
 function overlay(
   shapes: Shape[],
   samples: LonLat[],
-  area: AreaIndex,
+  isInside: (p: LonLat) => boolean,
 ): { areas: AdminLevelInfo['areas']; coverage: number; replaced: string[] } {
   const total = new Array<number>(shapes.length).fill(0);
   const owned = new Array<number>(shapes.length).fill(0);
@@ -160,9 +159,7 @@ function overlay(
     if (total[i] === 0) {
       // Sehr kleine Flächen können zwischen die Gitterpunkte fallen.
       const center = innerPoint(shape.area);
-      if (!center || !area.contains(center) || area.distanceToBorder(center) <= BORDER_MARGIN_M) {
-        return;
-      }
+      if (!center || !isInside(center)) return;
     } else if (owned[i] / total[i] < NEGLIGIBLE) {
       replaced.push(shape.name);
       return;

@@ -77,8 +77,8 @@ export class ImportRunner {
             fail('Das Gebiet ließ sich nicht speichern. Ist noch Platz auf dem Server?');
           });
       } else {
-        if (!message.expected) this.logError(message.message);
-        fail(message.expected ? message.message : UNEXPECTED);
+        if (message.detail) this.logError(message.detail);
+        fail(message.message ?? UNEXPECTED);
       }
     });
     worker.on('error', (error: unknown) => {

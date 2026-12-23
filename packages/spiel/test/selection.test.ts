@@ -1,0 +1,74 @@
+import { describe, expect, test } from 'vitest';
+import { tinyRegion } from '../../../tests/helpers/region.ts';
+import {
+  activeAdminLevels,
+  activeCourses,
+  activeLineIds,
+  activePlaces,
+  activePlaceTypes,
+  activeStations,
+  defaultEdits,
+  placeKey,
+  type RegionEdits,
+} from '../src/index.ts';
+
+const region = tinyRegion();
+const edits = (changes: Partial<RegionEdits> = {}): RegionEdits => ({
+  ...defaultEdits(region),
+  ...changes,
+});
+const names = (e: RegionEdits, all = false) => activeStations(region, e, all).map((s) => s.name);
+
+describe('Verkehrsmittel', () => {
+  test('am Anfang spielt mit, was der Host beim Import gewählt hat', () => {
+    expect([...activeLineIds(region, edits())]).toEqual(['r1/1', 'r2/S1']);
+    expect(names(edits())).toEqual(['Anger', 'Bahnhof']);
+  });
+
+  test('eine Stadtbahn spielt als Tram und als S-Bahn mit', () => {
+    expect(activeLineIds(region, edits({ modes: ['sbahn'] }))).toEqual(new Set(['r2/S1']));
+    expect(activeLineIds(region, edits({ modes: ['tram'] })).has('r2/S1')).toBe(true);
+  });
+
+  test('die Mitte einer Haltestelle hängt davon ab, welche Linien mitspielen', () => {
+    const centre = (e: RegionEdits) =>
+      activeStations(region, e).find((s) => s.name === 'Bahnhof')!.position;
+    expect(centre(edits())).toEqual([8.02, 49.02]);
+    expect(centre(edits({ modes: ['bus'] }))).toEqual([8.04, 49.04]);
+    const [lon, lat] = centre(edits({ modes: ['tram', 'bus'] }));
+    expect(lon).toBeCloseTo(8.03, 9);
+    expect(lat).toBeCloseTo(49.03, 9);
+  });
+});
+
+describe('Streichungen', () => {
+  test('ohne ihre letzte Linie fällt eine Haltestelle weg', () => {
+    expect(names(edits({ linesOff: ['r1/1'] }))).toEqual(['Bahnhof']);
+  });
+
+  test('gestrichene Haltestellen findet der Host wieder', () => {
+    const e = edits({ stationsOff: ['n1'] });
+    expect(names(e)).toEqual(['Bahnhof']);
+    expect(names(e, true)).toEqual(['Anger', 'Bahnhof']);
+  });
+
+  test('Orte: einzeln, nach Typ und außerhalb des Gebiets', () => {
+    const [park, outside] = region.places;
+    const kept = (e: RegionEdits) => activePlaces(region, e).map((p) => p.name);
+    expect(kept(edits())).toEqual(['Dorfpark', 'Waldpark']);
+    expect(kept(edits({ placesOff: [placeKey(park)] }))).toEqual(['Waldpark']);
+    expect(kept(edits({ placesOutside: false }))).toEqual(['Dorfpark']);
+    expect(kept(edits({ placeTypesOff: ['park'] }))).toEqual([]);
+    // Dieselbe Kennung mit einem anderen Ortstyp ist ein anderer Eintrag.
+    expect(kept(edits({ placesOff: [`zoo/${outside.id}`] }))).toHaveLength(2);
+    expect(activePlaceTypes(region, edits({ placeTypesOff: ['park'] })).map((t) => t.id)).toEqual([
+      'gewaesser',
+    ]);
+  });
+
+  test('Verläufe und Grenzen', () => {
+    expect(activeCourses(region, edits())).toHaveLength(1);
+    expect(activeCourses(region, edits({ placesOff: ['gewaesser/w3'] }))).toEqual([]);
+    expect(activeAdminLevels(region, edits({ adminLevelsOff: ['stadtteil'] }))).toEqual([]);
+  });
+});
