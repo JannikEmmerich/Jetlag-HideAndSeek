@@ -45,10 +45,20 @@ const READ_AHEAD = 6;
 const inflateAsync = promisify(inflate);
 const MEMBER_TYPES = ['n', 'w', 'r'] as const;
 
-const notPbf = () =>
+const notPbf = (cause?: unknown) =>
   new ImportError(
     'Das ist kein lesbarer OSM-Auszug. Erwartet wird eine Datei mit der Endung .osm.pbf, zum Beispiel von Geofabrik oder BBBike.',
+    { cause },
   );
+
+/** Alles, was beim Dekodieren schiefgeht, heißt: Die Datei ist beschädigt. */
+function decode<T>(step: () => T): T {
+  try {
+    return step();
+  } catch (error) {
+    throw error instanceof ImportError ? error : notPbf(error);
+  }
+}
 
 interface RawBlob {
   type: string;
@@ -76,10 +86,13 @@ async function* readBlobs(path: string, signal?: AbortSignal): AsyncGenerator<Ra
         const headerSize = (await read(4)).readUInt32BE(0);
         if (headerSize === 0 || headerSize > MAX_HEADER_BYTES) throw notPbf();
         const header = { type: '', size: -1 };
-        new PbfReader(await read(headerSize)).readFields((tag, h, pbf) => {
-          if (tag === 1) h.type = pbf.readString();
-          else if (tag === 3) h.size = pbf.readVarint();
-        }, header);
+        const bytes = await read(headerSize);
+        decode(() =>
+          new PbfReader(bytes).readFields((tag, h, pbf) => {
+            if (tag === 1) h.type = pbf.readString();
+            else if (tag === 3) h.size = pbf.readVarint();
+          }, header),
+        );
         if (header.size < 0 || header.size > MAX_BLOB_BYTES) throw notPbf();
         const data = unpack(await read(header.size));
         // Ein Fehler wird erst beim Abholen gemeldet, nicht als unbehandelte Ausnahme.
@@ -96,10 +109,12 @@ async function* readBlobs(path: string, signal?: AbortSignal): AsyncGenerator<Ra
 
 async function unpack(bytes: Uint8Array): Promise<Uint8Array> {
   const blob: { raw?: Uint8Array; zlib?: Uint8Array } = {};
-  new PbfReader(bytes).readFields((tag, b, pbf) => {
-    if (tag === 1) b.raw = pbf.readBytes();
-    else if (tag === 3) b.zlib = pbf.readBytes();
-  }, blob);
+  decode(() =>
+    new PbfReader(bytes).readFields((tag, b, pbf) => {
+      if (tag === 1) b.raw = pbf.readBytes();
+      else if (tag === 3) b.zlib = pbf.readBytes();
+    }, blob),
+  );
   if (blob.raw) return blob.raw;
   if (!blob.zlib) {
     throw new ImportError(
@@ -108,8 +123,8 @@ async function unpack(bytes: Uint8Array): Promise<Uint8Array> {
   }
   try {
     return await inflateAsync(blob.zlib, { maxOutputLength: MAX_BLOB_BYTES });
-  } catch {
-    throw notPbf();
+  } catch (error) {
+    throw notPbf(error);
   }
 }
 
@@ -117,29 +132,33 @@ export async function readPbfHeader(path: string): Promise<PbfHeader> {
   for await (const blob of readBlobs(path)) {
     if (blob.type !== 'OSMHeader') throw notPbf();
     const header: PbfHeader = { bbox: null, dataTime: null };
-    const supported = new Set(['OsmSchema-V0.6', 'DenseNodes']);
-    new PbfReader(await blob.data).readFields((tag, h, pbf) => {
-      if (tag === 1) {
-        const box = { left: 0, right: 0, top: 0, bottom: 0 };
-        pbf.readMessage((t, b, p) => {
-          if (t === 1) b.left = p.readSVarint();
-          else if (t === 2) b.right = p.readSVarint();
-          else if (t === 3) b.top = p.readSVarint();
-          else if (t === 4) b.bottom = p.readSVarint();
-        }, box);
-        h.bbox = [box.left / 1e9, box.bottom / 1e9, box.right / 1e9, box.top / 1e9];
-      } else if (tag === 4) {
-        const feature = pbf.readString();
-        if (!supported.has(feature)) {
-          throw new ImportError(`Der OSM-Auszug braucht die Funktion „${feature}“, die hier fehlt.`);
-        }
-      } else if (tag === 32) {
-        h.dataTime = new Date(pbf.readVarint(true) * 1000).toISOString();
-      }
-    }, header);
+    const bytes = await blob.data;
+    decode(() => new PbfReader(bytes).readFields(readHeaderField, header));
     return header;
   }
   throw notPbf();
+}
+
+const SUPPORTED_FEATURES = new Set(['OsmSchema-V0.6', 'DenseNodes']);
+
+function readHeaderField(tag: number, header: PbfHeader, pbf: PbfReader): void {
+  if (tag === 1) {
+    const box = { left: 0, right: 0, top: 0, bottom: 0 };
+    pbf.readMessage((t, b, p) => {
+      if (t === 1) b.left = p.readSVarint();
+      else if (t === 2) b.right = p.readSVarint();
+      else if (t === 3) b.top = p.readSVarint();
+      else if (t === 4) b.bottom = p.readSVarint();
+    }, box);
+    header.bbox = [box.left / 1e9, box.bottom / 1e9, box.right / 1e9, box.top / 1e9];
+  } else if (tag === 4) {
+    const feature = pbf.readString();
+    if (!SUPPORTED_FEATURES.has(feature)) {
+      throw new ImportError(`Der OSM-Auszug braucht die Funktion „${feature}“, die hier fehlt.`);
+    }
+  } else if (tag === 32) {
+    header.dataTime = new Date(pbf.readVarint(true) * 1000).toISOString();
+  }
 }
 
 /** Geht einmal durch die Datei. `onProgress` bekommt den gelesenen Anteil von 0 bis 1. */
@@ -153,12 +172,8 @@ export async function scanPbf(
   let reported = 0;
   for await (const blob of readBlobs(path, options.signal)) {
     if (blob.type !== 'OSMData') continue;
-    try {
-      new BlockReader(await blob.data).run(visitor);
-    } catch (error) {
-      if (error instanceof RangeError || error instanceof TypeError) throw notPbf();
-      throw error;
-    }
+    const bytes = await blob.data;
+    decode(() => new BlockReader(bytes).run(visitor));
     const share = blob.offset / size;
     if (share - reported >= 0.01) {
       reported = share;

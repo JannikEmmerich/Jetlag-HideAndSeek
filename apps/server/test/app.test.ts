@@ -1,0 +1,307 @@
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { gunzipSync } from 'node:zlib';
+import type { FastifyInstance, InjectOptions } from 'fastify';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'vitest';
+import {
+  defaultEdits,
+  jobSchema,
+  type ImportState,
+  type Region,
+  type RegionSummary,
+  type SetupInfo,
+} from '@app/spiel';
+import { CENTRE_REQUEST, config, EXTRACT } from '../../../tests/helpers/job.ts';
+import { tinyRegion } from '../../../tests/helpers/region.ts';
+import { fakeNominatim, fakeOverpass, type FakeService } from '../../../tests/helpers/services.ts';
+import { buildApp } from '../src/app.ts';
+import { openDb } from '../src/db.ts';
+import { readEnv } from '../src/env.ts';
+
+const PASSWORD = 'geheim-genug';
+
+let overpass: FakeService;
+let nominatim: FakeService;
+beforeAll(async () => {
+  [overpass, nominatim] = await Promise.all([fakeOverpass(), fakeNominatim()]);
+});
+afterAll(() => Promise.all([overpass.close(), nominatim.close()]));
+
+let directory: string;
+let app: FastifyInstance;
+let cookie: string;
+
+async function start(changes: NodeJS.ProcessEnv = {}): Promise<FastifyInstance> {
+  const env = readEnv({
+    HOST_PASSWORT: PASSWORD,
+    DATEN_ORDNER: directory,
+    OVERPASS_URL: `${overpass.url}/api/interpreter`,
+    NOMINATIM_URL: nominatim.url,
+    USER_AGENT: 'test-agent/1.0',
+    ...changes,
+  });
+  return buildApp({ env, config, db: openDb(join(directory, 'spiel.db')) });
+}
+
+beforeEach(async () => {
+  directory = mkdtempSync(join(tmpdir(), 'server-'));
+  mkdirSync(join(directory, 'auszuege'));
+  copyFileSync(EXTRACT, join(directory, 'auszuege', 'karlsruhe.osm.pbf'));
+  writeFileSync(join(directory, 'auszuege', 'kaputt.osm.pbf'), 'kein Auszug');
+  app = await start();
+  const response = await app.inject({ method: 'POST', url: '/api/login', payload: { password: PASSWORD } });
+  cookie = String(response.headers['set-cookie']).split(';')[0];
+});
+afterEach(async () => {
+  await app.close();
+  rmSync(directory, { recursive: true });
+});
+
+const asHost = (options: InjectOptions) =>
+  app.inject({ ...options, headers: { ...options.headers, cookie } });
+const get = async <T>(url: string) => (await asHost({ method: 'GET', url })).json<T>();
+const upload = (payload: Buffer) =>
+  asHost({
+    method: 'POST',
+    url: '/api/regions',
+    payload,
+    headers: { 'content-type': 'application/octet-stream' },
+  });
+
+async function finished(): Promise<ImportState> {
+  for (;;) {
+    const state = await get<ImportState>('/api/import');
+    if (state.status !== 'running') return state;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+}
+
+describe('Zugang', () => {
+  const routes: [InjectOptions['method'], string][] = [
+    ['GET', '/api/setup'],
+    ['GET', '/api/search?q=Karlsruhe'],
+    ['GET', '/api/outline/R1001'],
+    ['GET', '/api/import'],
+    ['POST', '/api/import'],
+    ['DELETE', '/api/import'],
+    ['POST', '/api/job'],
+    ['GET', '/api/import-script'],
+    ['GET', '/api/regions'],
+    ['POST', '/api/regions'],
+    ['GET', '/api/regions/abc'],
+    ['PATCH', '/api/regions/abc'],
+    ['DELETE', '/api/regions/abc'],
+    ['GET', '/api/regions/abc/data'],
+    ['GET', '/api/regions/abc/file'],
+    ['PUT', '/api/regions/abc/edits'],
+  ];
+  test.each(routes)('%s %s nur für den Host', async (method, url) => {
+    const response = await app.inject({ method, url });
+    expect(response.statusCode).toBe(401);
+    expect(response.json()).toEqual({ message: 'Bitte melde dich als Host an.' });
+  });
+
+  test('die Liste oben ist vollständig', () => {
+    // Eine neue Adresse in app.ts fällt hier auf, bis sie oben mit geprüft wird.
+    const source = readFileSync(new URL('../src/app.ts', import.meta.url), 'utf8');
+    const inCode = [
+      ...source.matchAll(/\b(?:app|host)\.(get|post|put|patch|delete)\b[^(]*\(\s*'(\/api\/[^']*)'/g),
+    ].map(([, method, url]) => `${method.toUpperCase()} ${url}`);
+    const tested = routes.map(([method, url]) =>
+      `${method} ${url.split('?')[0]}`.replace('/abc', '/:id').replace('R1001', ':osm'),
+    );
+    const open = ['GET /api/info', 'POST /api/login', 'POST /api/logout'];
+    expect(inCode.sort()).toEqual([...tested, ...open].sort());
+  });
+
+  test('das Cookie ist für Skripte und fremde Seiten unsichtbar', async () => {
+    const login = (headers: Record<string, string> = {}) =>
+      app.inject({ method: 'POST', url: '/api/login', payload: { password: PASSWORD }, headers });
+    expect((await login()).headers['set-cookie']).toMatch(/HttpOnly; SameSite=Strict$/);
+    expect((await login({ 'x-forwarded-proto': 'https' })).headers['set-cookie']).toMatch(/Secure/);
+  });
+
+  test('falsches Passwort, nach zehn Versuchen Sperre auch fürs richtige', async () => {
+    const login = (password: string) =>
+      app.inject({ method: 'POST', url: '/api/login', payload: { password } });
+    for (let i = 0; i < 10; i++) expect((await login('falsch')).statusCode).toBe(401);
+    const blocked = await login(PASSWORD);
+    expect(blocked.statusCode).toBe(429);
+    expect(blocked.json().message).toBe('Zu viele Versuche. Warte zehn Minuten.');
+  });
+
+  test('fremde Seiten können im Namen des Hosts nichts auslösen', async () => {
+    const attempt = (site: string) =>
+      asHost({ method: 'DELETE', url: '/api/import', headers: { 'sec-fetch-site': site } });
+    expect((await attempt('cross-site')).statusCode).toBe(403);
+    expect((await attempt('same-site')).statusCode).toBe(403);
+    expect((await attempt('same-origin')).statusCode).toBe(200);
+  });
+
+  test('Abmelden wirkt auf dem Server, nicht nur im Browser', async () => {
+    await asHost({ method: 'POST', url: '/api/logout' });
+    expect((await asHost({ method: 'GET', url: '/api/regions' })).statusCode).toBe(401);
+  });
+});
+
+describe('Ortssuche', () => {
+  test('Suche und Umriss', async () => {
+    const hits = await get<{ osm: string }[]>('/api/search?q=Karlsruhe');
+    expect(hits.map((h) => h.osm)).toEqual(['R1001', 'N1002']);
+    const outline = await get<{ area: unknown }>('/api/outline/R1001');
+    expect(outline.area).toEqual(CENTRE_REQUEST.area);
+    expect(nominatim.requests.every((r) => r.userAgent === 'test-agent/1.0')).toBe(true);
+  });
+
+  test('ohne eingetragenen Dienst ist sie aus, statt heimlich einen zu fragen', async () => {
+    await app.close();
+    const before = nominatim.requests.length;
+    app = await start({ NOMINATIM_URL: '' });
+    expect((await get<SetupInfo>('/api/setup')).search).toBe(false);
+    const response = await asHost({ method: 'GET', url: '/api/search?q=Karlsruhe' });
+    expect(response.statusCode).toBe(404);
+    expect(nominatim.requests).toHaveLength(before);
+  });
+});
+
+describe('Import', () => {
+  const begin = (source: unknown, request: unknown = CENTRE_REQUEST) =>
+    asHost({ method: 'POST', url: '/api/import', payload: { request, source } as object });
+
+  test('aus einem Auszug auf dem Server', async () => {
+    const { extracts } = await get<SetupInfo>('/api/setup');
+    expect(extracts).toEqual([
+      { file: 'kaputt.osm.pbf', sizeMb: 0 },
+      { file: 'karlsruhe.osm.pbf', sizeMb: 1 },
+    ]);
+    const response = await begin({ kind: 'extract', file: 'karlsruhe.osm.pbf' });
+    expect(response.json<ImportState>()).toMatchObject({ status: 'running', name: 'Karlsruhe Mitte' });
+    const second = await begin({ kind: 'overpass' });
+    expect(second.statusCode).toBe(409);
+    expect(second.json().message).toBe('Es läuft schon ein Import („Karlsruhe Mitte“).');
+
+    const state = await finished();
+    expect(state.status).toBe('done');
+    const [summary] = await get<RegionSummary[]>('/api/regions');
+    expect(state).toMatchObject({ regionId: summary.id });
+    expect(summary).toMatchObject({ name: 'Karlsruhe Mitte', source: { kind: 'extract' } });
+    expect(summary.stations).toBeGreaterThan(30);
+  });
+
+  test('über Overpass, mit dem eingestellten User-Agent', async () => {
+    await begin({ kind: 'overpass' });
+    expect(await finished()).toMatchObject({ status: 'done' });
+    expect(overpass.requests).toHaveLength(4);
+    expect(overpass.requests.every((r) => r.userAgent === 'test-agent/1.0')).toBe(true);
+    // Danach kommt alles vom eigenen Server.
+    const [{ id }] = await get<RegionSummary[]>('/api/regions');
+    const packed = await asHost({ method: 'GET', url: `/api/regions/${id}/data` });
+    expect(packed.headers['content-encoding']).toBe('gzip');
+    const region = JSON.parse(gunzipSync(packed.rawPayload).toString('utf8')) as Region;
+    expect(region.stations).toHaveLength(38);
+    expect(overpass.requests).toHaveLength(4);
+  });
+
+  test('ein kaputter Auszug liefert eine Meldung, danach geht es weiter', async () => {
+    await begin({ kind: 'extract', file: 'kaputt.osm.pbf' });
+    const state = await finished();
+    expect(state).toMatchObject({ status: 'failed', name: 'Karlsruhe Mitte' });
+    expect(state).toHaveProperty('message', expect.stringMatching(/kein lesbarer OSM-Auszug/));
+    await asHost({ method: 'DELETE', url: '/api/import' });
+    expect(await get('/api/import')).toEqual({ status: 'idle' });
+    expect((await begin({ kind: 'extract', file: 'karlsruhe.osm.pbf' })).statusCode).toBe(200);
+    expect((await finished()).status).toBe('done');
+  });
+
+  test('Abbrechen hinterlässt nichts', async () => {
+    await begin({ kind: 'extract', file: 'karlsruhe.osm.pbf' });
+    const response = await asHost({ method: 'DELETE', url: '/api/import' });
+    expect(response.json()).toEqual({ status: 'idle' });
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(await get('/api/regions')).toEqual([]);
+  });
+
+  test('nur Auszüge aus dem Ordner, keine anderen Dateien', async () => {
+    for (const file of ['../spiel.db', '/etc/passwd', '../auszuege/karlsruhe.osm.pbf', 'weg.osm.pbf']) {
+      expect((await begin({ kind: 'extract', file })).statusCode).toBe(404);
+    }
+  });
+
+  test.each([
+    ['ohne Verkehrsmittel', { selectedModes: [] }, 'request › selectedModes: Wähle mindestens ein Verkehrsmittel'],
+    ['unbekanntes Verkehrsmittel', { selectedModes: ['seilbahn'] }, /„seilbahn“ steht nicht mehr in der Konfiguration/],
+    ['ohne Namen', { name: ' ' }, 'request › name: Der Name fehlt'],
+    ['ohne Fläche', { area: [] }, /Die Fläche fehlt/],
+  ])('%s', async (_name, change, message) => {
+    const response = await begin({ kind: 'overpass' }, { ...CENTRE_REQUEST, ...change });
+    expect(response.statusCode).toBe(400);
+    expect(response.json().message).toMatch(message);
+  });
+
+  test('die Auftragsdatei fürs Skript', async () => {
+    const response = await asHost({ method: 'POST', url: '/api/job', payload: CENTRE_REQUEST });
+    expect(response.headers['content-disposition']).toBe('attachment; filename="auftrag-karlsruhe-mitte.json"');
+    expect(jobSchema.parse(JSON.parse(response.body)).selectedModes).toEqual(['tram', 'bus']);
+  });
+});
+
+describe('Gebiete', () => {
+  test('hochladen, streichen, umbenennen, herunterladen, löschen', async () => {
+    const response = await upload(Buffer.from(JSON.stringify(tinyRegion())));
+    expect(response.statusCode).toBe(200);
+    const { id } = response.json<RegionSummary>();
+    const edits = { ...defaultEdits(tinyRegion()), placesOff: ['park/w1'] };
+    const saved = await asHost({ method: 'PUT', url: `/api/regions/${id}/edits`, payload: edits });
+    expect(saved.json()).toMatchObject({ places: 1 });
+    await asHost({ method: 'PATCH', url: `/api/regions/${id}`, payload: { name: 'Übungsgebiet' } });
+    const file = await asHost({ method: 'GET', url: `/api/regions/${id}/file` });
+    expect(file.headers['content-disposition']).toBe(
+      'attachment; filename="gebiet-uebungsgebiet.json.gz"',
+    );
+    const region = JSON.parse(gunzipSync(file.rawPayload).toString('utf8')) as Region;
+    expect(region).toMatchObject({ name: 'Übungsgebiet', edits });
+    await asHost({ method: 'DELETE', url: `/api/regions/${id}` });
+    expect((await asHost({ method: 'GET', url: `/api/regions/${id}` })).statusCode).toBe(404);
+  });
+
+  test('alles übersteht einen Neustart', async () => {
+    const { id } = (await upload(Buffer.from(JSON.stringify(tinyRegion())))).json<RegionSummary>();
+    await app.close();
+    app = await start();
+    expect(await get(`/api/regions/${id}`)).toMatchObject({ summary: { name: 'Testdorf' } });
+  });
+
+  test('leere, kaputte und zu große Dateien', async () => {
+    expect((await upload(Buffer.alloc(0))).json().message).toBe('Die Datei ist leer.');
+    expect((await upload(Buffer.from('Hallo'))).json().message).toMatch(/Das ist keine Gebietsdatei/);
+    const big = await upload(Buffer.alloc(61 * 1024 * 1024));
+    expect(big.statusCode).toBe(413);
+    expect(big.json().message).toBe('Die Datei ist zu groß.');
+    expect(await get('/api/regions')).toEqual([]);
+  });
+});
+
+describe('Antworten allgemein', () => {
+  test('nur der Kartenserver darf eingebunden werden, und er erfährt die Adresse nicht', async () => {
+    const { headers } = await app.inject('/api/info');
+    expect(headers['content-security-policy']).toContain(
+      "connect-src 'self' https://tiles.openfreemap.org;",
+    );
+    expect(headers['content-security-policy']).toContain("default-src 'self'");
+    expect(headers['referrer-policy']).toBe('no-referrer');
+    expect(headers['cache-control']).toBe('no-store');
+  });
+
+  test('unbekannte Adressen und unlesbare Anfragen', async () => {
+    expect((await app.inject('/api/gibtsnicht')).json()).toEqual({ message: 'Diese Adresse gibt es nicht.' });
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/login',
+      payload: '{kaputt',
+      headers: { 'content-type': 'application/json' },
+    });
+    expect(response.statusCode).toBe(400);
+    expect(response.json().message).toBe('Der Server hat die Anfrage nicht verstanden.');
+  });
+});

@@ -15,7 +15,8 @@ export interface WorkerInput {
 export type WorkerMessage =
   | { type: 'step'; step: string; share: number | null }
   | { type: 'done'; json: string }
-  | { type: 'failed'; message: string; expected: boolean };
+  /** `detail` steht nur im Protokoll. Ohne `message` war der Fehler nicht vorgesehen. */
+  | { type: 'failed'; message: string | null; detail: string | null };
 
 const { job, spec } = workerData as WorkerInput;
 const post = (message: WorkerMessage) => parentPort!.postMessage(message);
@@ -27,9 +28,10 @@ try {
   post({ type: 'done', json: JSON.stringify(region) });
 } catch (error) {
   const expected = error instanceof ImportError;
+  const cause: unknown = expected ? error.cause : error;
   post({
     type: 'failed',
-    message: expected ? error.message : String((error as Error).stack ?? error),
-    expected,
+    message: expected ? error.message : null,
+    detail: cause === undefined ? null : cause instanceof Error ? (cause.stack ?? cause.message) : String(cause),
   });
 }

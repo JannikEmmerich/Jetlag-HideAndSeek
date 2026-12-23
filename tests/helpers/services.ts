@@ -1,0 +1,105 @@
+import { createServer, type IncomingMessage, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import type { MultiPolygonCoords } from '@app/spiel';
+import { CENTRE } from './job.ts';
+import { answerFromRecording } from './overpass-recording.ts';
+
+/** Nachgebaute fremde Dienste auf diesem Rechner. Die Tests brauchen damit kein Internet. */
+
+export interface FakeService {
+  url: string;
+  requests: { url: URL; userAgent: string | undefined; body: string }[];
+  close: () => Promise<void>;
+}
+
+type Answer = (url: URL, body: string) => Response | Promise<Response>;
+
+async function serve(answer: Answer, port = 0): Promise<FakeService> {
+  const requests: FakeService['requests'] = [];
+  const server: Server = createServer(async (request, response) => {
+    const url = new URL(request.url!, 'http://localhost');
+    const body = await readBody(request);
+    requests.push({ url, userAgent: request.headers['user-agent'], body });
+    const result = await answer(url, body);
+    response.writeHead(result.status, {
+      ...Object.fromEntries(result.headers),
+      'Access-Control-Allow-Origin': '*',
+    });
+    response.end(Buffer.from(await result.arrayBuffer()));
+  });
+  await new Promise<void>((resolve) => server.listen(port, '127.0.0.1', resolve));
+  return {
+    url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
+    requests,
+    close: () =>
+      new Promise((resolve) => {
+        server.close(() => resolve());
+        server.closeAllConnections();
+      }),
+  };
+}
+
+async function readBody(request: IncomingMessage): Promise<string> {
+  const chunks: Buffer[] = [];
+  for await (const chunk of request) chunks.push(chunk as Buffer);
+  return Buffer.concat(chunks).toString('utf8');
+}
+
+export const fakeOverpass = (port?: number) =>
+  serve((_url, body) => answerFromRecording(body), port);
+
+/** Orte, die die nachgebaute Ortssuche kennt */
+const KNOWN: {
+  osm_type: string;
+  osm_id: number;
+  name: string;
+  detail: string;
+  outline: MultiPolygonCoords | null;
+}[] = [
+  {
+    osm_type: 'relation',
+    osm_id: 1001,
+    name: 'Karlsruhe Mitte',
+    detail: 'Karlsruhe, Baden-Württemberg, Deutschland',
+    outline: CENTRE,
+  },
+  {
+    osm_type: 'node',
+    osm_id: 1002,
+    name: 'Karlsruhe',
+    detail: 'Punkt ohne Fläche, Deutschland',
+    outline: null,
+  },
+];
+
+export const fakeNominatim = (port?: number) =>
+  serve((url) => {
+    if (url.pathname === '/search') {
+      const query = url.searchParams.get('q')!.toLowerCase();
+      if (query === 'kaputt') return new Response('<html>', { status: 200 });
+      if (query === 'gesperrt') return new Response('', { status: 403 });
+      return Response.json(
+        KNOWN.filter((k) => k.name.toLowerCase().includes(query)).map((k) => ({
+          osm_type: k.osm_type,
+          osm_id: k.osm_id,
+          lat: '49.0025',
+          lon: '8.405',
+          name: k.name,
+          display_name: `${k.name}, ${k.detail}`,
+          boundingbox: ['48.99', '49.015', '8.385', '8.425'],
+        })),
+      );
+    }
+    const wanted = url.searchParams.get('osm_ids');
+    const place = KNOWN.find((k) => `${k.osm_type[0].toUpperCase()}${k.osm_id}` === wanted);
+    if (!place) return Response.json([]);
+    return Response.json([
+      {
+        name: place.name,
+        display_name: `${place.name}, ${place.detail}`,
+        geojson: place.outline
+          ? { type: 'Polygon', coordinates: place.outline[0] }
+          : { type: 'Point', coordinates: [8.405, 49.0025] },
+      },
+    ]);
+  }, port);

@@ -50,7 +50,8 @@ verkehrsmittel:
       - route: [bus, trolleybus]
     nicht:
       - service: [long_distance, international, tourism]
-      - network: Flixbus
+      - network: '~^[Ff]lix'
+      - operator: '~^[Ff]lix'
 
   - id: regionalzug
     name: Regionalzug

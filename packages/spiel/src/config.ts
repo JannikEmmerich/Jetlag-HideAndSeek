@@ -75,11 +75,14 @@ export const tagValueSchema = z
 
 const yamlScalar = z.union([z.string(), z.number(), z.boolean()]).transform(String).pipe(tagValueSchema);
 
+/** Ein einzelner Wert ist die Kurzform einer Liste mit einem Eintrag. */
+const yamlValues = z.preprocess(
+  (value) => (Array.isArray(value) ? value : [value]),
+  z.array(yamlScalar).min(1).max(50),
+);
+
 const yamlRule = z
-  .record(
-    tagKeySchema,
-    z.union([yamlScalar.transform((v) => [v]), z.array(yamlScalar).min(1).max(50)]),
-  )
+  .record(tagKeySchema, yamlValues)
   .refine((rule) => Object.keys(rule).length > 0, 'braucht mindestens einen Schlüssel');
 
 const nameSchema = z.string().trim().min(1, 'darf nicht leer sein').max(60);

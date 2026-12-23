@@ -1,0 +1,247 @@
+import * as fc from 'fast-check';
+import { describe, expect, test } from 'vitest';
+import {
+  bboxesOverlap,
+  distance,
+  toVec,
+  type LonLat,
+  type PlaceTypeConfig,
+} from '@app/spiel';
+import { rectangle } from '../../../tests/helpers/job.ts';
+import { at } from '../../../tests/helpers/raw.ts';
+import {
+  AreaIndex,
+  farthestNearest,
+  importPlaces,
+  matchesFilter,
+  MAX_BUFFER_KM,
+  type OsmSource,
+  type PlaceRequest,
+  type RawPlace,
+} from '../src/index.ts';
+
+/** Etwa 7 × 11 km */
+const area = new AreaIndex(rectangle(8.35, 48.95, 8.45, 49.05));
+
+const museum = (bufferKm: number, id = 'museum'): PlaceTypeConfig => ({
+  id,
+  name: 'Museum',
+  plural: 'Museen',
+  reference: 'point',
+  bufferKm,
+  filter: { any: [{ tourism: [id] }], none: [] },
+});
+const river: PlaceTypeConfig = {
+  id: 'fluss',
+  name: 'Fluss',
+  plural: 'Flüsse',
+  reference: 'course',
+  bufferKm: 5,
+  filter: { any: [{ waterway: ['river'] }], none: [] },
+};
+
+/** Eine Quelle, die wie Overpass nur liefert, was das abgefragte Rechteck berührt. */
+class World implements OsmSource {
+  readonly kind = 'overpass' as const;
+  readonly name = 'Testwelt';
+  readonly dataTime = null;
+  readonly requests: PlaceRequest[][] = [];
+  private readonly places: RawPlace[];
+  private readonly coverage: number;
+
+  constructor(places: RawPlace[], coverage = Infinity) {
+    this.places = places;
+    this.coverage = coverage;
+  }
+
+  async loadPlaces(requests: PlaceRequest[]): Promise<RawPlace[]> {
+    this.requests.push(requests);
+    return this.places.filter((p) =>
+      requests.some((r) => matchesFilter(r.filter, p.tags) && bboxesOverlap(p.bbox, r.bbox)),
+    );
+  }
+
+  coverageKm(_area: AreaIndex, maxKm: number): number {
+    return Math.min(maxKm, this.coverage);
+  }
+
+  loadTransit(): never {
+    throw new Error('wird hier nicht gebraucht');
+  }
+
+  loadBoundaries(): never {
+    throw new Error('wird hier nicht gebraucht');
+  }
+}
+
+let nextId = 1;
+const place = ([lon, lat]: LonLat, name?: string, sizeDeg = 0, type = 'museum'): RawPlace => ({
+  id: `w${nextId++}`,
+  tags: name === undefined ? { tourism: type } : { tourism: type, name },
+  bbox: [lon - sizeDeg, lat - sizeDeg, lon + sizeDeg, lat + sizeDeg],
+  ways: [],
+});
+const flow = (line: LonLat[], name?: string): RawPlace => {
+  const lons = line.map((p) => p[0]);
+  const lats = line.map((p) => p[1]);
+  const id = nextId++;
+  return {
+    id: `w${id}`,
+    tags: name === undefined ? { waterway: 'river' } : { waterway: 'river', name },
+    bbox: [Math.min(...lons), Math.min(...lats), Math.max(...lons), Math.max(...lats)],
+    ways: [{ id, line }],
+  };
+};
+
+describe('Pufferprüfung', () => {
+  test('reicht der Puffer, bleibt es bei einer Abfrage', async () => {
+    const world = new World([place(at(0), 'Mitte')]);
+    const { placeTypes, notes } = await importPlaces(world, [museum(15)], area);
+    expect(world.requests).toHaveLength(1);
+    // Die Ecken des Gebiets liegen 6,6 km von der Mitte entfernt.
+    expect(placeTypes[0]).toMatchObject({ bufferKm: 15, complete: true });
+    expect(placeTypes[0].maxDistanceKm).toBeGreaterThan(6.6);
+    expect(placeTypes[0].maxDistanceKm).toBeLessThan(7);
+    expect(notes).toEqual([]);
+  });
+
+  test('liegt der nächste Ort weit draußen, wird einmal nachgeladen, nur für diesen Typ', async () => {
+    // Von der Ostseite des Gebiets ist „Ost“ näher, der erste Puffer kennt aber nur „West“.
+    const world = new World([
+      place(at(-9_000), 'West'),
+      place(at(14_000), 'Ost'),
+      place(at(0), 'Zoo', 0, 'zoo'),
+    ]);
+    const reloaded: string[][] = [];
+    const { places, placeTypes } = await importPlaces(
+      world,
+      [museum(8), museum(15, 'zoo')],
+      area,
+      (types) => reloaded.push(types.map((t) => t.id)),
+    );
+    expect(reloaded).toEqual([['museum']]);
+    expect(world.requests.map((r) => r.length)).toEqual([2, 1]);
+    expect(places.map((p) => p.name)).toEqual(['Ost', 'West', 'Zoo']);
+    expect(placeTypes[0].complete).toBe(true);
+    expect(placeTypes[0].bufferKm).toBeGreaterThan(14);
+  });
+
+  test('ohne jeden Treffer sucht der Import bis zur Obergrenze', async () => {
+    const world = new World([]);
+    const { placeTypes, notes } = await importPlaces(world, [museum(10)], area);
+    expect(world.requests).toHaveLength(2);
+    expect(placeTypes[0]).toMatchObject({ maxDistanceKm: null, complete: false });
+    expect(notes).toEqual([
+      {
+        kind: 'info',
+        text: `Nichts gefunden im Umkreis von ${MAX_BUFFER_KM} km: Museen. Fragen danach bringen hier nichts.`,
+      },
+    ]);
+  });
+
+  test('endet der Auszug zu früh, steht das dabei', async () => {
+    const world = new World([place(at(0), 'Mitte')], 3.7);
+    const { placeTypes, notes } = await importPlaces(world, [museum(15)], area);
+    expect(placeTypes[0]).toMatchObject({ bufferKm: 3.7, complete: false });
+    expect(notes[0].kind).toBe('warning');
+    expect(notes[0].text).toContain('reicht nur etwa 3 km über das Gebiet hinaus');
+  });
+
+  test('der nächste Ort ist überall derselbe, als wären alle Orte der Welt geladen', async () => {
+    // Orte bis 60 km entfernt, der erste Puffer ist mit 1 km viel zu klein.
+    const spot = fc.tuple(
+      fc.integer({ min: -60_000, max: 60_000 }),
+      fc.integer({ min: -60_000, max: 60_000 }),
+    );
+    // Mitspielende können ein Stück außerhalb des Gebiets stehen.
+    const player = fc.tuple(
+      fc.integer({ min: -6_000, max: 6_000 }),
+      fc.integer({ min: -8_000, max: 8_000 }),
+    );
+    await fc.assert(
+      fc.asyncProperty(
+        fc.array(spot, { minLength: 1, maxLength: 25 }),
+        fc.array(player, { minLength: 20, maxLength: 20 }),
+        async (spots, players) => {
+          const all = spots.map(([x, y]) => place(at(x, y)));
+          const { places, placeTypes } = await importPlaces(new World(all), [museum(1)], area);
+          expect(placeTypes[0].complete).toBe(true);
+          const loaded = places.map((p): LonLat => [p.lon, p.lat]);
+          const nearest = (from: LonLat, to: LonLat[]) => Math.min(...to.map((p) => distance(from, p)));
+          for (const [x, y] of players) {
+            const from = at(x, y);
+            const best = nearest(from, spots.map(([a, b]) => at(a, b)));
+            // Gespeichert wird auf 6 Nachkommastellen gerundet.
+            expect(Math.abs(nearest(from, loaded) - best)).toBeLessThan(0.2);
+          }
+        },
+      ),
+      { numRuns: 60 },
+    );
+  });
+
+  test('größter Abstand zum nächsten Punkt, verglichen mit einfachem Ausprobieren', async () => {
+    const points = fc.array(
+      fc.tuple(fc.integer({ min: -9e4, max: 9e4 }), fc.integer({ min: -9e4, max: 9e4 })),
+      { minLength: 1, maxLength: 30 },
+    );
+    const vectors = (list: LonLat[]) => Float64Array.from(list.flatMap((p) => toVec(p)));
+    await fc.assert(
+      fc.property(points, points, (a, b) => {
+        const from = a.map(([x, y]) => at(x, y));
+        const to = b.map(([x, y]) => at(x, y));
+        const expected = Math.max(
+          ...from.map((p) => Math.min(...to.map((q) => distance(p, q)))),
+        );
+        expect(Math.abs(farthestNearest(vectors(from), vectors(to)) - expected)).toBeLessThan(0.5);
+      }),
+    );
+  });
+});
+
+describe('Orte', () => {
+  test('gleichnamige Teile in der Nähe sind ein Ort, der größte zählt', async () => {
+    const small = place(at(0), 'Stadtmuseum', 0.0001);
+    const big = place(at(250), 'Stadtmuseum', 0.001);
+    const other = place(at(3000), 'Stadtmuseum');
+    const { places, notes } = await importPlaces(new World([small, big, other]), [museum(15)], area);
+    expect(places.map((p) => p.id).sort()).toEqual([big.id, other.id].sort());
+    expect(notes[0].text).toMatch(/^Ein Ort war in OSM mehrfach eingetragen/);
+  });
+
+  test('namenlose bleiben einzeln, innen und außen ist vermerkt', async () => {
+    const world = new World([place(at(0)), place(at(20)), place(at(6000), 'Umland')]);
+    const { places } = await importPlaces(world, [museum(15)], area);
+    expect(places.map((p) => [p.name, p.inside])).toEqual([
+      ['Umland', false],
+      [null, true],
+      [null, true],
+    ]);
+  });
+});
+
+describe('Verläufe', () => {
+  test('ein Fluss zählt mit seiner Linie und endet kurz hinter dem Puffer', async () => {
+    // Von Westen nach Osten quer durchs Gebiet, 200 km lang, alle 500 m ein Punkt
+    const line = Array.from({ length: 401 }, (_, i) => at(-100_000 + i * 500, 300 * (i % 2)));
+    const { courses, placeTypes } = await importPlaces(new World([flow(line, 'Alb')]), [river], area);
+    expect(courses).toHaveLength(1);
+    expect(placeTypes[0]).toMatchObject({ reference: 'course', complete: true });
+    const { bufferKm } = placeTypes[0];
+    const lons = courses[0].lines.flat().map((p) => p[0]);
+    expect(Math.min(...lons)).toBeLessThan(area.bbox[0]);
+    expect(distance([Math.min(...lons), 49], [area.bbox[0], 49])).toBeLessThan(
+      (bufferKm + 1) * 1000,
+    );
+  });
+
+  test('Teilstücke mit gleichem Namen sind ein Eintrag, Wege doppelter Herkunft zählen einmal', async () => {
+    const shared = { id: 900, line: [at(0), at(500, 40), at(1000)] };
+    const first = { ...flow(shared.line, 'Pfinz'), ways: [shared] };
+    const again = { ...flow(shared.line, 'Pfinz'), ways: [shared] };
+    const next = flow([at(1000), at(2000)], 'Pfinz');
+    const { courses } = await importPlaces(new World([first, again, next]), [river], area);
+    expect(courses).toHaveLength(1);
+    expect(courses[0].lines).toHaveLength(2);
+  });
+});
