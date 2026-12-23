@@ -1,0 +1,50 @@
+import { existsSync, mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { APP_NAME } from '@app/spiel';
+import { buildApp } from './app.ts';
+import { ConfigError, loadConfig } from './config.ts';
+import { openDb } from './db.ts';
+import { EnvError, loadEnvFile, readEnv } from './env.ts';
+
+async function main(): Promise<void> {
+  loadEnvFile();
+  const env = readEnv();
+  const config = loadConfig(env.configDir);
+  mkdirSync(env.dataDir, { recursive: true });
+  const db = openDb(join(env.dataDir, 'spiel.db'));
+
+  // Gebaut liegt diese Datei in apps/server/dist, in der Entwicklung in apps/server/src.
+  const webDir = fileURLToPath(new URL('../../web/dist', import.meta.url));
+  const hasWeb = existsSync(join(webDir, 'index.html'));
+  const app = await buildApp({
+    env,
+    config,
+    db,
+    logger: true,
+    webDir: hasWeb ? webDir : undefined,
+    scriptFile: fileURLToPath(new URL('../dist/gebiet-import.mjs', import.meta.url)),
+  });
+  await app.listen({ port: env.port, host: '0.0.0.0' });
+  console.log(`${APP_NAME} läuft auf http://localhost:${env.port}`);
+  if (!env.nominatimUrl) {
+    console.log('Die Ortssuche ist aus. Wie du sie einschaltest, steht in .env.example.');
+  }
+
+  for (const signal of ['SIGINT', 'SIGTERM'] as const) {
+    process.once(signal, () => {
+      void app.close().then(() => {
+        db.close();
+        process.exit(0);
+      });
+    });
+  }
+}
+
+main().catch((error: unknown) => {
+  const known = error instanceof EnvError || error instanceof ConfigError;
+  const inUse = (error as { code?: string }).code === 'EADDRINUSE';
+  if (inUse) console.error('Der Port ist schon belegt. Trage in .env einen anderen PORT ein.');
+  else console.error(known ? (error as Error).message : error);
+  process.exit(1);
+});

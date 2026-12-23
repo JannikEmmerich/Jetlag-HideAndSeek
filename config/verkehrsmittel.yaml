@@ -1,0 +1,65 @@
+# Verkehrsmittel und ihre Linien in OpenStreetMap
+#
+# Jede Linie ist in OSM eine Relation mit type=route. Hier steht, welche davon zu
+# welchem Verkehrsmittel gehören. Eine Linie darf zu mehreren gehören: Die S1 in
+# Karlsruhe ist Stadtbahn und S-Bahn zugleich.
+#
+#   immer_laden  true:  wird bei jedem Import mitgeladen. Der Host kann das Verkehrs-
+#                       mittel später einschalten, ohne neu zu importieren.
+#                false: nur laden, wenn es beim Import ausgewählt ist.
+#   osm          Liste von Regeln, eine davon muss ganz zutreffen.
+#   nicht        Liste von Regeln, keine davon darf zutreffen.
+#
+# Werte in den Regeln:
+#   tram              genau dieser Wert
+#   [tram, bus]       einer dieser Werte
+#   '*'               irgendein Wert
+#   '~^S ?[0-9]'      regulärer Ausdruck (nach dem ~)
+#
+# Nach einer Änderung den Server neu starten. Sie gilt für neue Importe.
+
+verkehrsmittel:
+  - id: ubahn
+    name: U-Bahn
+    immer_laden: true
+    osm:
+      - route: subway
+
+  # Als S-Bahn zählt jede Schienenlinie mit „S“ und Nummer. OSM erfasst sie
+  # uneinheitlich: in Karlsruhe die S2 als tram, die S1 als light_rail und die
+  # S31 als train.
+  - id: sbahn
+    name: S-Bahn
+    immer_laden: true
+    osm:
+      - route: [train, light_rail, tram]
+        ref: '~^S ?[0-9]'
+
+  # In Berlin und Hamburg ist auch die S-Bahn als light_rail erfasst. Dort die
+  # S-Linien in der Prüfansicht ausschalten oder light_rail hier streichen.
+  - id: tram
+    name: Tram und Stadtbahn
+    immer_laden: true
+    osm:
+      - route: [tram, light_rail]
+
+  - id: bus
+    name: Bus
+    immer_laden: false
+    osm:
+      - route: [bus, trolleybus]
+    nicht:
+      - service: [long_distance, international, tourism]
+      - network: Flixbus
+
+  - id: regionalzug
+    name: Regionalzug
+    immer_laden: false
+    osm:
+      - route: train
+        ref: '~^(RE|RB|IRE|MEX|FEX|BRB|R) ?[0-9]'
+
+haltestellen:
+  # Bahnsteige und Richtungshalte gehören zusammen, wenn sie in derselben
+  # stop_area liegen oder in diesem Umkreis gleich heißen.
+  gleicher_name_umkreis_m: 250

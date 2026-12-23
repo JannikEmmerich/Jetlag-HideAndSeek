@@ -1,0 +1,55 @@
+// Baut Server, Import-Skript und Oberfläche.
+//   node scripts/build.mjs           alles
+//   node scripts/build.mjs server    nur Server und Import-Skript
+import { rm } from 'node:fs/promises';
+import { build } from 'esbuild';
+
+const only = process.argv[2];
+const common = {
+  bundle: true,
+  platform: 'node',
+  target: 'node22',
+  format: 'esm',
+  logLevel: 'warning',
+};
+
+async function buildServer() {
+  await rm('apps/server/dist', { recursive: true, force: true });
+  // Eigener Code wird gebündelt, Pakete kommen zur Laufzeit aus node_modules.
+  await build({
+    ...common,
+    entryPoints: ['apps/server/src/main.ts', 'apps/server/src/import-worker.ts'],
+    outdir: 'apps/server/dist',
+    outExtension: { '.js': '.mjs' },
+    plugins: [
+      {
+        name: 'pakete-extern',
+        setup(b) {
+          b.onResolve({ filter: /^[^./]/ }, ({ path, kind }) =>
+            kind === 'entry-point' || path.startsWith('@app/') ? undefined : { external: true },
+          );
+        },
+      },
+    ],
+    sourcemap: true,
+  });
+  // Das Import-Skript enthält alles, damit es als einzelne Datei läuft.
+  await build({
+    ...common,
+    entryPoints: ['packages/import/src/cli.ts'],
+    outfile: 'apps/server/dist/gebiet-import.mjs',
+    target: 'node18',
+    minifySyntax: true,
+    legalComments: 'eof',
+  });
+}
+
+async function buildWeb() {
+  const vite = await import('vite');
+  await vite.build({ root: 'apps/web', logLevel: 'warn' });
+}
+
+await Promise.all([
+  only === 'web' ? null : buildServer(),
+  only === 'server' ? null : buildWeb(),
+]);
