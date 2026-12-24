@@ -239,13 +239,17 @@ test('ein Foto verlässt das Handy ohne Metadaten, danach schließt Anna von Han
   expect(onTheWay.exif).toBeUndefined();
   await expect(lastResult(ben)).toContainText('Zieht 1 Karte.');
 
-  const download = anna.waitForResponse(/\/api\/play\/photos\//);
+  const download = anna.waitForRequest(/\/api\/play\/photos\//);
   await expect(lastResult(anna)).toContainText('Was das ausschließt, entscheidet ihr.');
   await historyEntry(anna, 1).click();
-  await expect(anna.getByAltText('Foto als Antwort')).toBeVisible();
-  const { exif, width, height } = await sharp(await (await download).body()).metadata();
   // Hochkant wie aufgenommen, obwohl die Drehung nur in den Metadaten stand
-  expect({ exif, width, height }).toEqual({ exif: undefined, width: 800, height: 1600 });
+  const photo = anna.getByAltText('Foto als Antwort');
+  await expect(photo).toHaveJSProperty('naturalWidth', 800);
+  await expect(photo).toHaveJSProperty('naturalHeight', 1600);
+  // Noch einmal geholt, denn Playwright liefert den Inhalt eines `fetch` manchmal leer.
+  const request = await download;
+  const file = await anna.request.get(request.url(), { headers: await request.allHeaders() });
+  expect((await sharp(await file.body()).metadata()).exif).toBeUndefined();
   await button(anna, 'Schließen').click();
 
   await possible(anna).click();
