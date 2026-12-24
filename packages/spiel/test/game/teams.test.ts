@@ -164,6 +164,14 @@ describe('Rollen während der Runde', () => {
     expect(match.view(eva).me.request).toBeNull();
   });
 
+  test('wechseln dabei alle aus einem Team, verschwindet es', () => {
+    const { match, anna, ben } = startedMatch();
+    for (const player of [anna, ben]) match.act(player, { type: 'joinTeam', team: 't2' });
+    expect(teamNames(match)).toEqual(['Rot', 'Blau']);
+    match.act(anna, { type: 'abortRound' });
+    expect(teamNames(match)).toEqual(['Blau']);
+  });
+
   test('die letzte versteckte Person kann nicht einfach verschwinden', () => {
     const { match, anna, cem, dora } = startedMatch();
     match.act(cem, { type: 'leave' });
