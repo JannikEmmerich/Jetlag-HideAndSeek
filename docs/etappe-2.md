@@ -1,6 +1,6 @@
 # Etappe 2 ausprobieren
 
-Ihr könnt jetzt ein Spiel anlegen, beitreten, euch verstecken und auf der Karte sehen, wo die Suchenden sind. Fragen stellt ihr in [Etappe 3](etappe-3.md), Flüche, „Gefunden“ und die Wertung kommen in Etappe 4. Eine Runde endet deshalb vorerst nur über „Runde abbrechen“ im Menü.
+Ihr könnt jetzt ein Spiel anlegen, beitreten, euch verstecken und auf der Karte sehen, wo die Suchenden sind. Fragen stellt ihr in [Etappe 3](etappe-3.md), Flüche, „Gefunden“ und die Wertung kommen in [Etappe 4](etappe-4.md) dazu. Bis dahin beendest du eine Runde über „Runde abbrechen“ im Menü.
 
 Starte die App wie in der [README](../README.md#starten) beschrieben. Deine Gebiete aus Etappe 1 bleiben erhalten. Zurück zu Etappe 1 geht es mit denselben Daten nicht mehr. Kopier vorher den Ordner `daten`, falls du dort noch weitertesten willst.
 
