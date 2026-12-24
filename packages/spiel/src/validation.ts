@@ -12,3 +12,7 @@ export function describeIssues(error: z.ZodError, limit = 5): string[] {
   const more = error.issues.length - lines.length;
   return more > 0 ? [...lines, `und ${more} weitere Fehler`] : lines;
 }
+
+/** Ganze Zahl in Grenzen */
+export const whole = ({ min, max }: { min: number; max: number }) =>
+  z.number().int().min(min).max(max);

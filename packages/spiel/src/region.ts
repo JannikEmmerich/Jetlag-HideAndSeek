@@ -13,10 +13,10 @@ const MAX_POINTS = 400_000;
 
 const lon = z.number().min(-180).max(180);
 const lat = z.number().min(-85).max(85);
-const lonLat = z.tuple([lon, lat]);
+export const lonLatSchema = z.tuple([lon, lat]);
 
 const ring = z
-  .array(lonLat)
+  .array(lonLatSchema)
   .min(4, 'Eine Fläche braucht mindestens drei Ecken')
   .refine(
     (r) => r[0][0] === r[r.length - 1][0] && r[0][1] === r[r.length - 1][1],
@@ -112,7 +112,7 @@ const placeSchema = z.object({
   inside: z.boolean(),
 });
 
-const courseLines = z.array(z.array(lonLat).min(2));
+const courseLines = z.array(z.array(lonLatSchema).min(2));
 
 /** Fluss, Grenze oder Strecke, am Rand des Spielgebiets geteilt */
 const courseSchema = z.object({

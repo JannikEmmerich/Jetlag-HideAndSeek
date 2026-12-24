@@ -38,6 +38,11 @@ describe('Konfigurationsdateien', () => {
     expect(config.placeTypes).toHaveLength(17);
     expect(config.countries[0].id).toBe('deutschland');
     expect(config.sameNameRadiusM).toBe(250);
+    expect(config.sizes).toEqual({
+      S: { hidingMinutes: 30, zoneRadiusM: 400, seekersVisible: true },
+      M: { hidingMinutes: 60, zoneRadiusM: 400, seekersVisible: true },
+      L: { hidingMinutes: 180, zoneRadiusM: 800, seekersVisible: true },
+    });
   });
 
   test('ein falscher Wert wird mit Datei, Eintrag und Feld gemeldet', () => {
@@ -50,6 +55,7 @@ describe('Konfigurationsdateien', () => {
     ['Datei fehlt', 'orte.yaml', () => null, /orte\.yaml fehlt oder ist nicht lesbar/],
     ['kein YAML', 'orte.yaml', () => 'ortstypen: [', /ist kein gültiges YAML/],
     ['Tippfehler im Schlüssel', 'orte.yaml', (t) => t.replace('puffer_km:', 'pufer_km:'), /pufer_km/],
+    ['Spielgröße fehlt', 'startwerte.yaml', (t) => t.replace('  M:', '  XL:'), /spielgroessen, M/],
     ['doppelte Kennung', 'orte.yaml', (t) => t.replace('id: kino', 'id: museum'), /„museum“ kommt doppelt vor/],
     [
       'kaputter regulärer Ausdruck',

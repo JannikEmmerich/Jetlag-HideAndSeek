@@ -1,0 +1,20 @@
+# Startwerte je Spielgröße
+#
+# Sie stehen beim Anlegen eines Spiels schon da. Für das einzelne Spiel lässt sich
+# jeder Wert zwischen den Runden in den Einstellungen ändern.
+#
+#   versteckzeit_min  so lange hat das versteckte Team Zeit bis zur Suche, in Minuten
+#   zonenradius_m     Radius der Zone um die gewählte Haltestelle, in Metern
+#
+# Nach einer Änderung den Server neu starten. Sie gilt für neue Spiele.
+
+spielgroessen:
+  S:
+    versteckzeit_min: 30
+    zonenradius_m: 400
+  M:
+    versteckzeit_min: 60
+    zonenradius_m: 400
+  L:
+    versteckzeit_min: 180
+    zonenradius_m: 800

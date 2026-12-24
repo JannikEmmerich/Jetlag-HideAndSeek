@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import { LIMITS, type GameSettings, type SizeDefaults } from './game/settings.ts';
+import { whole } from './validation.ts';
 
 /**
  * Aufbau der YAML-Dateien in `config/`. Dort stehen deutsche Schlüssel, im Code
@@ -52,6 +54,7 @@ export interface AppConfig {
   sameNameRadiusM: number;
   placeTypes: PlaceTypeConfig[];
   countries: AdminCountryConfig[];
+  sizes: SizeDefaults;
 }
 
 export const idSchema = z
@@ -162,6 +165,23 @@ const adminCountryYaml = z
 
 export const adminFileSchema = z.strictObject({
   laender: z.array(adminCountryYaml).min(1).superRefine(uniqueIds),
+});
+
+const sizeYaml = z
+  .strictObject({
+    versteckzeit_min: whole(LIMITS.hidingMinutes),
+    zonenradius_m: whole(LIMITS.zoneRadiusM),
+  })
+  .transform(
+    (s): GameSettings => ({
+      hidingMinutes: s.versteckzeit_min,
+      zoneRadiusM: s.zonenradius_m,
+      seekersVisible: true,
+    }),
+  );
+
+export const defaultsFileSchema = z.strictObject({
+  spielgroessen: z.strictObject({ S: sizeYaml, M: sizeYaml, L: sizeYaml }),
 });
 
 // Dieselben Angaben in der Schreibweise des Codes, für die Auftragsdatei.
