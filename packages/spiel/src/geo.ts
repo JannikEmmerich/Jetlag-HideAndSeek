@@ -334,6 +334,21 @@ export function circlePolygon(center: LonLat, radiusM: number, steps = 48): Poly
   return [ring];
 }
 
+/** Die ganze Karte außer dieser Fläche, nur für die Anzeige. */
+export function everythingBut(area: MultiPolygonCoords): MultiPolygonCoords {
+  const world: Ring = [
+    [-180, -85],
+    [180, -85],
+    [180, 85],
+    [-180, 85],
+    [-180, -85],
+  ];
+  return [
+    [world, ...area.map(([outer]) => outer)],
+    ...area.flatMap(([, ...holes]) => holes.map((hole): PolygonCoords => [hole])),
+  ];
+}
+
 /** Mittelpunkt einer Handvoll Punkte, die nah beieinanderliegen */
 export function meanOf(points: LonLat[]): LonLat {
   const sum = points.reduce((s, p) => [s[0] + p[0], s[1] + p[1]], [0, 0]);

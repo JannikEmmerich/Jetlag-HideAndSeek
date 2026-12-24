@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { idSchema } from '../config.ts';
-import { questionTextSchema, topicSchema } from '../questions/topic.ts';
+import { questionTextSchema, topicSchema } from '../questions/topic-schema.ts';
 import { lonLatSchema, stationIdSchema } from '../region.ts';
 import { whole } from '../validation.ts';
 import type { Answer } from './questions.ts';
