@@ -443,6 +443,8 @@ input[role='switch']:checked::before {
 
 .page {
   display: grid;
+  /* Sonst zieht ein langer Name die ganze Seite in die Breite. */
+  grid-template-columns: minmax(0, 1fr);
   align-content: start;
   gap: 1.25rem;
   max-width: 40rem;
