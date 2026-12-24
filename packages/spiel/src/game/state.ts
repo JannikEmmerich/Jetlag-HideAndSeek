@@ -1,5 +1,6 @@
 import type { LonLat } from '../geo.ts';
 import type { Clock, Stopwatch } from './clock.ts';
+import type { Question, Trip } from './questions.ts';
 import type { GameSettings, GameSize } from './settings.ts';
 
 /**
@@ -42,6 +43,11 @@ export interface Round {
   stationMadeAt: number;
   /** Die Zeit, die für das versteckte Team zählt */
   counted: Stopwatch;
+  /** In der Reihenfolge, in der sie gestellt wurden */
+  questions: Question[];
+  trips: Trip[];
+  /** Haltestellen, die die Suchenden von Hand ausgeschlossen haben */
+  crossedOut: string[];
 }
 
 /** Die Gebietsdaten, mit denen gespielt wird */

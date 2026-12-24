@@ -7,7 +7,10 @@ import {
   defaultsFileSchema,
   modesFileSchema,
   placesFileSchema,
+  questionsFileSchema,
+  unknownNames,
   type AppConfig,
+  type GameSize,
 } from '@app/spiel';
 
 /** Liest die YAML-Dateien und meldet Fehler so, dass man die Stelle findet. */
@@ -16,13 +19,24 @@ export function loadConfig(directory: string): AppConfig {
   const places = readYaml(directory, 'orte.yaml', placesFileSchema);
   const admin = readYaml(directory, 'verwaltung.yaml', adminFileSchema);
   const defaults = readYaml(directory, 'startwerte.yaml', defaultsFileSchema);
-  return {
+  const questionsFor = readYaml(directory, 'fragen.yaml', questionsFileSchema);
+  const settings = (size: GameSize) => ({
+    ...defaults.spielgroessen[size],
+    ...questionsFor(size),
+  });
+  const config: AppConfig = {
     modes: modes.verkehrsmittel,
     sameNameRadiusM: modes.haltestellen.gleicher_name_umkreis_m,
     placeTypes: places.ortstypen,
     countries: admin.laender,
-    sizes: defaults.spielgroessen,
+    sizes: { S: settings('S'), M: settings('M'), L: settings('L') },
   };
+  const unknown = unknownNames(config);
+  if (unknown.length > 0) {
+    const path = join(directory, 'fragen.yaml');
+    throw new ConfigError(`${path} enthält Fehler:\n${unknown.map((u) => `  ${u}`).join('\n')}`);
+  }
+  return config;
 }
 
 export class ConfigError extends Error {

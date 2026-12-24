@@ -15,37 +15,38 @@ export const QUESTION_KINDS = [
 ] as const;
 export type QuestionKind = (typeof QUESTION_KINDS)[number];
 
-const kind = <K extends QuestionKind>(name: K) => z.literal(name);
 const distanceM = whole(LIMITS.questionDistanceM);
-const text = z
+export const questionTextSchema = z
   .string()
   .trim()
   .min(1, 'Der Text fehlt')
   .max(LIMITS.questionText, `Der Text darf höchstens ${LIMITS.questionText} Zeichen haben`);
 
+/**
+ * match: Ist es bei beiden dasselbe?
+ * measure: Ist es bis dorthin näher als bei der fragenden Person?
+ */
+const compared = z.enum(['match', 'measure'] satisfies QuestionKind[]);
+
 /** Wonach gefragt wird. Dazu kommt bei jeder Frage der Standort der fragenden Person. */
 export const topicSchema = z.union([
-  /** Ist der nächste Ort dieses Typs bei beiden derselbe? */
-  z.strictObject({ kind: kind('match'), place: idSchema }),
-  /** Sind beide in derselben Gemeinde, demselben Stadtteil …? */
-  z.strictObject({ kind: kind('match'), level: idSchema }),
+  /** Der nächste Ort dieses Typs */
+  z.strictObject({ kind: compared, place: idSchema }),
+  /** Die eigene Gemeinde, der eigene Stadtteil … oder deren nächste Grenze */
+  z.strictObject({ kind: compared, level: idSchema }),
   /** Hält diese Fahrt an der gewählten Haltestelle? */
   z.strictObject({
-    kind: kind('match'),
+    kind: z.literal('match'),
     line: z.string().min(1).max(200),
     variant: z.string().min(1).max(40),
   }),
-  /** Ist es bis zum nächsten Ort dieses Typs näher als bei der fragenden Person? */
-  z.strictObject({ kind: kind('measure'), place: idSchema }),
-  /** Dasselbe mit der nächsten Grenze einer Verwaltungsebene */
-  z.strictObject({ kind: kind('measure'), level: idSchema }),
-  z.strictObject({ kind: kind('radar'), radiusM: distanceM }),
-  z.strictObject({ kind: kind('thermometer'), distanceM }),
-  z.strictObject({ kind: kind('tentacle'), place: idSchema, radiusM: distanceM }),
-  z.strictObject({ kind: kind('photo'), text }),
+  z.strictObject({ kind: z.literal('radar'), radiusM: distanceM }),
+  z.strictObject({ kind: z.literal('thermometer'), distanceM }),
+  z.strictObject({ kind: z.literal('tentacle'), place: idSchema, radiusM: distanceM }),
+  z.strictObject({ kind: z.literal('photo'), text: questionTextSchema }),
   z.strictObject({
-    kind: kind('free'),
-    text,
+    kind: z.literal('free'),
+    text: questionTextSchema,
     draw: whole(LIMITS.cards),
     keep: whole(LIMITS.cards),
   }),

@@ -1,3 +1,6 @@
+import type { LonLat } from '../geo.ts';
+import type { Topic } from '../questions/topic.ts';
+import type { Answer } from './questions.ts';
 import type { GameSettings, GameSize } from './settings.ts';
 import type { ChosenStation, MapVersion, Team } from './state.ts';
 
@@ -37,6 +40,27 @@ export type GameEvent =
   /** `madeAt`: wann die Person getippt hat. Im Funkloch kommt die Wahl erst später an. */
   | { type: 'stationChosen'; station: ChosenStation; madeAt: number }
   | { type: 'searchStarted' }
+  | { type: 'tripStarted'; player: string; position: LonLat }
+  | { type: 'tripCancelled'; player: string }
+  | {
+      type: 'questionAsked';
+      topic: Topic;
+      by: string;
+      position: LonLat;
+      /** Startpunkt der Fahrt, nur bei „wärmer oder kälter“ */
+      from: LonLat | null;
+      /** Es gibt keinen passenden Ort. Die Frage ist damit schon beantwortet. */
+      noPlace: boolean;
+    }
+  /** Die Antwortzeit ist um, und die Antwort fehlt noch. */
+  | { type: 'answerOverdue'; question: string }
+  /** `madeAt`: Im Funkloch kommt die Antwort erst später an. */
+  | { type: 'questionAnswered'; question: string; by: string; answer: Answer; madeAt: number }
+  | { type: 'questionRefused'; question: string; by: string }
+  /** `topic`: die ausgeloste Frage. null: Die Suchenden losen mit ihren Karten. */
+  | { type: 'questionSwapped'; question: string; by: string; topic: Topic | null }
+  | { type: 'answerCorrected'; question: string; by: string; answer: Answer }
+  | { type: 'stationsMarked'; stations: string[]; excluded: boolean }
   | { type: 'paused'; by: string }
   | { type: 'resumed' }
   | { type: 'speedChanged'; speed: number };

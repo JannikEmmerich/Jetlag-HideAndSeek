@@ -13,7 +13,8 @@ import type { GameHub } from './hub.ts';
 
 export const SOCKET_PATH = '/api/ws';
 
-const MAX_MESSAGE_BYTES = 16 * 1024;
+/** Die größte Nachricht schließt 5.000 Haltestellen auf einmal aus. */
+const MAX_MESSAGE_BYTES = 128 * 1024;
 /** So lange darf eine neue Verbindung ohne gültigen Schlüssel offen bleiben. */
 const HELLO_MS = 10_000;
 /** Das Handy meldet sich alle 15 Sekunden. Bleibt es so lange still, ist es weg. */

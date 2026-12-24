@@ -8,7 +8,7 @@ import {
   defaultEdits,
   describeIssues,
   regionSchema,
-  type ChosenStation,
+  World,
   type MapVersion,
   type Region,
   type RegionEdits,
@@ -21,6 +21,8 @@ import { HttpError } from './http-error.ts';
 
 /** So groß darf eine Gebietsdatei entpackt sein. */
 const MAX_UNPACKED_BYTES = 150 * 1024 * 1024;
+/** So viele Gebiete bleiben ausgepackt. Ganz Baden-Württemberg belegt etwa 150 MB. */
+const MAX_WORLDS = 2;
 
 interface Row {
   id: string;
@@ -35,6 +37,8 @@ type StoredInfo = Omit<RegionSummary, 'id' | 'name' | 'createdAt'>;
 export class RegionStore {
   private readonly db: Db;
   private readonly random: (size: number) => Buffer;
+  /** Das zuletzt benutzte steht hinten. */
+  private readonly worlds = new Map<string, World>();
 
   constructor(db: Db, random: (size: number) => Buffer = randomBytes) {
     this.db = db;
@@ -72,12 +76,18 @@ export class RegionStore {
     return { version: { region: id, edits: hash.slice(0, 16), name: summary.name }, edits };
   }
 
-  /** Alle Haltestellen, die mit diesen Einstellungen mitspielen */
-  stations(id: string, edits: RegionEdits): Map<string, ChosenStation> {
-    const region = JSON.parse(gunzipSync(this.packedData(id)).toString('utf8')) as Region;
-    return new Map(
-      activeStations(region, edits).map(({ id, name, position }) => [id, { id, name, position }]),
-    );
+  /** Das Gebiet mit diesen Einstellungen, für alle Spiele darin dasselbe */
+  world(version: MapVersion, edits: RegionEdits): World {
+    const key = `${version.region}/${version.edits}`;
+    const world = this.worlds.get(key) ?? new World(this.unpack(version.region), edits);
+    this.worlds.delete(key);
+    this.worlds.set(key, world);
+    if (this.worlds.size > MAX_WORLDS) this.worlds.delete([...this.worlds.keys()][0]);
+    return world;
+  }
+
+  private unpack(id: string): Region {
+    return JSON.parse(gunzipSync(this.packedData(id)).toString('utf8')) as Region;
   }
 
   async load(id: string): Promise<Region> {

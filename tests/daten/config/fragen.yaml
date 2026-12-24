@@ -1,0 +1,88 @@
+# Nur für die Tests. Im Spiel gelten die Dateien in config/.
+#
+# Vergleicht die Werte mit euren Karten, vor allem die Entfernungen. Für das einzelne
+# Spiel lässt sich alles zwischen den Runden in den Einstellungen ändern.
+#
+#   an                 false: Diese Frageart gibt es nicht.
+#   ziehen, behalten   so viele Karten bringt eine Antwort dem versteckten Team
+#   ohne_orte          Ortstypen aus orte.yaml, nach denen ihr nicht fragt
+#   ohne_grenzen       Grenzen aus verwaltung.yaml, nach denen ihr nicht fragt
+#
+# Nach einer Änderung den Server neu starten. Sie gilt für neue Spiele.
+
+# Zeigt vor jeder Frage, wie viele Haltestellen je Antwort übrig blieben.
+vorschau: true
+
+# Dieselbe Frage noch einmal: teurer, gleicher_preis oder verboten.
+# Bei „teurer“ zieht das versteckte Team beim zweiten Mal zweimal, beim dritten Mal dreimal.
+wiederholung: teurer
+
+# Darf das versteckte Team mit einer Karte ablehnen oder eine andere Frage auslosen lassen?
+ablehnen: true
+austauschen: true
+
+# Ist der nächste Park bei euch derselbe wie bei uns? Seid ihr in derselben Gemeinde?
+# linien: Hält die Bahn, in der wir sitzen, an eurer Haltestelle?
+gleich_oder_anders:
+  an: true
+  ziehen: 3
+  behalten: 1
+  ohne_orte: []
+  ohne_grenzen: []
+  linien: true
+
+# Ist es von euch bis zum nächsten Park näher als von uns?
+naeher_dran:
+  an: true
+  ziehen: 3
+  behalten: 1
+  ohne_orte: []
+  ohne_grenzen: []
+
+# Seid ihr höchstens 5 km von uns entfernt?
+im_umkreis:
+  an: true
+  ziehen: 2
+  behalten: 1
+  radien_km: [0.5, 1, 2, 5, 8, 15, 40, 80, 160]
+  freier_radius: true
+
+# Wir sind 5 km gefahren. Sind wir euch jetzt näher?
+waermer_oder_kaelter:
+  an: true
+  ziehen: 2
+  behalten: 1
+  strecken_km:
+    S: [1, 5]
+    M: [1, 5, 15]
+    L: [1, 5, 15, 80]
+
+# Welchem Museum im Umkreis von 2 km um uns seid ihr am nächsten?
+# Der Umkreis darf nicht größer sein als puffer_km in orte.yaml, sonst fehlen am Rand Orte.
+welcher_ort:
+  an: true
+  ziehen: 4
+  behalten: 2
+  umkreise:
+    S: []
+    M:
+      - radius_km: 2
+        orte: [museum, bibliothek, kino, krankenhaus]
+    L:
+      - radius_km: 2
+        orte: [museum, bibliothek, kino, krankenhaus]
+      - radius_km: 25
+        orte: [zoo, aquarium, freizeitpark]
+
+# Die Aufgabe schreibt ihr selbst, die Antwort ist ein Foto.
+foto:
+  an: true
+  ziehen: 1
+  behalten: 1
+
+# Für alles, was sich nicht aus der Karte berechnen lässt. Die Karten stehen bei jeder
+# freien Frage dabei, das hier ist nur der Vorschlag.
+freie_frage:
+  an: true
+  ziehen: 3
+  behalten: 1

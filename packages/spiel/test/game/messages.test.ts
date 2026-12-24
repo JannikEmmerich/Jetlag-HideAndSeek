@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { actionSchema, clientMessageSchema, joinRequestSchema, LIMITS } from '@app/spiel';
+import { SETTINGS } from '../../../../tests/helpers/match.ts';
 
 const valid = (data: unknown) => clientMessageSchema.safeParse(data).success;
 
@@ -17,9 +18,16 @@ describe('Nachrichten vom Handy', () => {
       actionSchema.safeParse({
         type: 'changeSettings',
         size: 'S',
-        settings: { hidingMinutes, zoneRadiusM: 400, seekersVisible: true },
+        settings: { ...SETTINGS, hidingMinutes },
       }).success;
     expect([0, 1, 1.5, 600, 601].map(minutes)).toEqual([false, true, false, true, false]);
+    const radius = (radiusM: number) => {
+      const { questions } = SETTINGS;
+      const radar = { ...questions.radar, radiiM: [radiusM] };
+      const settings = { ...SETTINGS, questions: { ...questions, radar } };
+      return actionSchema.safeParse({ type: 'changeSettings', size: 'S', settings }).success;
+    };
+    expect([49, 50, 1_000_000, 1_000_001].map(radius)).toEqual([false, true, true, false]);
   });
 
   test('ein Standort braucht gültige Koordinaten und Zeit', () => {
@@ -35,6 +43,31 @@ describe('Nachrichten vom Handy', () => {
       actionSchema.safeParse({ type: 'chooseStation', round: 1, station }).success;
     expect(['n1', 'w22', 'r333', 'x1'].map(choice)).toEqual([true, true, true, true]);
     expect(['', 'x', 'park/w1', 'n1 '].map(choice)).toEqual([false, false, false, false]);
+  });
+
+  test('zu jeder Frageart gehören genau ihre Angaben', () => {
+    const topic = (value: object) =>
+      actionSchema.safeParse({ type: 'ask', round: 1, position: [8.4, 49], topic: value }).success;
+    expect(topic({ kind: 'match', place: 'park' })).toBe(true);
+    expect(topic({ kind: 'match', line: 'r1/1', variant: 'r11' })).toBe(true);
+    expect(topic({ kind: 'measure', line: 'r1/1', variant: 'r11' })).toBe(false);
+    expect(topic({ kind: 'match', place: 'park', level: 'kreis' })).toBe(false);
+    expect(topic({ kind: 'radar', radiusM: 5000 })).toBe(true);
+    expect(topic({ kind: 'radar', radiusM: 1.5 })).toBe(false);
+    expect(topic({ kind: 'photo', text: '   ' })).toBe(false);
+    expect(topic({ kind: 'photo', text: 'x'.repeat(LIMITS.questionText + 1) })).toBe(false);
+    expect(topic({ kind: 'free', text: 'Wie hoch?', draw: 3 })).toBe(false);
+  });
+
+  test('„kein passender Ort“ stellt nur der Server fest', () => {
+    const answer = (value: object) =>
+      actionSchema.safeParse({ type: 'answer', round: 1, question: 'q1', answer: value }).success;
+    expect(answer({ choice: 'yes' })).toBe(true);
+    expect(answer({ photo: null })).toBe(true);
+    // Welche Kennung ein Foto bekommt, entscheidet der Server.
+    expect(answer({ photo: 'a'.repeat(32) })).toBe(false);
+    expect(answer({ none: true })).toBe(false);
+    expect(answer({ choice: 'yes', text: 'Ja' })).toBe(false);
   });
 
   test('Unbekanntes fällt durch', () => {

@@ -3,18 +3,28 @@
 # Sie stehen beim Anlegen eines Spiels schon da. Für das einzelne Spiel lässt sich
 # jeder Wert zwischen den Runden in den Einstellungen ändern.
 #
-#   versteckzeit_min  so lange hat das versteckte Team Zeit bis zur Suche, in Minuten
-#   zonenradius_m     Radius der Zone um die gewählte Haltestelle, in Metern
+#   versteckzeit_min      so lange hat das versteckte Team Zeit bis zur Suche, in Minuten
+#   zonenradius_m         Radius der Zone um die gewählte Haltestelle, in Metern
+#   antwortzeit_min       so lange darf eine Antwort dauern. Danach steht die Suchzeit still,
+#                         und die Antwort bringt keine Karten mehr.
+#   antwortzeit_foto_min  dasselbe für Fotos
 #
+# Welche Fragen es gibt und was sie einbringen, steht in fragen.yaml.
 # Nach einer Änderung den Server neu starten. Sie gilt für neue Spiele.
 
 spielgroessen:
   S:
     versteckzeit_min: 30
     zonenradius_m: 400
+    antwortzeit_min: 5
+    antwortzeit_foto_min: 10
   M:
     versteckzeit_min: 60
     zonenradius_m: 400
+    antwortzeit_min: 5
+    antwortzeit_foto_min: 10
   L:
     versteckzeit_min: 180
     zonenradius_m: 800
+    antwortzeit_min: 5
+    antwortzeit_foto_min: 20

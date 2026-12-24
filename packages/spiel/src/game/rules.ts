@@ -1,22 +1,19 @@
+import type { World } from '../questions/world.ts';
 import { gameTime } from './clock.ts';
 import type { GameEvent } from './events.ts';
-import type { Action, TeamChoice } from './messages.ts';
+import type { Action, PhotoAction, TeamChoice } from './messages.ts';
+import { decideQuestion } from './question-rules.ts';
+import { RuleError } from './rule-error.ts';
 import { LIMITS } from './settings.ts';
 import {
   membersOf,
   roleOf,
-  type ChosenStation,
   type GameState,
   type MapVersion,
   type Player,
   type Round,
 } from './state.ts';
 import { colourByName, freeColour } from './team-colours.ts';
-
-/** Aktion, die gerade nicht erlaubt ist. Die Meldung erscheint so auf dem Handy. */
-export class RuleError extends Error {
-  override name = 'RuleError';
-}
 
 export interface ActionContext {
   /** Wer die Aktion ausführt */
@@ -25,17 +22,23 @@ export interface ActionContext {
   at: number;
   /** Wann die Person getippt hat. Im Funkloch liegt das länger zurück. */
   madeAt: number;
-  /** Sucht unter den Haltestellen, die in dieser Runde mitspielen. */
-  station: (id: string) => ChosenStation | undefined;
+  /** Das Gebiet, in dem diese Runde spielt. Es wird erst geladen, wenn es jemand braucht. */
+  world: () => World;
   /** Gebietsdaten, mit denen die nächste Runde beginnt */
   nextMap: MapVersion;
+  /** Eine zufällige ganze Zahl von 0 bis unter `count` */
+  random: (count: number) => number;
 }
 
 /**
  * Prüft eine Aktion und liefert die Ereignisse, die sie auslöst. Eine leere Liste heißt:
  * Es ist schon so, wie die Person es wollte.
  */
-export function decide(state: GameState, action: Action, context: ActionContext): GameEvent[] {
+export function decide(
+  state: GameState,
+  action: Action | PhotoAction,
+  context: ActionContext,
+): GameEvent[] {
   const me = state.players.find((p) => p.id === context.player);
   if (!me) throw new RuleError('Du bist in diesem Spiel nicht mehr dabei.');
   const { round } = state;
@@ -134,7 +137,17 @@ export function decide(state: GameState, action: Action, context: ActionContext)
       return round ? [{ type: 'roundAborted' }] : [];
 
     case 'chooseStation':
-      return chooseStation(state, me, action, context);
+      return chooseStation(state, requireRound(state, action.round), me, action, context);
+
+    case 'startTrip':
+    case 'cancelTrip':
+    case 'ask':
+    case 'answer':
+    case 'refuse':
+    case 'swap':
+    case 'correct':
+    case 'markStations':
+      return decideQuestion(state, requireRound(state, action.round), me, action, context);
 
     case 'pause':
       if (!round) throw new RuleError('Eine Pause gibt es nur während einer Runde.');
@@ -178,17 +191,18 @@ export function join(
 
 function chooseStation(
   state: GameState,
+  round: Round,
   me: Player,
   action: Extract<Action, { type: 'chooseStation' }>,
   context: ActionContext,
 ): GameEvent[] {
-  const { round } = state;
-  if (!round || round.number !== action.round) throw new RuleError('Diese Runde ist schon vorbei.');
   if (roleOf(state, me) !== 'hider') {
     throw new RuleError('Die Haltestelle wählt das versteckte Team.');
   }
-  const station = context.station(action.station);
-  if (!station) throw new RuleError('Diese Haltestelle spielt nicht mit.');
+  const found = context.world().station(action.station);
+  if (!found) throw new RuleError('Diese Haltestelle spielt nicht mit.');
+  const { id, name, position } = found;
+  const station = { id, name, position };
   const madeAt = Math.min(context.madeAt, context.at);
   if (round.station) {
     // Aus dem Funkloch kommt manchmal eine Wahl an, die längst überholt ist.
@@ -203,6 +217,12 @@ function chooseStation(
 /** Nach der Versteckzeit lässt sich die Haltestelle nicht mehr wechseln. */
 function isFixed(state: GameState, round: Round, madeAt: number): boolean {
   return round.phase !== 'hiding' && gameTime(state.clock, madeAt) >= round.hidingEndsAt;
+}
+
+/** Was im Funkloch liegen blieb, gilt nicht für eine spätere Runde. */
+function requireRound({ round }: GameState, number: number): Round {
+  if (round?.number !== number) throw new RuleError('Diese Runde ist schon vorbei.');
+  return round;
 }
 
 function requireHost(player: Player): void {

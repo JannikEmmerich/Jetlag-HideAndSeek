@@ -1,7 +1,16 @@
 import { z } from 'zod';
+import { idSchema } from '../config.ts';
+import { questionTextSchema, topicSchema } from '../questions/topic.ts';
 import { lonLatSchema, stationIdSchema } from '../region.ts';
 import { whole } from '../validation.ts';
-import { GAME_SIZES, LIMITS, type GameSettings } from './settings.ts';
+import type { Answer } from './questions.ts';
+import {
+  GAME_SIZES,
+  LIMITS,
+  REPEATS,
+  type GameSettings,
+  type QuestionSettings,
+} from './settings.ts';
 import type { GameView, PlayerPosition } from './views.ts';
 
 /**
@@ -18,13 +27,51 @@ const personName = z
   .min(1, 'Der Name fehlt')
   .max(LIMITS.name, `Der Name darf höchstens ${LIMITS.name} Zeichen haben`);
 
+const kindFields = { on: z.boolean(), draw: whole(LIMITS.cards), keep: whole(LIMITS.cards) };
+const ids = z.array(idSchema).max(60);
+const distances = z.array(whole(LIMITS.questionDistanceM)).max(LIMITS.distances);
+
+const questionSettingsSchema: z.ZodType<QuestionSettings> = z.object({
+  match: z.object({ ...kindFields, placesOff: ids, levelsOff: ids, lines: z.boolean() }),
+  measure: z.object({ ...kindFields, placesOff: ids, levelsOff: ids }),
+  radar: z.object({ ...kindFields, radiiM: distances, anyRadius: z.boolean() }),
+  thermometer: z.object({ ...kindFields, distancesM: distances }),
+  tentacle: z.object({
+    ...kindFields,
+    circles: z
+      .array(z.object({ radiusM: whole(LIMITS.questionDistanceM), places: ids }))
+      .max(LIMITS.distances),
+  }),
+  photo: z.object(kindFields),
+  free: z.object(kindFields),
+});
+
 export const settingsSchema: z.ZodType<GameSettings> = z.object({
   hidingMinutes: whole(LIMITS.hidingMinutes),
   zoneRadiusM: whole(LIMITS.zoneRadiusM),
   seekersVisible: z.boolean(),
+  answerMinutes: whole(LIMITS.answerMinutes),
+  photoMinutes: whole(LIMITS.answerMinutes),
+  preview: z.boolean(),
+  repeat: z.enum(REPEATS),
+  refuse: z.boolean(),
+  swap: z.boolean(),
+  questions: questionSettingsSchema,
 });
 
 const sizeSchema = z.enum(GAME_SIZES);
+
+const questionId = z.string().regex(/^q\d{1,4}$/);
+
+/** Antworten als Nachricht. Ein Foto ist dafür zu groß, siehe `photoRequestSchema`. */
+const answerSchema = z.union([
+  z.strictObject({ choice: z.string().min(1).max(40) }),
+  z.strictObject({ photo: z.null() }),
+  z.strictObject({ text: questionTextSchema }),
+]) satisfies z.ZodType<Answer>;
+
+/** Eine Aktion aus dem Funkloch gilt nicht für eine spätere Runde. */
+const inRound = { round: z.number().int() };
 
 export const actionSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('rename'), name: personName }),
@@ -39,8 +86,20 @@ export const actionSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('changeSettings'), size: sizeSchema, settings: settingsSchema }),
   z.object({ type: z.literal('startRound'), team: teamId }),
   z.object({ type: z.literal('abortRound') }),
-  /** `round`: Eine Wahl aus dem Funkloch gilt nicht für eine spätere Runde. */
-  z.object({ type: z.literal('chooseStation'), round: z.number().int(), station: stationIdSchema }),
+  z.object({ type: z.literal('chooseStation'), ...inRound, station: stationIdSchema }),
+  z.object({ type: z.literal('startTrip'), ...inRound, position: lonLatSchema }),
+  z.object({ type: z.literal('cancelTrip'), ...inRound }),
+  z.object({ type: z.literal('ask'), ...inRound, topic: topicSchema, position: lonLatSchema }),
+  z.object({ type: z.literal('answer'), ...inRound, question: questionId, answer: answerSchema }),
+  z.object({ type: z.literal('refuse'), ...inRound, question: questionId }),
+  z.object({ type: z.literal('swap'), ...inRound, question: questionId }),
+  z.object({ type: z.literal('correct'), ...inRound, question: questionId, answer: answerSchema }),
+  z.object({
+    type: z.literal('markStations'),
+    ...inRound,
+    stations: z.array(stationIdSchema).min(1).max(5000),
+    excluded: z.boolean(),
+  }),
   z.object({ type: z.literal('pause') }),
   z.object({ type: z.literal('resume') }),
   z.object({ type: z.literal('setSpeed'), speed: whole({ min: 1, max: LIMITS.speed }) }),
@@ -49,6 +108,24 @@ export const actionSchema = z.discriminatedUnion('type', [
 export type Action = z.infer<typeof actionSchema>;
 
 const timeSchema = z.number().int().positive();
+/** Auf dem Handy ausgedacht. Kommt eine Aktion doppelt an, zählt sie einmal. */
+const actionId = z.string().regex(/^[\w-]{8,64}$/);
+
+/** Angaben zu einem Foto, als Teil der Adresse. Das Foto selbst ist der Inhalt der Anfrage. */
+export const photoRequestSchema = z.object({
+  id: actionId,
+  madeAt: z.coerce.number().pipe(timeSchema),
+  type: z.enum(['answer', 'correct']),
+  round: z.coerce.number().int(),
+  question: questionId,
+});
+
+export type PhotoRequest = z.infer<typeof photoRequestSchema>;
+
+/** Antwort mit Foto. Dessen Kennung vergibt der Server. */
+export type PhotoAction = Pick<PhotoRequest, 'type' | 'round' | 'question'> & {
+  answer: { photo: string };
+};
 
 const positionSchema = z.object({
   /** Zeitpunkt der Ortung, umgerechnet auf die Uhr des Servers */
@@ -63,13 +140,7 @@ export type Position = z.infer<typeof positionSchema>;
 
 export const clientMessageSchema = z.discriminatedUnion('t', [
   z.object({ t: z.literal('hello'), version: z.number(), key: z.string().max(100) }),
-  /** `id` ist auf dem Handy ausgedacht. Kommt sie doppelt an, zählt die Aktion einmal. */
-  z.object({
-    t: z.literal('do'),
-    id: z.string().regex(/^[\w-]{8,64}$/),
-    madeAt: timeSchema,
-    action: actionSchema,
-  }),
+  z.object({ t: z.literal('do'), id: actionId, madeAt: timeSchema, action: actionSchema }),
   z.object({ t: z.literal('position'), position: positionSchema }),
   z.object({ t: z.literal('ping'), sent: z.number() }),
 ]);

@@ -1,5 +1,12 @@
 import { z } from 'zod';
-import { LIMITS, type GameSettings, type SizeDefaults } from './game/settings.ts';
+import {
+  LIMITS,
+  type GameSettings,
+  type GameSize,
+  type QuestionSettings,
+  type Repeat,
+  type SizeDefaults,
+} from './game/settings.ts';
 import { whole } from './validation.ts';
 
 /**
@@ -167,22 +174,144 @@ export const adminFileSchema = z.strictObject({
   laender: z.array(adminCountryYaml).min(1).superRefine(uniqueIds),
 });
 
+/** Startwerte aus startwerte.yaml. Der Rest steht in fragen.yaml. */
+type BasicDefaults = Omit<GameSettings, keyof QuestionDefaults>;
+
+export type QuestionDefaults = Pick<
+  GameSettings,
+  'preview' | 'repeat' | 'refuse' | 'swap' | 'questions'
+>;
+
 const sizeYaml = z
   .strictObject({
     versteckzeit_min: whole(LIMITS.hidingMinutes),
     zonenradius_m: whole(LIMITS.zoneRadiusM),
+    antwortzeit_min: whole(LIMITS.answerMinutes),
+    antwortzeit_foto_min: whole(LIMITS.answerMinutes),
   })
   .transform(
-    (s): GameSettings => ({
+    (s): BasicDefaults => ({
       hidingMinutes: s.versteckzeit_min,
       zoneRadiusM: s.zonenradius_m,
       seekersVisible: true,
+      answerMinutes: s.antwortzeit_min,
+      photoMinutes: s.antwortzeit_foto_min,
     }),
   );
 
 export const defaultsFileSchema = z.strictObject({
   spielgroessen: z.strictObject({ S: sizeYaml, M: sizeYaml, L: sizeYaml }),
 });
+
+const { min: minM, max: maxM } = LIMITS.questionDistanceM;
+const kilometres = z
+  .number()
+  .min(minM / 1000)
+  .max(maxM / 1000)
+  .transform((km) => Math.round(km * 1000));
+const distancesYaml = z.array(kilometres).max(LIMITS.distances);
+const idsYaml = z.array(idSchema).max(60);
+
+const perSize = <T extends z.ZodType>(value: T) => z.strictObject({ S: value, M: value, L: value });
+
+const kindYaml = {
+  an: z.boolean(),
+  ziehen: whole(LIMITS.cards),
+  behalten: whole(LIMITS.cards),
+};
+
+const kindOf = (kind: { an: boolean; ziehen: number; behalten: number }) => ({
+  on: kind.an,
+  draw: kind.ziehen,
+  keep: kind.behalten,
+});
+
+const REPEAT_YAML = { teurer: 'more', gleicher_preis: 'same', verboten: 'forbidden' } as const;
+
+export const questionsFileSchema = z
+  .strictObject({
+    vorschau: z.boolean(),
+    wiederholung: z
+      .enum(Object.keys(REPEAT_YAML) as (keyof typeof REPEAT_YAML)[])
+      .transform((key): Repeat => REPEAT_YAML[key]),
+    ablehnen: z.boolean(),
+    austauschen: z.boolean(),
+    gleich_oder_anders: z.strictObject({
+      ...kindYaml,
+      ohne_orte: idsYaml,
+      ohne_grenzen: idsYaml,
+      linien: z.boolean(),
+    }),
+    naeher_dran: z.strictObject({ ...kindYaml, ohne_orte: idsYaml, ohne_grenzen: idsYaml }),
+    im_umkreis: z.strictObject({
+      ...kindYaml,
+      radien_km: distancesYaml,
+      freier_radius: z.boolean(),
+    }),
+    waermer_oder_kaelter: z.strictObject({ ...kindYaml, strecken_km: perSize(distancesYaml) }),
+    welcher_ort: z.strictObject({
+      ...kindYaml,
+      umkreise: perSize(
+        z
+          .array(z.strictObject({ radius_km: kilometres, orte: idsYaml.min(1) }))
+          .max(LIMITS.distances),
+      ),
+    }),
+    foto: z.strictObject(kindYaml),
+    freie_frage: z.strictObject(kindYaml),
+  })
+  .transform((file) => (size: GameSize): QuestionDefaults => {
+    const same = file.gleich_oder_anders;
+    const nearer = file.naeher_dran;
+    const radius = file.im_umkreis;
+    const questions: QuestionSettings = {
+      match: {
+        ...kindOf(same),
+        placesOff: same.ohne_orte,
+        levelsOff: same.ohne_grenzen,
+        lines: same.linien,
+      },
+      measure: { ...kindOf(nearer), placesOff: nearer.ohne_orte, levelsOff: nearer.ohne_grenzen },
+      radar: { ...kindOf(radius), radiiM: radius.radien_km, anyRadius: radius.freier_radius },
+      thermometer: {
+        ...kindOf(file.waermer_oder_kaelter),
+        distancesM: file.waermer_oder_kaelter.strecken_km[size],
+      },
+      tentacle: {
+        ...kindOf(file.welcher_ort),
+        circles: file.welcher_ort.umkreise[size].map((circle) => ({
+          radiusM: circle.radius_km,
+          places: circle.orte,
+        })),
+      },
+      photo: kindOf(file.foto),
+      free: kindOf(file.freie_frage),
+    };
+    return {
+      preview: file.vorschau,
+      repeat: file.wiederholung,
+      refuse: file.ablehnen,
+      swap: file.austauschen,
+      questions,
+    };
+  });
+
+/** Kennungen in den Startwerten, die in den anderen Dateien nicht vorkommen */
+export function unknownNames(
+  { sizes, placeTypes, countries }: Pick<AppConfig, 'sizes' | 'placeTypes' | 'countries'>,
+): string[] {
+  const places = new Set(placeTypes.map((t) => t.id));
+  const levels = new Set(countries.flatMap((c) => c.levels.map((l) => l.id)));
+  const missing = Object.values(sizes).flatMap(({ questions: { match, measure, tentacle } }) => [
+    ...[...match.placesOff, ...measure.placesOff, ...tentacle.circles.flatMap((c) => c.places)]
+      .filter((id) => !places.has(id))
+      .map((id) => `„${id}“ steht nicht in orte.yaml`),
+    ...[...match.levelsOff, ...measure.levelsOff]
+      .filter((id) => !levels.has(id))
+      .map((id) => `„${id}“ steht nicht in verwaltung.yaml`),
+  ]);
+  return [...new Set(missing)];
+}
 
 // Dieselben Angaben in der Schreibweise des Codes, für die Auftragsdatei.
 

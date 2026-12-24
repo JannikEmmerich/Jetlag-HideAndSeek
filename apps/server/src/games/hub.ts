@@ -34,9 +34,9 @@ export class GameHub {
   private cancelCleanup = () => {};
 
   constructor(options: HubOptions) {
-    const { db, regions, time } = options;
+    const { db, regions, time, random } = options;
     this.options = options;
-    this.parts = { store: new GameStore(db), regions, time };
+    this.parts = { store: new GameStore(db), regions, time, random };
     for (const stored of this.parts.store.all()) {
       try {
         this.games.set(stored.id, new Game(stored, this.parts));
