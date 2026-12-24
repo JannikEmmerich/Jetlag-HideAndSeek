@@ -3,9 +3,10 @@ import { copyFileSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { expect, test as base, type BrowserContextOptions, type Page } from '@playwright/test';
 import { CONFIG_DIR, EXTRACT } from './job.ts';
+import { FakePushServices } from './push.ts';
 import { fakeMap, fakeNominatim, fakeOverpass, type FakeService } from './services.ts';
 
 /** Startet für jeden Test den gebauten Server mit leerer Datenbank und nachgebauten Diensten. */
@@ -22,10 +23,13 @@ interface Services {
   overpass: FakeService;
   nominatim: FakeService;
   map: FakeService;
+  pushRelay: FakeService;
 }
 
 export interface RunningApp extends Services {
   url: string;
+  /** Die Push-Dienste von Google und Co. Hier legen Tests ihre Geräte an. */
+  push: FakePushServices;
   /** Beendet den Server und startet ihn unter derselben Adresse auf denselben Daten neu. */
   restart: () => Promise<void>;
 }
@@ -42,6 +46,8 @@ async function startServer(directory: string, services: Services, port = '0') {
       NOMINATIM_URL: services.nominatim.url,
       KARTENSTIL_URL: `${services.map.url}/stil.json`,
       USER_AGENT: 'test-agent/1.0',
+      NODE_OPTIONS: `--import ${pathToFileURL(file('tests/helpers/push-relay.ts'))}`,
+      TEST_PUSH_URL: services.pushRelay.url,
     },
   });
   const log: string[] = [];
@@ -92,21 +98,23 @@ export const test = base.extend<Fixtures>({
     const directory = mkdtempSync(join(tmpdir(), 'app-'));
     mkdirSync(join(directory, 'daten', 'auszuege'), { recursive: true });
     copyFileSync(EXTRACT, join(directory, 'daten', 'auszuege', 'karlsruhe.osm.pbf'));
-    const [overpass, nominatim, map] = await Promise.all([
+    const push = new FakePushServices(Date.now);
+    const [overpass, nominatim, map, pushRelay] = await Promise.all([
       fakeOverpass(),
       fakeNominatim(),
       fakeMap(),
+      push.serve(),
     ]);
-    const services = { overpass, nominatim, map };
+    const services = { overpass, nominatim, map, pushRelay };
     let server = await startServer(directory, services);
     const { url } = server;
     const restart = async () => {
       await server.stop();
       server = await startServer(directory, services, new URL(url).port);
     };
-    await use({ ...services, url, restart });
+    await use({ ...services, push, url, restart });
     await server.stop();
-    await Promise.all([overpass.close(), nominatim.close(), map.close()]);
+    await Promise.all(Object.values(services).map((service) => service.close()));
     rmSync(directory, { recursive: true });
   },
   baseURL: async ({ app }, use) => use(app.url),

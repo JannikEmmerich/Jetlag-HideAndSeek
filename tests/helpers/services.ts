@@ -10,16 +10,17 @@ export interface FakeService {
   url: string;
   requests: { url: URL; userAgent: string | undefined; body: string }[];
   /** Austauschbar, um Störungen nachzustellen */
-  answer: (url: URL, body: string) => Response | Promise<Response>;
+  answer: (url: URL, body: string, raw: Buffer) => Response | Promise<Response>;
   close: () => Promise<void>;
 }
 
-async function serve(answer: FakeService['answer']): Promise<FakeService> {
+export async function serve(answer: FakeService['answer']): Promise<FakeService> {
   const server: Server = createServer(async (request, response) => {
     const url = new URL(request.url!, 'http://localhost');
-    const body = await readBody(request);
+    const raw = await readBody(request);
+    const body = raw.toString('utf8');
     service.requests.push({ url, userAgent: request.headers['user-agent'], body });
-    const result = await service.answer(url, body);
+    const result = await service.answer(url, body, raw);
     response.writeHead(result.status, {
       ...Object.fromEntries(result.headers),
       'Access-Control-Allow-Origin': '*',
@@ -41,10 +42,10 @@ async function serve(answer: FakeService['answer']): Promise<FakeService> {
   return service;
 }
 
-async function readBody(request: IncomingMessage): Promise<string> {
+async function readBody(request: IncomingMessage): Promise<Buffer> {
   const chunks: Buffer[] = [];
   for await (const chunk of request) chunks.push(chunk as Buffer);
-  return Buffer.concat(chunks).toString('utf8');
+  return Buffer.concat(chunks);
 }
 
 export const fakeOverpass = () => serve((_url, body) => answerFromRecording(body));
