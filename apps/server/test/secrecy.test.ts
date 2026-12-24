@@ -1,6 +1,7 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import type { FastifyInstance } from 'fastify';
 import { afterEach, expect, test } from 'vitest';
 import {
   GameServer,
@@ -17,7 +18,23 @@ import {
  * was Suchende vom Server bekommen, muss Byte für Byte gleich sein.
  */
 
+/** Alle Adressen, die auch ohne Host-Rechte etwas herausgeben */
+const OPEN_PATHS = [
+  '/api/info',
+  '/api/join/:code',
+  '/api/play/access',
+  '/api/play/region/:region',
+  '/api/play/edits/:edits',
+  '/api/manifest',
+  '/api/manifest/:key',
+];
+
 const directories: string[] = [];
+function newDirectory(): string {
+  const directory = mkdtempSync(join(tmpdir(), 'geheim-'));
+  directories.push(directory);
+  return directory;
+}
 afterEach(() => {
   for (const directory of directories.splice(0)) rmSync(directory, { recursive: true });
 });
@@ -40,8 +57,7 @@ interface Transcript {
 }
 
 async function play(hiding: Hiding): Promise<Transcript> {
-  const directory = mkdtempSync(join(tmpdir(), 'geheim-'));
-  directories.push(directory);
+  const directory = newDirectory();
   const time = new ManualTime();
   const random = repeatableRandom();
   let server = await GameServer.start(directory, time, random);
@@ -66,15 +82,11 @@ async function play(hiding: Hiding): Promise<Transcript> {
     for (const { name, phone } of seekers.splice(0)) messages[name].push(...phone.received);
   };
   const openEverything = async (key: string, map: { region: string; edits: string }) => {
-    for (const path of [
-      '/api/info',
-      `/api/join/${code}`,
-      `/api/play/region/${map.region}`,
-      `/api/play/edits/${map.edits}`,
-      `/api/manifest/${key}`,
-      '/api/games',
-    ]) {
-      http.push(await server.fetch(path, { key }));
+    const values: Record<string, string> = { code, key, ...map };
+    for (const path of OPEN_PATHS) {
+      const answer = await server.fetch(path.replace(/:(\w+)/, (_, name) => values[name]), { key });
+      expect(answer.status, path).toBe(200);
+      http.push(answer);
     }
   };
 
@@ -154,7 +166,6 @@ test('Suchende bekommen Byte für Byte dasselbe, egal wo sich das Team versteckt
   // Gegenprobe: Die Suchenden haben etwas bekommen, und das versteckte Team sieht den Unterschied.
   expect(quiet.messages.Anna.length).toBeGreaterThan(20);
   expect(quiet.messages.Anna.join()).toContain('"phase":"seeking"');
-  expect(quiet.http.map((a) => a.status)).toContain(200);
   expect(quiet.dora).toContain('Anger');
   expect(busy.dora).toContain('Bahnhof');
   // Die Haltestellen des Gebiets stehen nur in den Gebietsdaten, die alle laden.
@@ -162,3 +173,29 @@ test('Suchende bekommen Byte für Byte dasselbe, egal wo sich das Team versteckt
     expect(JSON.stringify(quiet.messages)).not.toContain(name);
   }
 });
+
+test('jede Adresse des Servers kommt in diesem Vergleich vor oder verlangt Host-Rechte', async () => {
+  const server = await GameServer.start(newDirectory());
+  const { key } = await server.createGame();
+  const open: string[] = [];
+  for (const path of readablePaths(server.app)) {
+    if ((await server.fetch(path, { key })).status !== 401) open.push(path);
+  }
+  await server.stop();
+  expect(open.sort()).toEqual([...OPEN_PATHS].sort());
+});
+
+/** Alle Adressen, die der Server zum Lesen anbietet */
+function readablePaths(app: FastifyInstance): string[] {
+  const parents: string[] = [];
+  const paths: string[] = [];
+  for (const line of app.printRoutes({ commonPrefix: false }).split('\n')) {
+    const found = /^(\W*)[├└]── (\S+) \((.+)\)$/.exec(line);
+    if (!found) continue;
+    const [, indent, part, methods] = found;
+    const depth = indent.length / 4;
+    parents[depth] = (parents[depth - 1] ?? '') + part;
+    if (methods.split(', ').includes('GET')) paths.push(parents[depth]);
+  }
+  return paths;
+}

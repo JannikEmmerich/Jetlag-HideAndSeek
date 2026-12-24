@@ -11,6 +11,7 @@ import {
   type Player,
   type Round,
 } from './state.ts';
+import { colourByName, freeColour } from './team-colours.ts';
 
 /** Aktion, die gerade nicht erlaubt ist. Die Meldung erscheint so auf dem Handy. */
 export class RuleError extends Error {
@@ -66,7 +67,9 @@ export function decide(state: GameState, action: Action, context: ActionContext)
       if (me.team !== team.id) requireHost(me);
       if (action.name === team.name) return [];
       requireFreeName(state.teams, action.name, team.id);
-      return [{ type: 'teamRenamed', team: team.id, name: action.name }];
+      const others = state.teams.filter((t) => t !== team);
+      const colour = colourByName(action.name, others) ?? team.colour;
+      return [{ type: 'teamRenamed', team: team.id, name: action.name, colour }];
     }
 
     case 'joinTeam': {
@@ -237,16 +240,12 @@ function requireFreeName(
   }
 }
 
-const COLOURS = 8;
-
 function newTeam(state: GameState, name: string) {
   if (state.teams.length >= LIMITS.teams) throw new RuleError('Mehr Teams gehen nicht.');
   requireFreeName(state.teams, name);
-  const used = new Set(state.teams.map((t) => t.colour));
-  const free = Array.from({ length: COLOURS }, (_, i) => i).find((i) => !used.has(i));
   return {
     id: `t${state.teamsEver + 1}`,
     name,
-    colour: free ?? state.teamsEver % COLOURS,
+    colour: colourByName(name, state.teams) ?? freeColour(state.teams),
   };
 }

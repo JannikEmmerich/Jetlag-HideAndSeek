@@ -3,6 +3,7 @@ import { z } from 'zod';
 import {
   joinRequestSchema,
   newGameSchema,
+  type AccessInfo,
   type JoinInfo,
   type JoinResult,
   type RegionEdits,
@@ -65,30 +66,37 @@ export function addPlayerRoutes(app: FastifyInstance, options: PlayerRouteOption
     return withCode(request, () => hub.join(wanted, isHost(request)));
   });
 
-  const gameOf = (request: FastifyRequest) => {
+  const accessOf = (request: FastifyRequest) => {
     const key = /^Bearer ([\w-]+)$/.exec(request.headers.authorization ?? '')?.[1];
     const found = key ? hub.find(key) : null;
-    if (!found) throw new HttpError(403, 'Du bist in diesem Spiel nicht mehr dabei.');
-    return found.game;
+    if (!found) throw new HttpError(403, 'Diesen Zugang gibt es nicht mehr.');
+    return found;
   };
+
+  // Das fragt ein Gerät, das einen persönlichen Link zum ersten Mal öffnet.
+  app.get('/api/play/access', (request): AccessInfo => {
+    const { game, player } = accessOf(request);
+    const { code, map, players } = game.state;
+    return { name: players.find((p) => p.id === player)!.name, code, region: map.name };
+  });
 
   // Beide Adressen enthalten die Kennung des Inhalts. Er ändert sich also nie, und das
   // Handy muss ihn nur einmal laden.
   const FOREVER = 'private, max-age=31536000, immutable';
 
-  app.get('/api/play/region/:id', (request, reply) => {
-    const { id } = parseInput(z.object({ id: z.string() }), request.params);
-    if (gameOf(request).regionId !== id) throw outdated();
+  app.get('/api/play/region/:region', (request, reply) => {
+    const { region } = parseInput(z.object({ region: z.string() }), request.params);
+    if (accessOf(request).game.regionId !== region) throw outdated();
     return reply
       .type('application/json')
       .headers({ 'Content-Encoding': 'gzip', 'Cache-Control': FOREVER })
-      .send(regions.packedData(id));
+      .send(regions.packedData(region));
   });
 
-  app.get('/api/play/edits/:id', (request, reply): RegionEdits => {
-    const { id } = parseInput(z.object({ id: z.string() }), request.params);
-    const { state, mapEdits } = gameOf(request);
-    if (state.map.edits !== id) throw outdated();
+  app.get('/api/play/edits/:edits', (request, reply): RegionEdits => {
+    const { edits } = parseInput(z.object({ edits: z.string() }), request.params);
+    const { state, mapEdits } = accessOf(request).game;
+    if (state.map.edits !== edits) throw outdated();
     reply.header('Cache-Control', FOREVER);
     return mapEdits;
   });

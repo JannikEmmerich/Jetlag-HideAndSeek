@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { LIMITS } from '@app/spiel';
+import { LIMITS, TEAM_COLOURS } from '@app/spiel';
 import { Match, MINUTE, startedMatch } from '../../../../tests/helpers/match.ts';
 
 const teamNames = (match: Match) => match.state.teams.map((t) => t.name);
@@ -27,6 +27,31 @@ describe('Teams in der Lobby', () => {
     expect(new Set(match.state.teams.map((t) => t.colour)).size).toBe(8);
     match.join('I');
     expect(match.state.teams).toHaveLength(9);
+  });
+
+  test('ein Team, das wie eine Farbe heißt, bekommt diese Farbe', () => {
+    const match = new Match();
+    const wordOf = (name: string) =>
+      TEAM_COLOURS[match.state.teams.find((t) => t.name === name)!.colour].words[0];
+    const anna = match.join('Anna', { name: 'Die Roten' }, true);
+    match.join('Ben', { name: 'Hellblau' });
+    match.join('Cem', { name: 'GRÜN' });
+    // Kein Farbname, und Rot ist beim zweiten Mal schon vergeben: die erste freie Farbe
+    match.join('Dana', { name: 'Karottenbrot' });
+    match.join('Eva', { name: 'Rotkehlchen' });
+    expect(['Die Roten', 'Hellblau', 'GRÜN', 'Karottenbrot', 'Rotkehlchen'].map(wordOf)).toEqual([
+      'rot',
+      'hellblau',
+      'grün',
+      'blau',
+      'orange',
+    ]);
+
+    match.act(anna, { type: 'renameTeam', team: 't1', name: 'Gelb' });
+    expect(wordOf('Gelb')).toBe('gelb');
+    match.act(anna, { type: 'renameTeam', team: 't1', name: 'Grünspecht' });
+    // Grün gehört schon Cems Team.
+    expect(wordOf('Grünspecht')).toBe('gelb');
   });
 
   test('Namen gibt es nur einmal, auch in anderer Schreibweise', () => {

@@ -125,3 +125,10 @@ export interface JoinInfo {
 export interface JoinResult {
   key: string;
 }
+
+/** Wem ein persönlicher Schlüssel gehört */
+export interface AccessInfo {
+  name: string;
+  code: string;
+  region: string;
+}

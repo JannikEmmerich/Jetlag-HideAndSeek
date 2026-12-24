@@ -22,7 +22,8 @@ export function Split({
 
   const drag = (event: PointerEvent<HTMLDivElement>) => {
     if (!event.currentTarget.hasPointerCapture(event.pointerId)) return;
-    setShare(clamp(1 - event.clientY / window.innerHeight));
+    const { bottom, height } = event.currentTarget.closest('.split')!.getBoundingClientRect();
+    setShare(clamp((bottom - event.clientY) / height));
   };
   const press = (event: KeyboardEvent) => {
     const step = { ArrowUp: 0.05, ArrowDown: -0.05 }[event.key];

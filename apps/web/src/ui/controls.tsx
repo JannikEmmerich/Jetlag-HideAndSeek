@@ -1,10 +1,10 @@
 import { useId, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from 'react';
-import type { Line } from '@app/spiel';
-import { lineColours } from '../lib/format.ts';
+import type { Line, Team } from '@app/spiel';
+import { lineColours, teamColour } from '../lib/format.ts';
 
 /** Wiederkehrende Bausteine der Oberfläche */
 
-type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
+export type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   variant?: 'main' | 'plain' | 'danger';
   busy?: boolean;
 };
@@ -147,6 +147,41 @@ export function LineBadges({ lines }: { lines: Line[] }) {
       {sorted.map((line) => (
         <LineBadge key={line.id} line={line} />
       ))}
+    </span>
+  );
+}
+
+const ICONS = {
+  close: 'M6 6l12 12M18 6L6 18',
+  menu: 'M4 7h16M4 12h16M4 17h16',
+  more: 'M6 12h.01M12 12h.01M18 12h.01',
+  edit: 'M5 19l1-4L16.5 4.5l3 3L9 18z',
+  locate: 'M12 4v3M12 17v3M4 12h3M17 12h3M12 9a3 3 0 1 0 0 6a3 3 0 1 0 0-6',
+  area: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5',
+};
+
+/** Knopf ohne sichtbaren Text. `label` lesen Vorleseprogramme vor. */
+export function IconButton({
+  icon,
+  label,
+  className = '',
+  ...props
+}: ButtonHTMLAttributes<HTMLButtonElement> & { icon: keyof typeof ICONS; label: string }) {
+  return (
+    <button type="button" className={`icon-button ${className}`} aria-label={label} {...props}>
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d={ICONS[icon]} />
+      </svg>
+    </button>
+  );
+}
+
+/** Teamname mit Farbpunkt. Die Farbe allein sagt nie, wer gemeint ist. */
+export function TeamName({ team }: { team: Team }) {
+  return (
+    <span className="team-name">
+      <span className="dot" style={{ background: teamColour(team) }} aria-hidden="true" />
+      {team.name}
     </span>
   );
 }

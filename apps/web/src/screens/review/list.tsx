@@ -1,5 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { formatNumber } from '../../lib/format.ts';
+import { fold, matches } from '../../lib/search.ts';
 import { Switch } from '../../ui/controls.tsx';
 
 /** Liste mit Suche und Schalter je Eintrag. Lange Listen erscheinen in Portionen. */
@@ -15,15 +16,6 @@ export interface Entry {
   content: ReactNode;
 }
 
-/** Für die Suche zählen Groß- und Kleinschreibung, Akzente und ß nicht. */
-function fold(text: string): string {
-  return text
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/\p{M}/gu, '')
-    .replace(/ß/g, 'ss');
-}
-
 export function EntryList({
   entries,
   searchLabel,
@@ -37,12 +29,11 @@ export function EntryList({
 }) {
   const [query, setQuery] = useState('');
   const [limit, setLimit] = useState(PORTION);
-  const words = fold(query).split(/\s+/).filter(Boolean);
   const searchable = useMemo(
     () => entries.map((e) => ({ entry: e, text: fold(`${e.name} ${e.search ?? ''}`) })),
     [entries],
   );
-  const hits = searchable.filter(({ text }) => words.every((w) => text.includes(w)));
+  const hits = searchable.filter(({ text }) => matches(text, query));
   const hidden = hits.length - limit;
 
   return (

@@ -174,6 +174,11 @@ legend {
   width: 100%;
 }
 
+.button--small {
+  min-height: 42px;
+  padding: 0.3rem 0.85rem;
+}
+
 .icon-button {
   display: inline-grid;
   place-items: center;
@@ -195,6 +200,12 @@ legend {
   stroke-width: 2.4;
   stroke-linecap: round;
   stroke-linejoin: round;
+}
+
+.link-button--centred {
+  display: grid;
+  place-items: center;
+  text-align: center;
 }
 
 .link-button {
@@ -226,6 +237,13 @@ legend {
   border: 1.5px solid var(--strong-line);
   border-radius: var(--radius);
   background: var(--surface);
+}
+
+.input--code {
+  font-size: 1.5rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.08em;
 }
 
 .input-row {
@@ -466,6 +484,7 @@ input[role='switch']:checked::before {
 .stack {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
+  align-content: start;
   gap: 0.75rem;
 }
 
@@ -512,6 +531,25 @@ input[role='switch']:checked::before {
 
 .card strong {
   font-size: 1.15rem;
+}
+
+.card--button {
+  width: 100%;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.card--row {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+}
+
+.card__link {
+  display: grid;
+  gap: 0.35rem;
+  color: inherit;
+  text-decoration: none;
 }
 
 /* Karte und Bedienfeld teilen sich den Bildschirm, damit nichts die Quellenangabe verdeckt. */
@@ -571,10 +609,6 @@ input[role='switch']:checked::before {
     max(1rem, env(safe-area-inset-left));
   overflow-y: auto;
   overscroll-behavior: contain;
-}
-
-.split[data-map-only] .panel__body {
-  display: none;
 }
 
 .map {
@@ -642,16 +676,22 @@ input[role='switch']:checked::before {
     grid-template: 'panel map' minmax(0, 1fr) / 27rem minmax(0, 1fr);
   }
 
-  .split[data-map-only] .panel__body {
-    display: block;
-  }
-
   .panel {
     border-top: 0;
     border-right: 1px solid var(--line);
   }
 
+  .round .panel {
+    padding-top: 1rem;
+  }
+
   .handle {
+    display: none;
+  }
+}
+
+@media (max-width: 899.98px) {
+  .split[data-map-only] .panel__body {
     display: none;
   }
 }
@@ -886,6 +926,7 @@ details > summary {
 
 dialog {
   width: min(26rem, calc(100vw - 2rem));
+  max-height: calc(100dvh - 2rem);
   padding: 1.25rem;
   border: 0;
   border-radius: 18px;
@@ -897,8 +938,354 @@ dialog::backdrop {
   background: rgb(4 14 13 / 60%);
 }
 
+.dialog__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.dialog__head .icon-button {
+  margin: -0.6rem -0.6rem -0.6rem 0;
+}
+
 .list__line {
   display: grid;
+}
+
+/* Lobby und Beitritt */
+
+.dot {
+  flex: none;
+  display: inline-block;
+  width: 0.85em;
+  height: 0.85em;
+  border: 1.5px solid var(--text);
+  border-radius: 50%;
+}
+
+.team-name {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  overflow-wrap: anywhere;
+}
+
+.option {
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  column-gap: 0.9rem;
+  cursor: pointer;
+}
+
+.option input {
+  width: 24px;
+  height: 24px;
+  margin: 0;
+  accent-color: var(--main);
+}
+
+.option:has(:checked) {
+  border-color: var(--main);
+  box-shadow: 0 0 0 2px var(--main);
+}
+
+.link-card {
+  display: grid;
+  justify-items: center;
+  gap: 0.75rem;
+}
+
+.link-card__url {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  font-size: 0.9rem;
+  text-align: center;
+  user-select: all;
+}
+
+.link-card p:empty {
+  display: none;
+}
+
+.qr {
+  width: min(15rem, 70vw);
+  border-radius: 12px;
+}
+
+.invite__code {
+  text-align: center;
+}
+
+.invite__code strong {
+  display: block;
+  font-size: 2.2rem;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.06em;
+  line-height: 1.2;
+}
+
+.team__head {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 42px;
+}
+
+.team__head strong {
+  flex: 1;
+  min-width: 0;
+}
+
+.team__head .icon-button {
+  margin: -0.2rem 0;
+}
+
+.people li {
+  display: flex;
+  align-items: center;
+  min-height: 40px;
+  overflow-wrap: anywhere;
+}
+
+.people li > :first-child {
+  min-width: 0;
+}
+
+.people .icon-button {
+  margin-left: auto;
+}
+
+.start-bar {
+  position: sticky;
+  z-index: 1;
+  bottom: 0;
+  display: grid;
+  gap: 0.6rem;
+  margin: 0 calc(-1 * max(1rem, env(safe-area-inset-right))) calc(-1 * max(1.5rem, env(safe-area-inset-bottom)))
+    calc(-1 * max(1rem, env(safe-area-inset-left)));
+  padding: 0.75rem max(1rem, env(safe-area-inset-right)) max(0.9rem, env(safe-area-inset-bottom))
+    max(1rem, env(safe-area-inset-left));
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.start-bar--form {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+}
+
+.toast {
+  position: fixed;
+  z-index: 10;
+  left: 50%;
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  translate: -50%;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: max-content;
+  max-width: min(30rem, calc(100vw - 2rem));
+  padding: 0.4rem 0.3rem 0.4rem 1rem;
+  border-radius: var(--radius);
+  background: var(--error-bg);
+  box-shadow: 0 4px 24px rgb(0 0 0 / 35%);
+  color: var(--error-text);
+}
+
+.toast .icon-button {
+  color: inherit;
+}
+
+/* Laufende Runde */
+
+.strip {
+  padding: 0.45rem max(1rem, env(safe-area-inset-right)) 0.45rem max(1rem, env(safe-area-inset-left));
+  font-size: 0.95rem;
+  font-weight: 600;
+  text-align: center;
+}
+
+.strip:first-child {
+  padding-top: max(0.45rem, env(safe-area-inset-top));
+}
+
+.strip--test {
+  background: var(--signal);
+  color: var(--signal-text);
+}
+
+.strip--offline {
+  background: #0d1f1d;
+  color: #ffffff;
+}
+
+.round {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+}
+
+.round .split {
+  flex: 1;
+  height: auto;
+  min-height: 0;
+}
+
+.round-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding-bottom: 0.6rem;
+}
+
+.round-head__what {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.round-head__buttons {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 0.2rem;
+}
+
+.clock {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 0.6rem;
+}
+
+.clock span {
+  font-size: 2.7rem;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+}
+
+.selection {
+  flex: none;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 0.6rem 0.4rem;
+  margin: 0 max(0.6rem, env(safe-area-inset-right)) 0.25rem max(0.6rem, env(safe-area-inset-left));
+  padding: 0.7rem 0.8rem;
+  border-radius: var(--radius);
+  background: var(--sunken);
+}
+
+.selection__what {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.selection .icon-button {
+  margin: -0.5rem -0.5rem 0 0;
+}
+
+.selection .actions {
+  grid-column: 1 / -1;
+}
+
+.station {
+  display: grid;
+  gap: 0.3rem;
+}
+
+.station strong {
+  font-size: 1.25rem;
+}
+
+.is-old {
+  color: var(--danger);
+  font-weight: 600;
+}
+
+.list__open:disabled {
+  cursor: default;
+}
+
+.map--empty {
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+}
+
+.map__tool {
+  border-radius: 10px;
+  background: #ffffff;
+  box-shadow: 0 0 0 2px rgb(0 0 0 / 12%);
+  color: #0d1f1d;
+}
+
+/* Größe null, damit der Punkt genau auf der Stelle sitzt und nicht samt Name zentriert. */
+.marker-anchor {
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+
+.marker {
+  position: absolute;
+  top: -13px;
+  left: 0;
+  display: grid;
+  justify-items: center;
+  translate: -50%;
+  color: #0d1f1d;
+}
+
+.marker__dot {
+  width: 26px;
+  height: 26px;
+  border: 3px solid #ffffff;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px #0d1f1d;
+}
+
+.marker__name {
+  max-width: 9rem;
+  margin-top: 5px;
+  padding: 0 0.45rem;
+  overflow: hidden;
+  border-radius: 6px;
+  background: rgb(255 255 255 / 92%);
+  font-size: 0.9rem;
+  font-weight: 700;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.marker__name small {
+  color: #7c1410;
+  font-size: 0.8rem;
+}
+
+.marker--old .marker__dot {
+  opacity: 0.55;
+}
+
+.marker--me .marker__dot {
+  border: 7px solid #0d1f1d;
+  background: #c8f24a;
+  box-shadow: 0 0 0 3px #c8f24a;
+}
+
+.marker--target {
+  top: -15px;
+  width: 30px;
+  height: 30px;
+  border: 4px solid #0d1f1d;
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 3px #c8f24a,
+    inset 0 0 0 3px #c8f24a;
 }
 
 [hidden] {

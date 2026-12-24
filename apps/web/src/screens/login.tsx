@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { api } from '../lib/api.ts';
+import { Link } from '../lib/router.tsx';
 import { useAction } from '../lib/use-async.ts';
 import { Button, Field, Notice } from '../ui/controls.tsx';
 import { Logo } from '../ui/page.tsx';
@@ -20,7 +21,7 @@ export function LoginScreen({ name, onDone }: { name: string; onDone: () => void
     <main className="page page--centred">
       <Logo size={64} />
       <h1>{name}</h1>
-      <p className="muted">Hier legst du als Host Spielgebiete an.</p>
+      <p className="muted">Hier legst du als Host Spielgebiete und Spiele an.</p>
       <form className="stack" onSubmit={submit}>
         {/* Ohne Namen ordnen Passwortverwaltungen den Eintrag keinem Konto zu. */}
         <input type="text" name="username" autoComplete="username" value="host" readOnly hidden />
@@ -39,6 +40,9 @@ export function LoginScreen({ name, onDone }: { name: string; onDone: () => void
           Anmelden
         </Button>
       </form>
+      <Link href="/" className="link-button link-button--centred">
+        Zur Startseite
+      </Link>
     </main>
   );
 }

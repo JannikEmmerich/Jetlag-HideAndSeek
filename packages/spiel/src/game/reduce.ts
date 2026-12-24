@@ -49,7 +49,9 @@ export function reduce(state: GameState | null, recorded: RecordedEvent): GameSt
     case 'teamRenamed':
       return {
         ...state,
-        teams: state.teams.map((t) => (t.id === event.team ? { ...t, name: event.name } : t)),
+        teams: state.teams.map((t) =>
+          t.id === event.team ? { ...t, name: event.name, colour: event.colour } : t,
+        ),
       };
     case 'teamJoined':
       return withoutEmptyTeams(

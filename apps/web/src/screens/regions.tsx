@@ -5,31 +5,13 @@ import { count, describeSource, formatKm } from '../lib/format.ts';
 import { Link, navigate } from '../lib/router.tsx';
 import { useAction, useLoad } from '../lib/use-async.ts';
 import { Button, Loading, Notice } from '../ui/controls.tsx';
-import { Logo, Page } from '../ui/page.tsx';
 
-export function RegionsScreen({ name, onLogout }: { name: string; onLogout: () => void }) {
+/** Die Spielgebiete des Hosts mit dem Weg zu einem neuen */
+export function RegionsSection() {
   const load = useCallback(() => Promise.all([api.regions(), api.importState()]), []);
   const [state, reload] = useLoad(load);
-  const { error, run } = useAction();
-
   return (
-    <Page>
-      <header className="header">
-        <Logo size={36} />
-        <h1>{name}</h1>
-        <button
-          type="button"
-          className="link-button"
-          onClick={() => void run(async () => {
-            await api.logout();
-            onLogout();
-          })}
-        >
-          Abmelden
-        </button>
-      </header>
-      {error && <Notice kind="error">{error}</Notice>}
-
+    <section className="stack">
       <h2>Spielgebiete</h2>
       {state.status === 'loading' && <Loading />}
       {state.status === 'failed' && (
@@ -39,14 +21,13 @@ export function RegionsScreen({ name, onLogout }: { name: string; onLogout: () =
         </Notice>
       )}
       {state.status === 'ready' && <RegionList regions={state.data[0]} importState={state.data[1]} />}
-
       <div className="actions">
-        <Link href="/gebiete/neu" className="button button--main">
+        <Link href="/gebiete/neu" className="button">
           Neues Gebiet
         </Link>
         <UploadButton />
       </div>
-    </Page>
+    </section>
   );
 }
 
