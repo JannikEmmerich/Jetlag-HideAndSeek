@@ -230,6 +230,8 @@ describe('Gefunden', () => {
     act(cem, no);
     expect(match.seeker(anna).round).toMatchObject({ claim: null });
     expect(counted(match)).toBe(25);
+    match.pass(3 * MINUTE);
+    expect(counted(match)).toBe(28);
     expect(act(cem, no)).toEqual([]);
     expect(act(cem, yes)).toEqual([]);
   });

@@ -1,7 +1,7 @@
 import type { BrowserContextOptions, Page } from '@playwright/test';
 import type { GameSize } from '@app/spiel';
 import { expect } from './app.ts';
-import { button, hideAt, newGame, play, startRound, testdorf } from './phones.ts';
+import { button, heading, hideAt, newGame, play, startRound, testdorf } from './phones.ts';
 
 /** Handgriffe in einer laufenden Runde im Testmodus. Anna sucht, Ben versteckt sich. */
 
@@ -82,6 +82,16 @@ export async function choose(anna: Page, path: (string | RegExp)[]): Promise<voi
   await button(anna, 'Frage stellen').click();
   for (const name of path) await dialog(anna).getByRole('button', { name }).first().click();
   await expect(button(anna, 'Fragen')).toBeEnabled();
+}
+
+/** Wie viele Haltestellen die Vorschau je Antwort verspricht */
+export async function readPreview(anna: Page): Promise<Record<string, string>> {
+  await expect(heading(anna, 'So viele Haltestellen blieben möglich')).toBeVisible();
+  const rows = await dialog(anna).locator('.facts--numbers > div').all();
+  const pairs = rows.map((row) =>
+    Promise.all([row.locator('dt').innerText(), row.locator('dd').innerText()]),
+  );
+  return Object.fromEntries(await Promise.all(pairs));
 }
 
 /** Beantwortet die offene Frage und liefert den Vorschlag der App. Ohne `choice` gilt er. */

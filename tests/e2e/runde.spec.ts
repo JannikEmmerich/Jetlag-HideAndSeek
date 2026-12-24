@@ -12,6 +12,7 @@ import {
   goTo,
   historyEntry,
   possible,
+  readPreview,
   search,
   type Traffic,
 } from '../helpers/round.ts';
@@ -134,6 +135,14 @@ test('zwei Runden bis zum Sieg: Fluch, Endphase, Gefunden, Zeitboni, Rangliste',
     await button(ben, 'Schließen').click();
     await expect(anna.getByText('Die Antworten aus der Endphase widersprechen sich.')).toBeHidden();
     await expect(possible(anna)).toHaveText('1 von 3 möglich');
+
+    // Auf der Karte steht immer nur eine Legende.
+    const endgame = anna.getByText('Hier passen alle Antworten aus der Endphase');
+    await button(anna, 'Ausschlüsse').click();
+    await expect(anna.getByText('Hier ist keine Haltestelle mehr möglich')).toBeVisible();
+    await expect(endgame).toBeHidden();
+    await button(anna, 'Ausschlüsse ausblenden').click();
+    await expect(endgame).toBeVisible();
   });
 
   let found = 0;
@@ -224,6 +233,7 @@ test('ein Umzug deckt die alte Haltestelle auf, die neue bleibt geheim', async (
   await button(anna, 'Fragen').click();
   await answer(ben);
   await expect(possible(anna)).toHaveText('2 von 3 möglich');
+  await expect(button(anna, 'Ausschlüsse')).toBeVisible();
   expectNoTraceOf('Anger', traffic.anna);
 
   await button(ben, 'Umziehen').click();
@@ -243,6 +253,10 @@ test('ein Umzug deckt die alte Haltestelle auf, die neue bleibt geheim', async (
   // Nach dem Umzug zählen die alten Antworten nicht mehr. Nur Anger scheidet aus.
   await expect(possible(anna)).toHaveText('2 von 3 möglich');
   await expect(historyEntry(anna, 1)).toContainText('vor dem Umzug');
+  await expect(button(anna, 'Ausschlüsse')).toBeHidden();
+  await choose(anna, ['Im Umkreis?', /^8\skm/]);
+  expect(await readPreview(anna)).toEqual({ Ja: '2', Nein: '0' });
+  await button(anna, 'Schließen').click();
   await expect(ben.locator('.station')).toContainText('Friedhof');
   expectNoTraceOf('Friedhof', traffic.anna);
   // Die zehn Minuten des Umzugs hat der Server nicht mitgezählt.
