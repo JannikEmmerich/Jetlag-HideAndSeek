@@ -23,6 +23,10 @@ export function toVec([lon, lat]: LonLat): Vec3 {
   return [cosLat * Math.cos(lon * RAD), cosLat * Math.sin(lon * RAD), Math.sin(lat * RAD)];
 }
 
+export function toLonLat([x, y, z]: Vec3): LonLat {
+  return [Math.atan2(y, x) / RAD, Math.atan2(z, Math.sqrt(x * x + y * y)) / RAD];
+}
+
 export function dot(a: Vec3, b: Vec3): number {
   return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 }
@@ -36,7 +40,11 @@ export function length(a: Vec3): number {
 }
 
 export function vecDistance(a: Vec3, b: Vec3): number {
-  return EARTH_RADIUS_M * Math.atan2(length(cross(a, b)), dot(a, b));
+  // Ausgeschrieben, weil die Eingrenzung das millionenfach rechnet.
+  const x = a[1] * b[2] - a[2] * b[1];
+  const y = a[2] * b[0] - a[0] * b[2];
+  const z = a[0] * b[1] - a[1] * b[0];
+  return EARTH_RADIUS_M * Math.atan2(Math.sqrt(x * x + y * y + z * z), dot(a, b));
 }
 
 export function distance(a: LonLat, b: LonLat): number {
@@ -47,19 +55,49 @@ export function distance(a: LonLat, b: LonLat): number {
 export function vecDistanceToSegment(p: Vec3, a: Vec3, b: Vec3): number {
   // (a + b) × (b − a) ist 2 (a × b). Direkt gerechnet gingen bei Strecken unter
   // einem Meter so viele Stellen verloren, dass das Ergebnis um Zentimeter abweicht.
-  const n = cross(
-    [a[0] + b[0], a[1] + b[1], a[2] + b[2]],
-    [b[0] - a[0], b[1] - a[1], b[2] - a[2]],
-  );
-  const len = length(n);
-  if (len > 0) {
-    // Der Lotfußpunkt liegt zwischen a und b, wenn p auf der richtigen Seite
-    // der beiden Ebenen liegt, die senkrecht auf dem Bogen durch a und b stehen.
-    if (dot(cross(n, a), p) >= 0 && dot(cross(b, n), p) >= 0) {
-      return EARTH_RADIUS_M * Math.abs(Math.asin(Math.max(-1, Math.min(1, dot(p, n) / len))));
-    }
+  const sx = a[0] + b[0];
+  const sy = a[1] + b[1];
+  const sz = a[2] + b[2];
+  const dx = b[0] - a[0];
+  const dy = b[1] - a[1];
+  const dz = b[2] - a[2];
+  const nx = sy * dz - sz * dy;
+  const ny = sz * dx - sx * dz;
+  const nz = sx * dy - sy * dx;
+  const len = Math.sqrt(nx * nx + ny * ny + nz * nz);
+  // Der Lotfußpunkt liegt zwischen a und b, wenn p auf der richtigen Seite der beiden
+  // Ebenen liegt, die senkrecht auf dem Bogen durch a und b stehen: (n × a) · p = n · (a × p).
+  if (len > 0 && alongside(nx, ny, nz, a, p) >= 0 && alongside(nx, ny, nz, b, p) <= 0) {
+    const sine = (p[0] * nx + p[1] * ny + p[2] * nz) / len;
+    return EARTH_RADIUS_M * Math.abs(Math.asin(Math.max(-1, Math.min(1, sine))));
   }
   return Math.min(vecDistance(p, a), vecDistance(p, b));
+}
+
+/** n · (q × p) */
+function alongside(nx: number, ny: number, nz: number, q: Vec3, p: Vec3): number {
+  return (
+    nx * (q[1] * p[2] - q[2] * p[1]) +
+    ny * (q[2] * p[0] - q[0] * p[2]) +
+    nz * (q[0] * p[1] - q[1] * p[0])
+  );
+}
+
+/**
+ * Eine Ebene, die die Kugel in `centre` berührt, mit x nach Osten und y nach Norden in
+ * Metern. Auf der Kugel liegen zwei Punkte nie weiter auseinander als in der Ebene.
+ */
+export function tangentPlane(centre: Vec3): (x: number, y: number) => Vec3 {
+  const scale = 1 / (Math.sqrt(centre[0] ** 2 + centre[1] ** 2) * EARTH_RADIUS_M);
+  const east: Vec3 = [-centre[1] * scale, centre[0] * scale, 0];
+  const north = cross(centre, east);
+  return (x, y) => {
+    const vx = centre[0] + x * east[0] + y * north[0];
+    const vy = centre[1] + x * east[1] + y * north[1];
+    const vz = centre[2] + y * north[2];
+    const len = Math.sqrt(vx * vx + vy * vy + vz * vz);
+    return [vx / len, vy / len, vz / len];
+  };
 }
 
 export function emptyBbox(): Bbox {
@@ -220,6 +258,23 @@ export function simplifyLine(line: LonLat[], toleranceM: number): LonLat[] {
     }
   }
   return line.filter((_, i) => keep[i] === 1);
+}
+
+/** Fügt Zwischenpunkte ein, bis kein Abstand mehr größer als `spacingM` ist. */
+export function densify(line: LonLat[], spacingM: number): LonLat[] {
+  const result: LonLat[] = [line[0]];
+  for (let i = 1; i < line.length; i++) {
+    const [lon1, lat1] = line[i - 1];
+    const [lon2, lat2] = line[i];
+    const dx = (lon2 - lon1) * Math.cos(lat1 * RAD) * METERS_PER_DEGREE;
+    const dy = (lat2 - lat1) * METERS_PER_DEGREE;
+    const steps = Math.ceil(Math.hypot(dx, dy) / spacingM);
+    for (let k = 1; k < steps; k++) {
+      result.push([lon1 + ((lon2 - lon1) * k) / steps, lat1 + ((lat2 - lat1) * k) / steps]);
+    }
+    result.push(line[i]);
+  }
+  return result;
 }
 
 /** Vereinfacht einen geschlossenen Ring. Liefert null, wenn nichts Flächiges übrig bleibt. */

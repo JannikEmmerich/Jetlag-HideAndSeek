@@ -1,6 +1,7 @@
 import {
   areaTester,
   bboxOfArea,
+  densify,
   EARTH_RADIUS_M,
   multiPolygonAreaM2,
   simplifyArea,
@@ -94,21 +95,4 @@ export class AreaIndex {
     }
     return points;
   }
-}
-
-/** Fügt Zwischenpunkte ein, bis kein Abstand mehr größer als `spacingM` ist. */
-export function densify(line: LonLat[], spacingM: number): LonLat[] {
-  const result: LonLat[] = [line[0]];
-  for (let i = 1; i < line.length; i++) {
-    const [lon1, lat1] = line[i - 1];
-    const [lon2, lat2] = line[i];
-    const dx = (lon2 - lon1) * Math.cos((lat1 * Math.PI) / 180) * METERS_PER_DEGREE;
-    const dy = (lat2 - lat1) * METERS_PER_DEGREE;
-    const steps = Math.ceil(Math.hypot(dx, dy) / spacingM);
-    for (let k = 1; k < steps; k++) {
-      result.push([lon1 + ((lon2 - lon1) * k) / steps, lat1 + ((lat2 - lat1) * k) / steps]);
-    }
-    result.push(line[i]);
-  }
-  return result;
 }

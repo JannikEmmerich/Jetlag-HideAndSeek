@@ -6,6 +6,7 @@ Ein kleiner Ausschnitt echter OpenStreetMap-Daten, damit die Tests ohne Netz lau
 |---|---|
 | `karlsruhe.osm.pbf` | OSM-Auszug: Linien und Halte der Karlsruher Innenstadt und am Pforzheimer Hauptbahnhof, dazu Orte, Gewässer und Grenzen im Umland |
 | `overpass/*.json.gz` | Vier aufgezeichnete Overpass-Antworten für dasselbe Gebiet in der Innenstadt |
+| `gebiet-karlsruhe.json.gz` | Fertige Gebietsdatei für Karlsruhe und den Landkreis, geladen über `overpass-api.de` am 24.12.2026. Daran prüfen Tests die Fragen. |
 | `config/` | Verkehrsmittel, Ortstypen und Grenzen für die Tests. So könnt ihr `config/` im Hauptordner ändern, ohne dass Tests scheitern. |
 | `anzahl.json` | Zahl der Elemente im Auszug laut `osmium`, als Gegenprobe für den eigenen PBF-Leser |
 

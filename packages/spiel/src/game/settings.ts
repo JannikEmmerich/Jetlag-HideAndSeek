@@ -18,6 +18,12 @@ export type SizeDefaults = Record<GameSize, GameSettings>;
 export const LIMITS = {
   hidingMinutes: { min: 1, max: 600 },
   zoneRadiusM: { min: 50, max: 5000 },
+  /** Umkreis oder Fahrstrecke einer Frage */
+  questionDistanceM: { min: 50, max: 1_000_000 },
+  /** Zeichen in Fragen und Antworten, die jemand selbst schreibt */
+  questionText: 300,
+  /** Karten, die eine Antwort einbringt */
+  cards: { min: 0, max: 20 },
   /** Zeichen in Namen von Personen und Teams */
   name: 24,
   players: 60,

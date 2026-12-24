@@ -2,6 +2,7 @@ import {
   bboxCenter,
   bboxesOverlap,
   compareNames,
+  densify,
   EARTH_RADIUS_M,
   expandBbox,
   extendBbox,
@@ -17,7 +18,7 @@ import {
   type PlaceTypeConfig,
   type PlaceTypeInfo,
 } from '@app/spiel';
-import { AreaIndex, densify } from './area.ts';
+import { AreaIndex } from './area.ts';
 import type { OsmSource, RawPlace } from './source.ts';
 import { matchesFilter } from './tagfilter.ts';
 import { byOsmId, comparableName } from './transit.ts';

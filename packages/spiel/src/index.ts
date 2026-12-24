@@ -5,6 +5,7 @@ export * from './constants.ts';
 export * from './game/index.ts';
 export * from './geo.ts';
 export * from './job.ts';
+export * from './questions/index.ts';
 export * from './region.ts';
 export * from './selection.ts';
 export * from './station-check.ts';
