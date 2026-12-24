@@ -1344,10 +1344,16 @@ dialog::backdrop {
 }
 
 /* Text und Knopf nebeneinander, damit für die offene Frage noch Platz ist */
+/* Auf schmalen Handys rutscht der Knopf unter den Text. */
 .situation .notice--row {
-  grid-template-columns: minmax(0, 1fr) auto;
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
   padding: 0.6rem 0.8rem;
+}
+
+.notice--row > span {
+  flex: 1 1 8rem;
 }
 
 .notice--row small {
