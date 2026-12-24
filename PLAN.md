@@ -1,30 +1,28 @@
 # Plan: Begleit-App für „Hide and Seek“
 
-**Stand 23.12.2026:** Rückfragen beantwortet, Plan an echten Daten aus Karlsruhe geprüft, noch kein Code. Gebaut wird erst nach deinem OK.
+**Stand 24.12.2026:** Den Plan hast du am 23.12.2026 ohne Änderungen freigegeben. Etappe 1 ist gebaut und wartet darauf, dass du sie [ausprobierst](docs/etappe-1.md). Etappe 2 beginnt erst danach.
 
 Die Datei enthält auch alles, was eine neue Session zum Weitermachen braucht. Wo sich der Auftrag im Anhang und deine Entscheidungen aus Abschnitt 2 widersprechen, gelten die Entscheidungen.
 
 | Abschnitt | Inhalt |
 |---|---|
-| 1 | Das bestätigst du mit deinem OK |
+| 1 | Das hast du bestätigt |
 | 2 | Deine Entscheidungen aus den Rückfragen |
 | 3 bis 8 | Der Plan: Eingrenzung, Geheimhaltung, Ablauf, Fragen, Import, Technik |
-| 9 | Etappen mit Tests und Anleitung zum Ausprobieren |
+| 9 | Etappen mit Stand, Tests und Anleitung zum Ausprobieren |
 | 10 | Was noch offen ist |
 | 11 | Session wechseln |
 | 12 und Anhang | Quellen, Auftrag im Wortlaut |
 
-## 1. Das bestätigst du mit deinem OK
+## 1. Das hast du bestätigt
 
-### Eine Frage an dich
+### Orte außerhalb des Spielgebiets zählen
 
-**Zählen Orte außerhalb des Spielgebiets?** Dein Auftrag sagt ja, denn du lässt Orte mit Puffer laden. Laut den Regelseiten gilt im Original das Gegenteil: Was außerhalb der Karte liegt, gibt es für das Spiel nicht. In Karlsruhe macht das viel aus. Für 10 bis 20 % der Stadtfläche liegt der nächste Park, das nächste Museum, Kino oder Krankenhaus außerhalb, beim Golfplatz sogar für 65 %.
+So steht es in deinem Auftrag, denn du lässt Orte mit Puffer laden. Laut den Regelseiten gilt im Original das Gegenteil: Was außerhalb der Karte liegt, gibt es für das Spiel nicht. In Karlsruhe macht das viel aus. Für 10 bis 20 % der Stadtfläche liegt der nächste Park, das nächste Museum, Kino oder Krankenhaus außerhalb, beim Golfplatz sogar für 65 %.
 
-Ich baue es umschaltbar. Ohne andere Ansage bleibt es bei deinem Auftrag: Sie zählen.
+Deshalb gibt es in der Prüfansicht unter „Orte“ einen Schalter für das ganze Umland. Ist er aus, zählen auch von Flüssen und Grenzen nur die Stücke im Gebiet.
 
-### Das baue ich so, wenn du nicht widersprichst
-
-Diese Punkte gehen über deinen Auftrag hinaus oder legen ihn aus.
+### Diese Punkte gehen über deinen Auftrag hinaus oder legen ihn aus
 
 1. **Arbeitstitel „Abgetaucht“.** Der Name steht im Code an einer einzigen Stelle. Alternativen: „Zonenfuchs“, „Haltestelle Unbekannt“.
 2. **Der Standort des versteckten Teams verlässt dessen Handys nie.** Den Antwortvorschlag berechnet das Handy selbst. Der Server kennt nur die gewählte Haltestelle.
@@ -170,26 +168,27 @@ Die Regelseiten nennen nur Meilen. Die Kilometer sind gerundete Umrechnungen, bi
 
 Als „Freie Frage“ laufen: Länge des Haltestellennamens, gleiche Straße, gleiche Landmasse, Höhe über dem Meer und U-Bahn-Linien beim Tentakel.
 
-Startbelegung der Ortstypen in `config/orte.yaml`. Die Zahlen stammen aus echten OSM-Daten vom 19.12.2026:
+Startbelegung der Ortstypen in `config/orte.yaml`. Die Zahlen sind das Ergebnis des Imports für Karlsruhe am 24.12.2026:
 
-| Ortstyp | OSM-Tags | Bezug | Karlsruhe | mit 10 km Umland |
-|---|---|---|---|---|
-| Park | `leisure=park` mit Namen | Punkt | 59 | 113 |
-| Bibliothek | `amenity=library` | Punkt | 34 | 76 |
-| Museum | `tourism=museum` | Punkt | 25 | 57 |
-| Bahnhof | `railway=station` | Punkt | 13 | 42 |
-| Berggipfel | `natural=peak` mit Namen | Punkt | 10 | 59 |
-| Krankenhaus | `amenity=hospital` | Punkt | 9 | 13 |
-| Kino | `amenity=cinema` | Punkt | 4 | 5 |
-| Zoo | `tourism=zoo` ohne `zoo=birds` | Punkt | 3 | 10, meist kleine Vogelparks |
-| Golfplatz | `leisure=golf_course` | Punkt | 1 | 5 |
-| Konsulat | `office=diplomatic` ohne Honorarkonsulate | Punkt | 2, eins ohne Namen | 2 |
-| Freizeitpark, Aquarium | `tourism=theme_park`, `aquarium` | Punkt | 0 | 0 |
-| Verkehrsflughafen | `aeroway=aerodrome` mit `iata` | Punkt | 0 | 0 |
-| Gewässer | `natural=water` mit Namen, `waterway=river` | Verlauf | offen | offen |
-| Küste | `natural=coastline` | Verlauf | 0 | 0 |
-| Schnellfahrstrecke | `railway=rail` mit `highspeed=yes` | Verlauf | offen | offen |
-| Staatsgrenze | `admin_level=2` | Verlauf | 0 | offen |
+| Ortstyp | OSM-Tags | Bezug | in der Stadt | mit Umland | geladen bis |
+|---|---|---|---|---|---|
+| Park | `leisure=park` mit Namen | Punkt | 58 | 111 | 10 km |
+| Bibliothek | `amenity=library` | Punkt | 34 | 77 | 10 km |
+| Museum | `tourism=museum` | Punkt | 26 | 58 | 10 km |
+| Bahnhof | `railway=station` | Punkt | 13 | 43 | 10 km |
+| Berggipfel | `natural=peak` mit Namen | Punkt | 10 | 88 | 15 km |
+| Krankenhaus | `amenity=hospital` | Punkt | 9 | 22 | 15 km |
+| Kino | `amenity=cinema` | Punkt | 4 | 12 | 15 km |
+| Zoo | `tourism=zoo` ohne `zoo=birds` | Punkt | 3 | 43, meist kleine Vogelparks | 30 km |
+| Konsulat | `office=diplomatic` ohne Honorarkonsulate | Punkt | 2, eins ohne Namen | 2 | 30 km |
+| Golfplatz | `leisure=golf_course` | Punkt | 1 | 11 | 20 km |
+| Aquarium | `tourism=aquarium` | Punkt | 0 | 2 | 50 km |
+| Freizeitpark | `tourism=theme_park` | Punkt | 0 | 9 | 40 km |
+| Verkehrsflughafen | `aeroway=aerodrome` mit `iata` | Punkt | 0 | 8 | 100 km |
+| Gewässer | `natural=water` mit Namen und `waterway=river`, ohne Zierbrunnen, Klär- und Rückhaltebecken | Verlauf | 45 | 187 | 10 km |
+| Schnellfahrstrecke | `railway=rail` mit `highspeed=yes` | Verlauf | 3 | 19 | 50 km |
+| Staatsgrenze | `admin_level=2` | Verlauf | 0 | 4 | 50 km |
+| Küste | `natural=coastline` | Verlauf | 0 | 0 | 150 km |
 
 Verwaltungsebenen sind je Land und Stadt einstellbar, weil OSM sie uneinheitlich erfasst. In Karlsruhe verteilen sich die Stadtteile auf die Ebenen 9 und 10: Erst beide zusammen decken die Stadt zu 100 % ab, und Wettersbach enthält noch einmal Grünwettersbach und Palmbach. Der Import fasst Ebenen deshalb auf Wunsch zusammen und meldet Lücken und Überlappungen.
 
@@ -199,21 +198,27 @@ Ein Import läuft einmal pro Spielgebiet, auf dem Server oder per Skript auf dei
 
 1. **Gebiet:** Ort suchen und dessen Grenze übernehmen oder eine Fläche zeichnen.
 2. **Linien und Haltestellen** laden. Schienenlinien immer, Buslinien nur auf Wunsch. Die Zuordnung zu Verkehrsmitteln steht in `config/verkehrsmittel.yaml`.
-3. **Zusammenfassen:** zuerst alles aus derselben `stop_area`, dann gleiche Namen im Umkreis von 250 m (einstellbar). Der Name kommt von der `stop_area`, damit nicht „Gleis 24“ im Namen landet.
+3. **Zusammenfassen:** zuerst alles aus derselben `stop_area`, dann gleiche Namen im Umkreis von 250 m (einstellbar), zuletzt namenlose Halte mit der nächsten Haltestelle derselben Linie im Umkreis von 100 m. Schreibweise, Wortfolge und Zusätze in Klammern spielen beim Vergleich keine Rolle. Der Name kommt von der `stop_area`, damit nicht „Gleis 24“ im Namen landet.
 4. **Orte mit Puffer** laden, häufige Typen mit 10 km, seltene wie Flughäfen mit 100 km.
-5. **Puffer prüfen:** Der Import bestimmt je Ortstyp den größten Abstand $d_{\max}$ von einem Punkt des Gebiets zum nächsten geladenen Ort. Ist $d_{\max}$ größer als der Puffer, könnte außerhalb ein näherer Ort fehlen. Dann lädt er mit größerem Puffer nach.
+5. **Puffer prüfen:** Der Import bestimmt je Ortstyp den größten Abstand $d_{\max}$ von einem Punkt des Gebiets zum nächsten geladenen Ort. Ist $d_{\max} + 4 \text{ km}$ größer als der Puffer, könnte außerhalb ein näherer Ort fehlen. Dann lädt er mit größerem Puffer nach, höchstens mit 150 km. Die 4 km sind Spielraum für Zonen und Personen knapp außerhalb.
 6. **Prüfen:** Der Host sieht Linien, Haltestellen und Orte als Liste und auf der Karte und entfernt falsche Einträge. Ab Spielstart sind die Daten eingefroren.
 
-**An Karlsruhe geprüft** (Schritte 2 bis 5 als Prototyp, OSM-Auszug von BBBike):
+**An Karlsruhe geprüft**, mit einem OSM-Auszug vom 19.12.2026 und über Overpass:
 
-- **Haltestellen:** Aus 1.577 einzelnen Halteobjekten an Bus-, Tram- und Stadtbahnlinien werden 442 Gruppen nach `stop_area` und 373 nach Namen. 367 davon liegen im Stadtgebiet, 148 mit Tram oder Stadtbahn. Ein größerer Umkreis ändert nichts mehr.
-- **Dichte:** Die nächste Haltestelle liegt im Median nur 264 m entfernt, 99 % der Zonen überlappen sich. Die Suchenden grenzen also oft auf eine Gruppe von Nachbarn ein statt auf eine einzelne Haltestelle.
-- **Puffer:** Beim Golfplatz ist $d_{\max}$ 13,4 km, der Puffer von 10 km reicht dort nicht. Die Prüfung in Schritt 5 ist also nötig.
+- **Beide Quellen liefern dasselbe:** 350 Haltestellen, 65 Linien mit denselben Fahrten, 27 Stadtteile. Der einzige Unterschied ist ein zusätzlicher Halt in der Ankerstraße, die Daten sind vier Tage auseinander.
+- **Haltestellen:** Die 350 entstehen aus 1.575 einzelnen Halten. 144 davon haben Tram oder Stadtbahn.
+- **Dichte:** Die nächste Haltestelle liegt im Median nur 275 m entfernt, 99 % der Zonen überlappen sich. Die Suchenden grenzen also oft auf eine Gruppe von Nachbarn ein statt auf eine einzelne Haltestelle.
 - **S-Linien:** OSM erfasst sie auf drei Arten: S2 als `tram`, S1, S5 und S11 als `light_rail`, S31 und S32 als `train`. Als S-Bahn zählt deshalb jede Linie mit „S“ und Nummer, als Tram alles mit `tram` oder `light_rail`.
+- **Gleiche Nummer, andere Linie:** Nummer und Verbund reichen nicht, denn im KVV gibt es zwei verschiedene S6. Maßgeblich ist die Relation `route_master`.
+- **Fernbusse** fallen heraus, sonst wären Flixbus-Halte Haltestellen.
 
-**Baden-Württemberg mit S-Bahn:** In den Auszügen um Stuttgart, Freiburg, Mannheim und Karlsruhe finden sich 442 Haltestellen an S-Linien, Bodensee, Hochrhein und Ulm fehlen darin noch. Die Linie „S1“ gibt es in vier Verkehrsverbünden. Die App zeigt und vergleicht Linien deshalb immer mit Verbund, zum Beispiel „S1 (KVV)“. Die Landesgrenze hat 30.470 Punkte und wird fürs Handy auf rund 1.500 vereinfacht.
+**An Baden-Württemberg geprüft**, mit den vier Auszügen um Stuttgart, Freiburg, Mannheim und Karlsruhe, zusammen 400 MB:
 
-**Quellen:** Overpass für einzelne Städte, ein OSM-Auszug als Datei für große Gebiete oder wenn Overpass nicht antwortet. Den Karlsruher Auszug (98 MB) liest Node in 11 Sekunden mit 250 MB Speicher.
+- **S-Bahn:** 426 Haltestellen und 41 Linien. Bodensee, Hochrhein und Ulm fehlen in diesen Auszügen noch. Im Median liegt die nächste Haltestelle 969 m entfernt, 65 % der Zonen mit 800 m überlappen sich.
+- **Verbünde:** Die Linie „S1“ gibt es viermal. Die App zeigt und vergleicht Linien deshalb immer mit Verbund, zum Beispiel „S1 (KVV)“.
+- **Aufwand:** 52 Sekunden und 380 MB Speicher. Die Gebietsdatei hat 1 MB und öffnet sich in der App in gut einer Sekunde. Die Landesgrenze hat 30.470 Punkte, fürs Handy bleiben rund 2.500.
+
+**Quellen:** Overpass für einzelne Städte, ein OSM-Auszug als Datei für große Gebiete oder wenn Overpass nicht antwortet. Endet der Auszug genau am Rand des Gebiets, wie der von Geofabrik für Baden-Württemberg, fehlt nur das Umland. Mit einem so zugeschnittenen Karlsruher Auszug kam im Stadtgebiet dasselbe heraus wie mit dem großen.
 
 **Skript:** Eine einzelne Datei, die nur Node ab Version 22 braucht. Die App erzeugt dazu eine Auftragsdatei mit Gebiet, Verkehrsmitteln und Ortstypen, so passt das Ergebnis auch zu selbst gezeichneten Flächen.
 
@@ -229,24 +234,25 @@ Endpunkte und User-Agent sind Umgebungsvariablen. Eine Kontaktadresse im User-Ag
 
 ## 8. Technik
 
-| Teil | Wahl (Versionen vom 23.12.2026) |
+| Teil | Wahl (Versionen vom 24.12.2026) |
 |---|---|
 | Sprache | TypeScript 7 |
 | Oberfläche | React 19, Vite 8, MapLibre GL 6, Terra Draw 1 zum Zeichnen, `vite-plugin-pwa` 2 |
 | Geometrie | eigene Kugelformeln, `d3-geo-voronoi` 2, Turf 7 |
-| Server | Node 24 LTS, Fastify 5, `ws` 8, `better-sqlite3` 13 |
+| Server | Node 26 LTS, Fastify 5, `ws` 8, `better-sqlite3` 13. Getestet auch mit Node 22.18 und 24 |
 | Fotos und Push | `sharp` 0.35, `web-push` 4 |
-| OSM-Auszüge lesen | `osm-pbf-parser-node` 1 |
+| OSM-Auszüge lesen | eigener Leser auf Basis von `pbf` 5. Er überspringt, was das Gebiet nicht braucht |
 | Eingaben prüfen | `zod` 4 |
 | Tests | Vitest 5, `fast-check`, Playwright 1.63 |
 
 ```
-config/            Ortstypen, Fragen, Verkehrsmittel, Startwerte (YAML mit Kommentaren)
+config/            Ortstypen, Verkehrsmittel, Grenzen, später Startwerte und Fragen (YAML mit Kommentaren)
 packages/spiel/    Geometrie, Fragen, Spielregeln, Nachrichtentypen
 packages/import/   OSM-Import für Server und Skript
 apps/server/       HTTP, WebSocket, SQLite, Timer, Push
 apps/web/          Oberfläche
-tests/e2e/         ganze Runde mit zwei Browsern
+tests/e2e/         Tests im Browser, ab Etappe 4 eine ganze Runde mit zwei Browsern
+tests/daten/       kleiner Ausschnitt echter OSM-Daten, damit die Tests ohne Netz laufen
 docs/              Anleitungen
 ```
 
@@ -274,9 +280,10 @@ Bezeichner im Code auf Englisch, Oberfläche und Anleitungen auf Deutsch.
 ## 9. Etappen
 
 ### Etappe 1: OSM-Import, Karte, Spielgebiet
+- **Stand:** gebaut am 24.12.2026.
 - **Umfang:** Projektgerüst, Konfigurationsdateien, Import aus Overpass und aus OSM-Auszügen, auf dem Server und als Skript, Upload, Ortssuche, Fläche zeichnen, Prüfansicht für den Host, automatische Tests auf GitHub.
 - **Tests:** Zusammenfassen von Haltestellen, S-Linien und Stadtteile in Karlsruhe, gleiche Liniennummer in zwei Verbünden, Pufferprüfung, kaputte Uploads. Grundlage ist ein kleiner Ausschnitt echter Karlsruher Daten, damit die Tests ohne Netz laufen.
-- **Ausprobieren:** App starten, „Karlsruhe“ suchen, Bus und Tram wählen, importieren. Stimmen Name und Linien eurer Haltestelle? Einen falschen Ort entfernen. Danach das Skript auf deinem Rechner starten und das Ergebnis hochladen.
+- **Ausprobieren:** App starten, „Karlsruhe“ suchen, Bus und Tram wählen, importieren. Stimmen Name und Linien eurer Haltestelle? Einen falschen Ort entfernen. Danach das Skript auf deinem Rechner starten und das Ergebnis hochladen. Schritt für Schritt steht das in [docs/etappe-1.md](docs/etappe-1.md).
 
 ### Etappe 2: Lobby, Teams, Echtzeit, Timer
 - **Umfang:** Beitritt per Link, QR-Code und Spielcode, Teams, Rollen, Versteckzeit, Haltestellenwahl, Suchzeit, Pause, Live-Standorte, Display wach halten, Testmodus.
@@ -310,8 +317,9 @@ Bezeichner im Code auf Englisch, Oberfläche und Anleitungen auf Deutsch.
 
 | Punkt | Warum offen | Klärung |
 |---|---|---|
-| Overpass-Abfragen | beide Server waren von hier aus nicht nutzbar | du, mit dem Skript auf deinem Rechner am Ende von Etappe 1 |
-| Import für ganz Baden-Württemberg | einen Auszug fürs ganze Land konnte ich hier nicht laden, Geofabrik trennt die Verbindung ebenfalls | du, wie oben. Die Verarbeitung teste ich mit den Teilgebieten |
+| Overpass-Server `overpass-api.de` | er trennt von hier aus die Verbindung. Getestet ist der Import mit `maps.mail.ru` | du, mit Schritt 4 der [Anleitung](docs/etappe-1.md) |
+| Import für ganz Baden-Württemberg | einen Auszug fürs ganze Land konnte ich hier nicht laden, Geofabrik trennt die Verbindung ebenfalls. Getestet ist er mit vier Teilgebieten | du, mit Schritt 5 der Anleitung |
+| Städte außerhalb Deutschlands | Verkehrsmittel und Verwaltungsebenen sind nur für Deutschland geprüft | sobald ihr dort spielen wollt. Beides steht in `config/` |
 | Umzugsdauer und Distanzen in Kilometern | die Regelseiten nennen keine Umzugsdauer und nur Meilen | ihr, mit euren Karten. Alles einstellbar |
 | Formeln für Tentakel, Verwaltungsgrenzen, Endphase | noch nicht nachgerechnet | Etappe 3 und 4 |
 | iPhone: Beitritt über den Home-Bildschirm, Push, Display wach halten | geht nur auf einem echten Gerät. Ob ein QR-Code die installierte App oder Safari öffnet, ist nicht belegt | ihr, am Ende von Etappe 2 und 4 |
@@ -321,11 +329,12 @@ Bezeichner im Code auf Englisch, Oberfläche und Anleitungen auf Deutsch.
 1. Den Pull Request vorher nach `master` mergen oder die neue Session auf dem Branch `claude/quirky-cray-61nnl1` starten.
 2. Dort diesen Text senden:
 
-   > Lies PLAN.md komplett. Der Plan ist freigegeben, mit diesen Änderungen: … (oder: ohne Änderungen). Mach bei der nächsten offenen Etappe weiter.
+   > Lies PLAN.md komplett. Etappe 1 habe ich ausprobiert, mit diesem Ergebnis: … (oder: alles in Ordnung). Bau Etappe 2.
 
-Hinweise zur Cloud-Umgebung, am 23.12.2026 ausprobiert:
+Hinweise zur Cloud-Umgebung, am 23. und 24.12.2026 ausprobiert:
 
-- **Erreichbar:** `nominatim.openstreetmap.org`, `tiles.openfreemap.org`, `download.bbbike.org`, die Regelseiten. **Nicht nutzbar:** `overpass-api.de` und `download.geofabrik.de` trennen die Verbindung, `overpass.private.coffee` meldet Überlast.
+- **Erreichbar:** `nominatim.openstreetmap.org`, `tiles.openfreemap.org`, `download.bbbike.org`, `maps.mail.ru` (Overpass, oft überlastet), die Regelseiten. **Nicht nutzbar:** `overpass-api.de` und `download.geofabrik.de` trennen die Verbindung, `overpass.private.coffee` meldet Überlast.
+- **Netz aus Node:** Mit `NODE_USE_ENV_PROXY=1` starten, sonst umgeht `fetch` den Proxy und nichts ist erreichbar.
 - **Testdaten:** `https://download.bbbike.org/osm/bbbike/Karlsruhe/Karlsruhe.osm.pbf`, 98 MB, reicht rund 20 km über die Stadt hinaus.
 - **Playwright:** Vorinstalliert sind Node 22.24 und Playwright 1.63 mit Chromium. Andere Playwright-Versionen finden diesen Browser nicht. Also `@playwright/test` auf 1.63.0 festlegen oder `executablePath: '/opt/pw-browsers/chromium'` setzen.
 - **Karte:** MapLibre 6 zeichnet im Testbrowser die echte Hintergrundkarte mit den Karlsruher Haltestellen, die Quellenangabe erscheint. MapLibre 6 besteht nur aus ES-Modulen mit getrennter Worker-Datei, die mit ausgeliefert werden muss.
@@ -338,9 +347,9 @@ Am 23.12.2026 im Original gelesen:
 - **Regeln** (von Fans gepflegte Seiten, nicht das gedruckte Heft): [Fragen stellen](https://jet-lag-web.pages.dev/docs/quick_start_guide/asking_questions), [Matching](https://jet-lag-web.pages.dev/docs/seeking/matching_questions), [Measuring](https://jet-lag-web.pages.dev/docs/seeking/measuring_questions), [Thermometer](https://jet-lag-web.pages.dev/docs/seeking/thermometer_questions), [Tentakel](https://jet-lag-web.pages.dev/docs/seeking/tentacle_questions), [Sonderkarten](https://jet-lag-web.pages.dev/docs/hiding/the_hider_deck/powerups), [Zonen](https://jet-lag-web.pages.dev/docs/hiding/hiding_zones), [Endphase](https://jet-lag-web.pages.dev/docs/quick_start_guide/the_end_game)
 - **Kartendienste:** [Nominatim-Nutzungsregeln](https://operations.osmfoundation.org/policies/nominatim/), [OpenFreeMap-Bedingungen](https://openfreemap.org/tos/)
 - **iPhone:** [Web Push für Home-Bildschirm-Apps](https://webkit.org/blog/13878/web-push-for-web-apps-on-ios-and-ipados/)
-- **OSM-Daten:** [BBBike-Auszüge](https://download.bbbike.org/osm/bbbike/), Stand 19.12.2026
+- **OSM-Daten:** [BBBike-Auszüge](https://download.bbbike.org/osm/bbbike/), Stand 19.12.2026, und Overpass, Stand 23.12.2026
 
-Nur aus Suchergebnissen: [Overpass API im OSM-Wiki](https://wiki.openstreetmap.org/wiki/Overpass_API), [Sperre von Azure und AWS](https://community.openstreetmap.org/t/overpass-api-will-block-azure-and-aws-for-some-time/136817), [Display wach halten auf dem iPhone](https://bugs.webkit.org/show_bug.cgi?id=254545), [getrennter Speicher auf dem iPhone](https://bugs.webkit.org/show_bug.cgi?id=181849)
+Nur aus Suchergebnissen: [Overpass API im OSM-Wiki](https://wiki.openstreetmap.org/wiki/Overpass_API), [Sperre von Azure und AWS](https://community.openstreetmap.org/t/overpass-api-will-block-azure-and-aws-for-some-time/136817), [Display wach halten auf dem iPhone](https://bugs.webkit.org/show_bug.cgi?id=254545), [getrennter Speicher auf dem iPhone](https://bugs.webkit.org/show_bug.cgi?id=181849), [Zuschnitt der Geofabrik-Auszüge](https://download.geofabrik.de/technical.html)
 
 ## Anhang: Auftrag im Wortlaut
 

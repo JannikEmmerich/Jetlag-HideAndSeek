@@ -23,8 +23,10 @@ export interface OverpassOptions {
   endpoint: string;
   userAgent: string;
   signal?: AbortSignal;
-  /** Wird aufgerufen, bevor der Import wegen Überlast wartet. */
-  onWait?: (seconds: number) => void;
+  /** Wird aufgerufen, bevor der Import wartet, zum Beispiel weil „der Server überlastet ist“. */
+  onWait?: (seconds: number, problem: string) => void;
+  /** Wird danach aufgerufen, wenn der nächste Versuch beginnt. Der zweite hat die Nummer 2. */
+  onRetry?: (attempt: number) => void;
   fetch?: typeof fetch;
   sleep?: (ms: number, signal?: AbortSignal) => Promise<void>;
 }
@@ -196,7 +198,7 @@ out ids geom qt;`);
   }
 
   private async query(statements: string): Promise<Element[]> {
-    const { endpoint, userAgent, signal, onWait, sleep = defaultSleep } = this.options;
+    const { endpoint, userAgent, signal, onWait, onRetry, sleep = defaultSleep } = this.options;
     const send = this.options.fetch ?? fetch;
     const data = `[out:json][timeout:${QUERY_TIMEOUT_S}];\n${statements}`;
     for (let attempt = 0; ; attempt++) {
@@ -217,18 +219,19 @@ out ids geom qt;`);
             `${this.name} hat die Abfrage abgelehnt (HTTP ${response.status}). ${ALTERNATIVES}`,
           );
         }
-        problem = 'ist überlastet';
+        problem = `${this.name} ist überlastet`;
       } catch (error) {
         if (error instanceof ImportError) throw error;
         signal?.throwIfAborted();
-        problem = 'antwortet nicht';
+        problem = `${this.name} antwortet nicht`;
       }
       const wait = RETRY_AFTER_S[attempt];
       if (wait === undefined) {
-        throw new ImportError(`${this.name} ${problem}. ${ALTERNATIVES}`);
+        throw new ImportError(`${problem}. ${ALTERNATIVES}`);
       }
-      onWait?.(wait);
+      onWait?.(wait, problem);
       await sleep(wait * 1000, signal);
+      onRetry?.(attempt + 2);
     }
   }
 

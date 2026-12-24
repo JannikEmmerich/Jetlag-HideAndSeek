@@ -1,7 +1,13 @@
 import { describe, expect, test } from 'vitest';
 import { centreJob } from '../../../tests/helpers/job.ts';
 import { answerFromRecording } from '../../../tests/helpers/overpass-recording.ts';
-import { ImportError, OverpassSource, runImport, type OverpassOptions } from '../src/index.ts';
+import {
+  ImportError,
+  importRegion,
+  OverpassSource,
+  type OverpassOptions,
+  type SourceSpec,
+} from '../src/index.ts';
 
 const box: [number, number, number, number] = [8.4, 49, 8.41, 49.01];
 
@@ -95,27 +101,28 @@ describe('Umgang mit dem Server', () => {
   });
 });
 
-test('die Anzeige nennt den Schritt, der gerade wartet', async () => {
-  // Der Import zeigt Wartezeiten nur über importRegion an, deshalb hier der ganze Weg.
+test('die Anzeige sagt, was gerade passiert, auch beim Warten', async () => {
   const steps: string[] = [];
-  let first = true;
-  const source = new OverpassSource({
+  let requests = 0;
+  const spec: SourceSpec = {
+    kind: 'overpass',
     endpoint: 'https://overpass.example/api/interpreter',
     userAgent: 'test-agent/1.0',
     sleep: async () => {},
-    onWait: (seconds) => steps.push(`warten ${seconds}`),
     fetch: async (_url, init) => {
-      if (first) {
-        first = false;
-        return new Response('', { status: 504 });
-      }
+      requests++;
+      if (requests === 1) return new Response('', { status: 504 });
+      if (requests === 2) throw new TypeError('fetch failed');
       return answerFromRecording(String(init!.body));
     },
-  });
-  await runImport(centreJob(), source, { onStep: (step) => steps.push(step) });
+  };
+  await importRegion(centreJob(), spec, { onStep: (step) => steps.push(step) });
   expect(steps).toEqual([
     'Linien und Haltestellen laden',
-    'warten 30',
+    'overpass.example ist überlastet, neuer Versuch in 30 s',
+    'Linien und Haltestellen laden, 2. Versuch',
+    'overpass.example antwortet nicht, neuer Versuch in 60 s',
+    'Linien und Haltestellen laden, 3. Versuch',
     'Orte laden',
     'Puffer reicht nicht, weiter außen suchen: Aquarien, Gewässer',
     'Verwaltungsgrenzen laden',
