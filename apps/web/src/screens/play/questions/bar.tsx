@@ -91,39 +91,52 @@ function SeekerBar({ view }: { view: SeekerView }) {
   );
 }
 
+/** Noch mehr Verdächtige auf einmal helfen niemandem weiter. */
+const MAX_SUSPECTS = 3;
+
 /**
  * Keine Haltestelle übrig? Oder passen die Antworten aus der Endphase an keinem Ort alle
- * zugleich? Dann stimmt etwas nicht, und die App sagt, wo es klemmt.
+ * zugleich? Dann stimmt etwas nicht, und die App sagt, wo es klemmen kann.
  */
 function Contradiction({ view, onOpen }: { view: SeekerView; onOpen: (id: string) => void }) {
   const { overview, terrain } = useRound();
   const { questions } = view.round;
   const { suspects = [], byHand = 0, contradiction = false } = overview.remaining ?? {};
-  const [best] = suspects;
-  const index = questions.findIndex((q) => q.id === best?.question);
+  const shown = suspects.slice(0, MAX_SUSPECTS).flatMap(({ question, stations }) => {
+    const index = questions.findIndex((q) => q.id === question);
+    return index < 0 ? [] : [{ ...questions[index], number: index + 1, stations }];
+  });
+  const [best] = shown;
+  const advice = () => {
+    // Welche von zweien falsch ist, die nicht zusammenpassen, kann die App nicht wissen.
+    if (shown.length > 1) return 'Vielleicht ist eine dieser Fragen falsch beantwortet:';
+    if (best) {
+      return `Vielleicht ist Frage ${best.number} (${titleOf(best.topic, terrain)}) falsch beantwortet. Ohne sie ${best.stations === 1 ? 'wäre' : 'wären'} ${count(best.stations, 'Haltestelle', 'Haltestellen')} möglich.`;
+    }
+    if (byHand > 0 && !contradiction) {
+      return `Möglich ${byHand === 1 ? 'wäre' : 'wären'} noch ${count(byHand, 'Haltestelle', 'Haltestellen')}, aber die habt ihr von Hand ausgeschlossen.`;
+    }
+    return 'Mehrere Antworten passen nicht zusammen. Geht sie noch einmal durch.';
+  };
   return (
     <Notice kind="warning">
       {contradiction ? (
         <>
           <strong>Die Antworten aus der Endphase widersprechen sich.</strong>
-          Es gibt keinen Ort, an dem alle stimmen. Bis das geklärt ist, zählt jede für sich.
+          Es gibt keinen Ort, an dem alle stimmen. Bis das geklärt ist, zählt jede für sich.{' '}
         </>
       ) : (
         <strong>Keine Haltestelle passt mehr.</strong>
       )}
-      {index >= 0 ? (
-        <>
-          Vielleicht ist Frage {index + 1} ({titleOf(questions[index].topic, terrain)}) falsch
-          beantwortet. Ohne sie {best.stations === 1 ? 'wäre' : 'wären'}{' '}
-          {count(best.stations, 'Haltestelle', 'Haltestellen')} möglich.
-          <Button className="button--small" onClick={() => onOpen(best.question)}>
-            Frage {index + 1} ansehen
-          </Button>
-        </>
-      ) : byHand > 0 && !contradiction ? (
-        `Möglich ${byHand === 1 ? 'wäre' : 'wären'} noch ${count(byHand, 'Haltestelle', 'Haltestellen')}, aber die habt ihr von Hand ausgeschlossen.`
-      ) : (
-        'Mehrere Antworten passen nicht zusammen. Geht sie noch einmal durch.'
+      {advice()}
+      {shown.length > 0 && (
+        <div className="actions">
+          {shown.map(({ id, number }) => (
+            <Button key={id} className="button--small" onClick={() => onOpen(id)}>
+              Frage {number} ansehen
+            </Button>
+          ))}
+        </div>
       )}
     </Notice>
   );
