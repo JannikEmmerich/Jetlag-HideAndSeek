@@ -26,7 +26,6 @@ export function Teams({ view }: { view: GameView }) {
               <strong>
                 <TeamName team={team} />
               </strong>
-              {team.id === hiding && <span className="tag">versteckt sich</span>}
               {(me.host || me.team === team.id) && (
                 <IconButton
                   icon="edit"
@@ -36,6 +35,12 @@ export function Teams({ view }: { view: GameView }) {
               )}
               {mayMove && me.team !== team.id && <JoinButton view={view} team={team} />}
             </div>
+            {(team.id === hiding || team.id === me.request) && (
+              <p className="team__state">
+                {team.id === hiding && <span className="tag">versteckt sich</span>}
+                {team.id === me.request && <span className="tag">angefragt</span>}
+              </p>
+            )}
             <People
               view={view}
               people={view.players.filter((p) => p.team === team.id)}
@@ -85,15 +90,11 @@ export function Teams({ view }: { view: GameView }) {
 function JoinButton({ view, team }: { view: GameView; team: Team }) {
   const { me } = view;
   if (me.request === team.id) {
+    if (!me.team) return null;
     return (
-      <>
-        <span className="tag">angefragt</span>
-        {me.team && (
-          <ActionButton className="button--small" action={{ type: 'joinTeam', team: me.team }}>
-            Zurückziehen
-          </ActionButton>
-        )}
-      </>
+      <ActionButton className="button--small" action={{ type: 'joinTeam', team: me.team }}>
+        Zurückziehen
+      </ActionButton>
     );
   }
   const asks = view.role !== 'lobby' && view.round.hidingTeam === team.id;

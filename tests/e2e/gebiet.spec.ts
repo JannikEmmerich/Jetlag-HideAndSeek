@@ -49,6 +49,7 @@ async function openTinyRegion(page: Page, changes: Partial<Region> = {}) {
 test('vom Passwort bis zum geprüften Gebiet', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByRole('heading', { name: APP_NAME })).toBeVisible();
+  await page.getByRole('link', { name: 'Als Host anmelden' }).click();
   await page.getByLabel('Passwort').fill('falsch');
   await button(page, 'Anmelden').click();
   await expect(page.getByRole('alert')).toHaveText('Das Passwort stimmt nicht.');
@@ -450,15 +451,42 @@ test.describe('Störungen', () => {
     expect(await (await page.request.get('/api/import')).json()).toEqual({ status: 'idle' });
   });
 
-  test('ohne Hintergrundkarte bleibt alles bedienbar', async ({ page, app }) => {
+  test('ohne Hintergrundkarte bleibt alles bedienbar, und sie kommt von selbst zurück', async ({ page, app }) => {
+    const { answer } = app.map;
     app.map.answer = () => new Response('', { status: 503 });
+    await page.clock.install();
     await logIn(page);
     await openTinyRegion(page);
-    await expect(page.getByText('Die Hintergrundkarte ist nicht erreichbar.')).toBeVisible();
+    const problem = page.getByText('Die Hintergrundkarte ist nicht erreichbar.');
+    await expect(problem).toBeVisible();
     await expect(page.locator('.map')).toContainText('OpenStreetMap');
     await tab(page, 'Haltestellen');
     await page.getByRole('switch').first().click();
     await saved(page);
+
+    app.map.answer = answer;
+    await page.clock.runFor(16_000);
+    await expect(problem).toBeHidden();
+  });
+
+  test('Kacheln, die nicht ankamen, holt die Karte nach', async ({ page, app }) => {
+    app.map.answer = (url) =>
+      url.pathname === '/stil.json'
+        ? Response.json({
+            version: 8,
+            sources: { bild: { type: 'raster', tiles: [`${app.map.url}/kachel/{z}/{x}/{y}`] } },
+            layers: [{ id: 'bild', type: 'raster', source: 'bild' }],
+          })
+        : new Response('', { status: 503 });
+    const asked = () => app.map.requests.filter((r) => r.url.pathname.startsWith('/kachel/')).length;
+    await page.clock.install();
+    await logIn(page);
+    await openTinyRegion(page);
+    await expect.poll(asked).toBeGreaterThan(0);
+    await page.waitForTimeout(500);
+    const before = asked();
+    await page.clock.runFor(16_000);
+    await expect.poll(asked).toBeGreaterThan(before);
   });
 
   test('scheitert das Speichern, sagt die App es und versucht es auf Wunsch noch einmal', async ({ page }) => {

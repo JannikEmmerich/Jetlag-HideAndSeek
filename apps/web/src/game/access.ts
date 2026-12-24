@@ -65,7 +65,8 @@ export function enterGame(key: string, details: AccessInfo): void {
   deviceStorage.setItem(LAST_NAME, details.name);
   describeAccess(key, details);
   switchAccess(key);
-  window.location.assign(`/start/${key}`);
+  // Die Zurück-Taste soll nicht noch einmal zum Beitritt führen.
+  window.location.replace(`/start/${key}`);
 }
 
 /** Name aus dem letzten Spiel, als Vorschlag */
