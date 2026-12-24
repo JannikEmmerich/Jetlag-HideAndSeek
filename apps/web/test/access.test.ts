@@ -24,10 +24,10 @@ beforeEach(() => {
 
 describe('Zugänge auf einem Gerät', () => {
   test('nach dem Beitritt lädt die Seite mit der persönlichen Adresse neu', () => {
-    const assign = vi.fn();
-    vi.stubGlobal('window', { location: { assign } });
+    const replace = vi.fn();
+    vi.stubGlobal('window', { location: { replace } });
     enterGame('anna', details('Anna'));
-    expect(assign).toHaveBeenCalledWith('/start/anna');
+    expect(replace).toHaveBeenCalledWith('/start/anna');
     expect(currentKey()).toBe('anna');
     expect(lastName()).toBe('Anna');
     expect(listAccess()).toEqual([{ key: 'anna', gone: false, ...details('Anna') }]);

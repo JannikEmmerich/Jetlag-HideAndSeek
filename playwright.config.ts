@@ -12,5 +12,7 @@ export default defineConfig({
     locale: 'de-DE',
     timezoneId: 'Europe/Berlin',
     screenshot: 'only-on-failure',
+    // Nur der Test fürs Funkloch schaltet ihn ein. Sonst sieht Playwright nicht jede Anfrage.
+    serviceWorkers: 'block',
   },
 });

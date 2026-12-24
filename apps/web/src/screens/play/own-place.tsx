@@ -33,6 +33,7 @@ export function OwnPlace({
   const now = useServerTime(game);
   const { position, problem, source } = own;
   const accuracy = position?.accuracyM ? `, auf ${formatNumber(position.accuracyM)} m genau` : '';
+  const mayUseGps = source === 'manual' && window.isSecureContext;
 
   return (
     <section className="stack">
@@ -59,7 +60,7 @@ export function OwnPlace({
         <Button aria-expanded={picking} onClick={() => setPicking(!picking)}>
           Ich bin an einer Haltestelle
         </Button>
-        {source !== 'gps' && !view.testMode && <Button onClick={own.backToGps}>GPS benutzen</Button>}
+        {mayUseGps && <Button onClick={own.backToGps}>GPS benutzen</Button>}
       </div>
       {picking && (
         <StationPicker

@@ -122,7 +122,7 @@ code {
 }
 
 legend {
-  padding: 0;
+  padding: 0 0 0.35rem;
 }
 
 /* Der Behälter braucht position: relative, sonst verlängert das Element die Seite. */
@@ -531,6 +531,10 @@ input[role='switch']:checked::before {
 
 .card strong {
   font-size: 1.15rem;
+}
+
+.card > p + :is(ol, .button) {
+  margin-top: 0.5rem;
 }
 
 .card--button {
@@ -1039,6 +1043,10 @@ dialog::backdrop {
 
 .team__head .icon-button {
   margin: -0.2rem 0;
+}
+
+.team__state .tag {
+  margin: 0 0.4rem 0 0;
 }
 
 .people li {

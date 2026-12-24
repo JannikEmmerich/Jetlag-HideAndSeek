@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
-import { expect, test as base, type Page } from '@playwright/test';
+import { expect, test as base, type BrowserContextOptions, type Page } from '@playwright/test';
 import { CONFIG_DIR, EXTRACT } from './job.ts';
 import { fakeMap, fakeNominatim, fakeOverpass, type FakeService } from './services.ts';
 
@@ -12,21 +12,30 @@ import { fakeMap, fakeNominatim, fakeOverpass, type FakeService } from './servic
 
 export const PASSWORD = 'geheim-genug';
 
+/** Adresse dieses Rechners, der der Browser ohne HTTPS so wenig traut wie einer im WLAN */
+export const LAN_HOST = '0.0.0.0';
+const OWN_HOSTS = ['localhost', '127.0.0.1', LAN_HOST];
+
 const file = (path: string) => fileURLToPath(new URL(`../../${path}`, import.meta.url));
 
-export interface RunningApp {
-  url: string;
+interface Services {
   overpass: FakeService;
   nominatim: FakeService;
   map: FakeService;
 }
 
-async function startServer(directory: string, services: Omit<RunningApp, 'url'>) {
+export interface RunningApp extends Services {
+  url: string;
+  /** Beendet den Server und startet ihn unter derselben Adresse auf denselben Daten neu. */
+  restart: () => Promise<void>;
+}
+
+async function startServer(directory: string, services: Services, port = '0') {
   const server = spawn(process.execPath, [file('apps/server/dist/main.mjs')], {
     cwd: directory,
     env: {
       HOST_PASSWORT: PASSWORD,
-      PORT: '0',
+      PORT: port,
       DATEN_ORDNER: join(directory, 'daten'),
       CONFIG_ORDNER: CONFIG_DIR,
       OVERPASS_URL: `${services.overpass.url}/api/interpreter`,
@@ -53,7 +62,31 @@ async function startServer(directory: string, services: Omit<RunningApp, 'url'>)
   return { url, stop };
 }
 
-export const test = base.extend<{ app: RunningApp }>({
+/**
+ * Sammelt Fehler, die auf der Seite niemand sieht. Kein Test spricht mit fremden Servern,
+ * auch nicht aus Versehen.
+ */
+async function watch(page: Page, problems: string[]): Promise<void> {
+  page.on('pageerror', (error) => problems.push(error.message));
+  page.on('console', (message) => {
+    if (message.text().includes('Content Security Policy')) problems.push(message.text());
+  });
+  await page.context().route(
+    (url) => !OWN_HOSTS.includes(url.hostname) && url.protocol !== 'blob:',
+    (route) => {
+      problems.push(`Anfrage nach außen: ${route.request().url()}`);
+      return route.abort();
+    },
+  );
+}
+
+interface Fixtures {
+  app: RunningApp;
+  /** Öffnet ein weiteres Handy mit eigenem Speicher. */
+  person: (options?: BrowserContextOptions) => Promise<Page>;
+}
+
+export const test = base.extend<Fixtures>({
   // eslint-disable-next-line no-empty-pattern
   app: async ({}, use) => {
     const directory = mkdtempSync(join(tmpdir(), 'app-'));
@@ -64,8 +97,14 @@ export const test = base.extend<{ app: RunningApp }>({
       fakeNominatim(),
       fakeMap(),
     ]);
-    const server = await startServer(directory, { overpass, nominatim, map });
-    await use({ url: server.url, overpass, nominatim, map });
+    const services = { overpass, nominatim, map };
+    let server = await startServer(directory, services);
+    const { url } = server;
+    const restart = async () => {
+      await server.stop();
+      server = await startServer(directory, services, new URL(url).port);
+    };
+    await use({ ...services, url, restart });
     await server.stop();
     await Promise.all([overpass.close(), nominatim.close(), map.close()]);
     rmSync(directory, { recursive: true });
@@ -73,16 +112,21 @@ export const test = base.extend<{ app: RunningApp }>({
   baseURL: async ({ app }, use) => use(app.url),
   page: async ({ page }, use) => {
     const problems: string[] = [];
-    page.on('pageerror', (error) => problems.push(error.message));
-    // Kein Test spricht mit fremden Servern, auch nicht aus Versehen.
-    await page.route(
-      (url) => !['localhost', '127.0.0.1'].includes(url.hostname) && url.protocol !== 'blob:',
-      (route) => {
-        problems.push(`Anfrage nach außen: ${route.request().url()}`);
-        return route.abort();
-      },
-    );
+    await watch(page, problems);
     await use(page);
+    expect(problems).toEqual([]);
+  },
+  person: async ({ browser, baseURL }, use) => {
+    const problems: string[] = [];
+    const pages: Page[] = [];
+    await use(async (options) => {
+      const context = await browser.newContext({ baseURL, ...options });
+      const page = await context.newPage();
+      await watch(page, problems);
+      pages.push(page);
+      return page;
+    });
+    await Promise.all(pages.map((page) => page.context().close()));
     expect(problems).toEqual([]);
   },
 });
