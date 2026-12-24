@@ -1,6 +1,6 @@
 # Plan: Begleit-App für „Hide and Seek“
 
-**Stand 24.12.2026:** Den Plan hast du am 23.12.2026 ohne Änderungen freigegeben. Etappe 1 ist gebaut ([Anleitung](docs/etappe-1.md)), was dir beim Ausprobieren aufgefallen ist, ist eingearbeitet. Etappe 2 liegt in einem eigenen Pull Request.
+**Stand 24.12.2026:** Den Plan hast du am 23.12.2026 ohne Änderungen freigegeben. Etappe 1 und 2 sind gebaut. Was dir an Etappe 1 aufgefallen ist, ist eingearbeitet. Zu beiden gibt es eine Anleitung zum Ausprobieren: [Etappe 1](docs/etappe-1.md), [Etappe 2](docs/etappe-2.md). Etappe 3 beginnt erst, wenn du es sagst.
 
 Die Datei enthält auch alles, was eine neue Session zum Weitermachen braucht. Wo sich der Auftrag im Anhang und deine Entscheidungen aus Abschnitt 2 widersprechen, gelten die Entscheidungen.
 
@@ -206,7 +206,7 @@ Ein Import läuft einmal pro Spielgebiet, auf dem Server oder per Skript auf dei
    - namenlose Halte mit der nächsten Haltestelle: bis 100 m, wenn dort dieselbe Linie hält, sonst bis 50 m
 4. **Orte mit Puffer** laden, häufige Typen mit 10 km, seltene wie Flughäfen mit 100 km.
 5. **Puffer prüfen:** Der Import bestimmt je Ortstyp den größten Abstand $d_{\max}$ von einem Punkt des Gebiets zum nächsten geladenen Ort. Ist $d_{\max} + 4 \text{ km}$ größer als der Puffer, könnte außerhalb ein näherer Ort fehlen. Dann lädt er mit größerem Puffer nach, höchstens mit 150 km. Dank der 4 km stimmt der nächste Ort auch für alle, die bis zu 2 km außerhalb stehen, denn Zonen ragen über den Rand.
-6. **Prüfen:** Der Host sieht Linien, Haltestellen und Orte als Liste und auf der Karte und entfernt falsche Einträge. Haltestellen kann er umbenennen, zusammenlegen und aufteilen. Die App zeigt ihm die auffälligen: ohne Namen, weiter als 600 m ausgedehnt oder näher als 80 m an einer anderen. Die Importdaten bleiben dabei unverändert, jede Änderung lässt sich zurücknehmen. Ab Spielstart sind die Daten eingefroren.
+6. **Prüfen:** Der Host sieht Linien, Haltestellen und Orte als Liste und auf der Karte und entfernt falsche Einträge. Haltestellen kann er umbenennen, zusammenlegen und aufteilen. Die App zeigt ihm die auffälligen: ohne Namen, weiter als 600 m ausgedehnt oder näher als 80 m an einer anderen. Die Importdaten bleiben dabei unverändert, jede Änderung lässt sich zurücknehmen. Änderungen gelten in laufenden Spielen ab der nächsten Runde.
 
 **An Karlsruhe geprüft**, mit einem OSM-Auszug vom 19.12.2026 und über Overpass:
 
@@ -244,7 +244,7 @@ Endpunkte und User-Agent sind Umgebungsvariablen. Eine Kontaktadresse im User-Ag
 | Teil | Wahl (Versionen vom 24.12.2026) |
 |---|---|
 | Sprache | TypeScript 7 |
-| Oberfläche | React 19, Vite 8, MapLibre GL 6, Terra Draw 1 zum Zeichnen, `vite-plugin-pwa` 2 |
+| Oberfläche | React 19, Vite 8, MapLibre GL 6, Terra Draw 1 zum Zeichnen, `uqr` für QR-Codes, eigener Service Worker statt `vite-plugin-pwa` |
 | Geometrie | eigene Kugelformeln, `d3-geo-voronoi` 2, Turf 7 |
 | Server | Node 26 LTS, Fastify 5, `ws` 8, `better-sqlite3` 13. Getestet auch mit Node 22.18 und 24 |
 | Fotos und Push | `sharp` 0.35, `web-push` 4 |
@@ -253,12 +253,12 @@ Endpunkte und User-Agent sind Umgebungsvariablen. Eine Kontaktadresse im User-Ag
 | Tests | Vitest 5, `fast-check`, Playwright 1.63 |
 
 ```
-config/            Ortstypen, Verkehrsmittel, Grenzen, später Startwerte und Fragen (YAML mit Kommentaren)
+config/            Ortstypen, Verkehrsmittel, Grenzen, Startwerte, später Fragen (YAML mit Kommentaren)
 packages/spiel/    Geometrie, Fragen, Spielregeln, Nachrichtentypen
 packages/import/   OSM-Import für Server und Skript
 apps/server/       HTTP, WebSocket, SQLite, Timer, Push
 apps/web/          Oberfläche
-tests/e2e/         Tests im Browser, ab Etappe 4 eine ganze Runde mit zwei Browsern
+tests/e2e/         Tests im Browser, auch mit mehreren Handys. Ab Etappe 4 eine ganze Runde
 tests/daten/       kleiner Ausschnitt echter OSM-Daten, damit die Tests ohne Netz laufen
 docs/              Anleitungen
 ```
@@ -269,16 +269,17 @@ Bezeichner im Code auf Englisch, Oberfläche und Anleitungen auf Deutsch.
 
 **Timer:** Gespeichert werden nur Zeitpunkte. Fristen, die während eines Server-Ausfalls ablaufen, trägt der Server danach zum richtigen Zeitpunkt nach.
 
-**Funkloch:** Das Handy merkt sich Aktionen mit eindeutiger Kennung und sendet sie später, der Server ignoriert Doppelte. Nach dem Verbinden kommt der komplette aktuelle Stand.
+**Funkloch:** Jede Aktion hat eine eindeutige Kennung, der Server ignoriert Doppelte. Die Wahl der Haltestelle wartet beliebig lange auf Netz und übersteht auch ein Neuladen. Andere Aktionen wie „Pause“ meldet die App nach 20 Sekunden als gescheitert, viel später würden sie nur überraschen. Nach dem Verbinden kommt der komplette aktuelle Stand. Über HTTPS startet die App auch ganz ohne Netz.
 
 **Standort:** Ortung alle 10 Sekunden bei offener App. Vor Frage und Antwort wird bis zu 15 Sekunden neu geortet, ohne alten Zwischenwert. Bei jeder Person steht das Alter der Position. Von Hand geht es per Tipp auf die Karte oder „Ich bin an Haltestelle …“, das hilft im Tunnel.
 
 **iPhone:**
 - Push geht ab iOS 16.4 und nur, wenn die App auf dem Home-Bildschirm liegt. Die Erlaubnis muss durch Antippen angefragt werden.
 - Display wach halten geht in der installierten App ab iOS 18.4. Darunter erklärt die App, wie man die automatische Sperre abschaltet.
-- Die installierte App teilt ihren Speicher nicht mit Safari. Die Beitrittsseite führt iPhones deshalb zuerst zum Home-Bildschirm. Ein persönlicher Schlüssel in der Startadresse sorgt dafür, dass die installierte App die Person erkennt. Zusätzlich gibt es einen 6-stelligen Spielcode.
+- Die installierte App teilt ihren Speicher nicht mit Safari. Ein persönlicher Schlüssel in der Startadresse sorgt dafür, dass sie die Person erkennt. Nach dem Beitritt erklärt die Lobby deshalb den Weg zum Home-Bildschirm. Zusätzlich gibt es einen 6-stelligen Spielcode.
+- Wer einen persönlichen Link auf einem fremden Gerät öffnet, wird gefragt, ob er diese Person ist. So übernimmt niemand aus Versehen den Zugang von jemand anderem.
 
-**Löschen:** 24 Stunden nach Spielende werden Standorte, Fragen, Haltestellen, Fotos, Flüche und Push-Adressen gelöscht. Es bleiben Teamnamen und Zeiten. Spiele ohne Aktivität enden nach 48 Stunden automatisch.
+**Löschen:** Standorte verschwinden schon am Ende der Runde, spätestens nach 24 Stunden. 24 Stunden nach Spielende werden auch Fragen, Haltestellen, Fotos, Flüche und Push-Adressen gelöscht. Es bleiben Teamnamen und Zeiten. Spiele ohne Aktivität enden nach 48 Stunden automatisch.
 
 **Testmodus:** Der Host schaltet ihn beim Anlegen ein. Standort per Tipp auf die Karte, Laufwege mit einstellbarem Tempo, Zeitraffer bis 60-fach. Alle sehen ein Banner, damit niemand damit schummelt.
 
@@ -294,9 +295,10 @@ Bezeichner im Code auf Englisch, Oberfläche und Anleitungen auf Deutsch.
 - **Ausprobieren:** App starten, „Karlsruhe“ suchen, Bus und Tram wählen, importieren. Stimmen Name und Linien eurer Haltestelle? Einen falschen Ort entfernen. Danach das Skript auf deinem Rechner starten und das Ergebnis hochladen. Schritt für Schritt steht das in [docs/etappe-1.md](docs/etappe-1.md).
 
 ### Etappe 2: Lobby, Teams, Echtzeit, Timer
+- **Stand:** gebaut am 24.12.2026. Auf deinen Wunsch begonnen, während du Etappe 1 geprüft hast.
 - **Umfang:** Beitritt per Link, QR-Code und Spielcode, Teams, Rollen, Versteckzeit, Haltestellenwahl, Suchzeit, Pause, Live-Standorte, Display wach halten, Testmodus.
 - **Tests:** Timer mit künstlicher Uhr samt Pause, Server-Neustart mitten in der Runde, Handy im Funkloch, erste Fassung des Geheimhaltungstests.
-- **Ausprobieren:** Zwei Browserfenster im Testmodus, dann mit echten Handys beitreten.
+- **Ausprobieren:** Zwei Browserfenster im Testmodus, dann mit echten Handys beitreten. Schritt für Schritt steht das in [docs/etappe-2.md](docs/etappe-2.md).
 
 ### Etappe 3: Fragen und Eingrenzung
 - **Umfang:** Alle Fragearten, Vorschau, Antwortvorschlag, Verlauf, Korrektur, Ausschluss von Hand, Fotos, abgelaufene Antwortzeit, Wiederholung, Ablehnen und Austauschen.
@@ -309,7 +311,7 @@ Bezeichner im Code auf Englisch, Oberfläche und Anleitungen auf Deutsch.
 - **Ausprobieren:** Kurze Runde im Testmodus mit echten Handys, dabei Push auf dem iPhone prüfen.
 
 ### Etappe 5: Server mit HTTPS
-- **Umfang:** Fertiges Image, Compose-Datei mit Caddy, Anleitung vom leeren Mietserver bis zum ersten Spiel, dazu Update und Sicherung.
+- **Umfang:** Fertiges Image, Compose-Datei mit Caddy, Anleitung vom leeren Mietserver bis zum ersten Spiel, dazu Update und Sicherung. Caddy packt die Dateien der App, der Server selbst schickt sie ungepackt.
 - **Tests:** Image bauen, starten, Neustart ohne Datenverlust.
 - **Ausprobieren:** Checkliste für echte Handys draußen: GPS, wach bleiben, Push, Funkloch.
 
@@ -330,14 +332,15 @@ Bezeichner im Code auf Englisch, Oberfläche und Anleitungen auf Deutsch.
 | Städte außerhalb Deutschlands | Verkehrsmittel und Verwaltungsebenen sind nur für Deutschland geprüft | sobald ihr dort spielen wollt. Beides steht in `config/` |
 | Umzugsdauer und Distanzen in Kilometern | die Regelseiten nennen keine Umzugsdauer und nur Meilen | ihr, mit euren Karten. Alles einstellbar |
 | Formeln für Tentakel, Verwaltungsgrenzen, Endphase | noch nicht nachgerechnet | Etappe 3 und 4 |
-| iPhone: Beitritt über den Home-Bildschirm, Push, Display wach halten | geht nur auf einem echten Gerät. Ob ein QR-Code die installierte App oder Safari öffnet, ist nicht belegt | ihr, am Ende von Etappe 2 und 4 |
+| iPhone: Beitritt über den Home-Bildschirm, Push, Display wach halten | geht nur auf einem echten Gerät. Ob ein QR-Code die installierte App oder Safari öffnet, ist nicht belegt | ihr, mit Schritt 5 der [Anleitung zu Etappe 2](docs/etappe-2.md), Push nach Etappe 4 |
+| GPS auf echten Handys | im Testbrowser geprüft, draußen noch nicht. Es braucht HTTPS | ihr, mit Schritt 4 derselben Anleitung oder nach Etappe 5 |
 
 ## 11. Session wechseln
 
-1. Den Pull Request vorher nach `master` mergen oder die neue Session auf dem Branch `claude/quirky-cray-61nnl1` starten.
+1. Die Pull Requests vorher nach `master` mergen, zuerst den von Etappe 1. Oder die neue Session auf dem Branch `claude/quirky-cray-61nnl1-etappe-2` starten.
 2. Dort diesen Text senden:
 
-   > Lies PLAN.md komplett. Etappe 1 habe ich ausprobiert, mit diesem Ergebnis: … (oder: alles in Ordnung). Bau Etappe 2.
+   > Lies PLAN.md komplett. Etappe 1 und 2 habe ich ausprobiert, mit diesem Ergebnis: … (oder: alles in Ordnung). Bau Etappe 3.
 
 Hinweise zur Cloud-Umgebung, am 23. und 24.12.2026 ausprobiert:
 
@@ -346,6 +349,7 @@ Hinweise zur Cloud-Umgebung, am 23. und 24.12.2026 ausprobiert:
 - **Testdaten:** `https://download.bbbike.org/osm/bbbike/Karlsruhe/Karlsruhe.osm.pbf`, 98 MB, reicht rund 20 km über die Stadt hinaus.
 - **Playwright:** Vorinstalliert sind Node 22.24 und Playwright 1.63 mit Chromium. Andere Playwright-Versionen finden diesen Browser nicht. Also `@playwright/test` auf 1.63.0 festlegen oder `executablePath: '/opt/pw-browsers/chromium'` setzen.
 - **Karte:** MapLibre 6 zeichnet im Testbrowser die echte Hintergrundkarte mit den Karlsruher Haltestellen, die Quellenangabe erscheint. MapLibre 6 besteht nur aus ES-Modulen mit getrennter Worker-Datei, die mit ausgeliefert werden muss.
+- **Browsertests:** Seiten unter fremden Namen und deren WebSockets gehen durch den Proxy der Umgebung und scheitern. `localhost` und `0.0.0.0` gehen direkt, `0.0.0.0` gilt dabei wie eine WLAN-Adresse als unsicher.
 - **Docker:** Installiert, der Dienst läuft aber nicht von selbst. `dockerd` startet von Hand. Ein Image habe ich noch nicht gebaut.
 
 ## 12. Quellen
