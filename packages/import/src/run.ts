@@ -12,7 +12,7 @@ import { AreaIndex } from './area.ts';
 import { buildAdminLevels } from './boundaries.ts';
 import { ImportError } from './errors.ts';
 import { ExtractSource } from './extract.ts';
-import { OverpassSource } from './overpass.ts';
+import { OverpassSource, type OverpassOptions } from './overpass.ts';
 import { importPlaces } from './places.ts';
 import type { OsmSource } from './source.ts';
 import { buildTransit } from './transit.ts';
@@ -25,7 +25,7 @@ export interface ImportOptions {
 }
 
 export type SourceSpec =
-  | { kind: 'overpass'; endpoint: string; userAgent: string }
+  | ({ kind: 'overpass' } & Pick<OverpassOptions, 'endpoint' | 'userAgent' | 'fetch' | 'sleep'>)
   | { kind: 'extract'; path: string };
 
 /** Öffnet die Quelle und führt den Import aus. */
@@ -48,11 +48,12 @@ export async function importRegion(
     return runImport(job, source, options);
   }
   let current = '';
+  const { kind: _kind, ...server } = spec;
   const source = new OverpassSource({
-    endpoint: spec.endpoint,
-    userAgent: spec.userAgent,
+    ...server,
     signal,
-    onWait: (seconds) => onStep(`${current} (Server ist überlastet, neuer Versuch in ${seconds} s)`),
+    onWait: (seconds, problem) => onStep(`${problem}, neuer Versuch in ${seconds} s`),
+    onRetry: (attempt) => onStep(`${current}, ${attempt}. Versuch`),
   });
   return runImport(job, source, {
     ...options,
