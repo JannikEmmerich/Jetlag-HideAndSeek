@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import type { ActiveStation, Bbox, LonLat } from '@app/spiel';
+import { openQuestion, type ActiveStation, type Bbox, type LonLat } from '@app/spiel';
 import { useWakeLock } from '../../game/wake-lock.ts';
 import { useLoad } from '../../lib/use-async.ts';
 import { Button, Loading, Notice } from '../../ui/controls.tsx';
 import { Split } from '../../ui/split.tsx';
+import { CurseStrip } from './curses.tsx';
 import { HiderPanel } from './hider-panel.tsx';
 import { OwnPlace } from './own-place.tsx';
 import { usePlay } from './play.tsx';
@@ -26,9 +27,16 @@ import { SelectionCard } from './selection.tsx';
 import { Situation } from './situation.tsx';
 import { Strips } from './strips.tsx';
 import { useBoard } from './use-board.ts';
+import { useStickyHead } from './use-sticky-head.ts';
 
 /** Was auf der Karte angetippt ist */
 export type Selection = { station: string } | { position: LonLat };
+
+/** Was die eigene Seite als Nächstes angeht: neuer Abschnitt, „Gefunden“ oder eine Frage an sie */
+function decisionOf({ role, round }: InRound): string {
+  const asked = role === 'hider' ? openQuestion(round)?.id : undefined;
+  return [round.phase, round.claim?.by, asked].join();
+}
 
 /** Eine laufende Runde: Karte, Uhr und darunter, was die eigene Rolle braucht */
 export default function Round({ view }: { view: InRound }) {
@@ -39,6 +47,7 @@ export default function Round({ view }: { view: InRound }) {
   const [shown, showQuestion] = useState<string | null>(null);
   const [allShown, setAllShown] = useState(false);
   const wakeLock = useWakeLock();
+  const { panel, head } = useStickyHead(decisionOf(view));
 
   const data = info.status === 'ready' ? info.data : null;
   const terrain = useMemo(() => (data ? terrainOf(data) : NO_TERRAIN), [data]);
@@ -116,17 +125,24 @@ export default function Round({ view }: { view: InRound }) {
             )
           }
         >
-          <div className="panel__head">
-            <RoundHead view={view} />
-            <Situation view={view} />
-            <QuestionBar view={view} />
-          </div>
-          {selection && (
-            <SelectionCard view={view} selection={selection} onClose={() => setSelection(null)} />
-          )}
-          <div className="panel__body stack stack--wide">
-            {view.role === 'hider' ? <HiderPanel view={view} /> : <SeekerPanel view={view} />}
-            <OwnPlace view={view} wakeLock={wakeLock} />
+          <div className="panel__scroll" ref={panel}>
+            <div className="panel__head" ref={head}>
+              <RoundHead view={view} />
+              <Situation view={view} />
+              {view.role === 'seeker' && <CurseStrip view={view} />}
+              <QuestionBar view={view} />
+              {selection && (
+                <SelectionCard
+                  view={view}
+                  selection={selection}
+                  onClose={() => setSelection(null)}
+                />
+              )}
+            </div>
+            <div className="panel__body stack stack--wide">
+              {view.role === 'hider' ? <HiderPanel view={view} /> : <SeekerPanel view={view} />}
+              <OwnPlace view={view} wakeLock={wakeLock} />
+            </div>
           </div>
         </Split>
       </div>

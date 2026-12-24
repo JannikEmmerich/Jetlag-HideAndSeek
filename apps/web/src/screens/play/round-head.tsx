@@ -40,7 +40,7 @@ function headlineOf(view: InRound): string {
     case 'moving':
       return hider ? 'Ihr zieht um' : `${team} zieht um`;
     case 'endgame':
-      return hider ? 'Endphase, ihr werdet gesucht' : `Endphase, ihr sucht ${team}`;
+      return 'Endphase';
   }
 }
 

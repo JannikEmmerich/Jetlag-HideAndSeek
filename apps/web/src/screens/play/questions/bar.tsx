@@ -16,8 +16,10 @@ import { cardsText, effectText, kindName, resultText, summaryOf, titleOf } from 
 
 /** Bleibt beim Scrollen stehen: fragen, antworten und was gerade offen ist */
 export function QuestionBar({ view }: { view: InRound }) {
-  const { phase } = view.round;
+  const { phase, claim } = view.round;
   if (phase !== 'seeking' && phase !== 'endgame') return null;
+  // Erst muss klar sein, ob die Runde überhaupt weitergeht.
+  if (claim) return null;
   return (
     <div className="question-bar">
       {view.role === 'seeker' ? <SeekerBar view={view} /> : <HiderBar view={view} />}
@@ -29,7 +31,7 @@ function SeekerBar({ view }: { view: SeekerView }) {
   const { terrain, overview } = useRound();
   const [dialog, setDialog] = useState<'ask' | 'stations' | null>(null);
   const [opened, setOpened] = useState<string | null>(null);
-  const { questions, stationMissing, claim } = view.round;
+  const { questions, stationMissing } = view.round;
   const last = questions.at(-1);
   const open = openQuestion(view.round);
   const shown = questions.find((q) => q.id === opened);
@@ -45,7 +47,7 @@ function SeekerBar({ view }: { view: SeekerView }) {
         {!open && (
           <Button
             variant="main"
-            disabled={view.paused !== null || stationMissing || claim !== null}
+            disabled={view.paused !== null || stationMissing}
             onClick={() => setDialog('ask')}
           >
             Frage stellen

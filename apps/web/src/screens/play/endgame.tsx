@@ -50,12 +50,13 @@ function approachText(approach: Approach | null): string {
   return `${inside} von ${total + unknown} Suchenden ${inside === 1 ? 'ist' : 'sind'} in eurer Zone.${missing} ${promise}`;
 }
 
-export function StartEndgame({ view }: { view: HiderView }) {
+export function StartEndgame({ view, small = false }: { view: HiderView; small?: boolean }) {
   const [asking, setAsking] = useState(false);
   const { number, approach, claim } = view.round;
   return (
     <>
       <Button
+        className={small ? 'button--small' : undefined}
         variant={approach?.ready ? 'main' : 'plain'}
         disabled={claim !== null}
         onClick={() => setAsking(true)}

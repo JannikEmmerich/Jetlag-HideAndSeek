@@ -175,7 +175,13 @@ function Shown({ view, bounds, onCamera, question }: AreaProps & { question: Que
  * In der Endphase bleibt das versteckte Team an einem Ort. Die Karte zeigt, wo er nach allen
  * Antworten seit dem Beginn der Endphase noch liegen kann.
  */
-export function EndgameArea({ view }: { view: SeekerView }) {
+export function EndgameArea({
+  view,
+  onCamera,
+}: {
+  view: SeekerView;
+  onCamera: (camera: Bbox) => void;
+}) {
   const { shownQuestion, exclusionsShown } = useRound();
   const { questions } = view.round;
   const drawing = useBoard('endgameArea', [
@@ -184,6 +190,18 @@ export function EndgameArea({ view }: { view: SeekerView }) {
     excludedIn(view),
   ]);
   const area = useMemo(() => shapeOf(drawing), [drawing]);
+
+  // Im ganzen Gebiet ist der kleine Rest kaum zu finden. Wird er kleiner, fliegt die Karte hin.
+  const seen = useRef('');
+  useEffect(() => {
+    const border = drawing?.lines.flat() ?? [];
+    if (border.length === 0) return;
+    const box = bboxOf(border);
+    if (box.join() === seen.current) return;
+    seen.current = box.join();
+    onCamera(withRoom(box, 0.45, 0.3));
+  }, [drawing, onCamera]);
+
   useLayers(
     'endphase',
     area,

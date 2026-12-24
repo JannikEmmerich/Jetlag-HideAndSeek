@@ -58,10 +58,17 @@ function OwnClaim({ view, by }: { view: InRound; by: string }) {
       {view.role === 'hider' ? 'Jetzt müssen die Suchenden' : `Jetzt muss ${team}`} zustimmen. Bis
       dahin steht die gezählte Zeit.
       <div className="actions">
-        <ActionButton action={{ type: 'answerClaim', round: number, accept: false }}>
+        <ActionButton
+          className="button--small"
+          action={{ type: 'answerClaim', round: number, accept: false }}
+        >
           Zurücknehmen
         </ActionButton>
-        {view.me.host && <Button onClick={() => setHelping(true)}>Für sie zustimmen</Button>}
+        {view.me.host && (
+          <Button className="button--small" onClick={() => setHelping(true)}>
+            Für sie zustimmen
+          </Button>
+        )}
       </div>
       {helping && (
         <ActionDialog
@@ -82,10 +89,12 @@ function OwnClaim({ view, by }: { view: InRound; by: string }) {
 
 function SeekersAreHere({ view }: { view: HiderView }) {
   return (
-    <Notice>
-      <strong>Die Suchenden sind da</strong>
-      Sie sind in eurer Zone und nicht mehr mit Bus oder Bahn unterwegs.
-      <StartEndgame view={view} />
-    </Notice>
+    <div className="notice notice--row">
+      <span>
+        <strong>Die Suchenden sind da</strong>
+        <small>zu Fuß in eurer Zone</small>
+      </span>
+      <StartEndgame view={view} small />
+    </div>
   );
 }
