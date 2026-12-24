@@ -46,6 +46,7 @@ export function PushSettings() {
         <Notice kind="warning">
           Benachrichtigungen sind für diese Seite gesperrt. Erlaub sie in den Einstellungen des
           {isIos() ? ' iPhones unter „Mitteilungen“' : ' Browsers'} und komm dann hierher zurück.
+          {!isIos() && ' In einem privaten Fenster geht es nicht.'}
         </Notice>
       );
     default:
