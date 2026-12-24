@@ -128,6 +128,9 @@ test('zwei Runden bis zum Sieg: Fluch, Endphase, Gefunden, Zeitboni, Rangliste',
     expect(await answer(ben, 'Nein')).toBe('Ja');
     await expect(anna.getByText('Die Antworten aus der Endphase widersprechen sich.')).toBeVisible();
     await expect(possible(anna)).toHaveText('1 von 3 möglich');
+    // Eine von beiden ist falsch. Welche, kann die App nicht wissen.
+    for (const number of [2, 3]) await expect(button(anna, `Frage ${number} ansehen`)).toBeVisible();
+    await expect(button(anna, 'Frage 1 ansehen')).toBeHidden();
     await historyEntry(ben, 3).click();
     await button(ben, 'Antwort ändern').click();
     await dialog(ben).getByText('Ja', { exact: true }).click();
