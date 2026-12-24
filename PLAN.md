@@ -1,6 +1,6 @@
 # Plan: Begleit-App für „Hide and Seek“
 
-**Stand 24.12.2026:** Den Plan hast du am 23.12.2026 ohne Änderungen freigegeben. Etappe 1 ist gebaut und wartet darauf, dass du sie [ausprobierst](docs/etappe-1.md). Etappe 2 beginnt erst danach.
+**Stand 24.12.2026:** Den Plan hast du am 23.12.2026 ohne Änderungen freigegeben. Etappe 1 ist gebaut ([Anleitung](docs/etappe-1.md)), was dir beim Ausprobieren aufgefallen ist, ist eingearbeitet. Etappe 2 liegt in einem eigenen Pull Request.
 
 Die Datei enthält auch alles, was eine neue Session zum Weitermachen braucht. Wo sich der Auftrag im Anhang und deine Entscheidungen aus Abschnitt 2 widersprechen, gelten die Entscheidungen.
 
@@ -205,7 +205,7 @@ Ein Import läuft einmal pro Spielgebiet, auf dem Server oder per Skript auf dei
    - derselbe Name mit und ohne Ort, wenn sie höchstens 80 m trennen: „Werderstraße“ und „Sinsheim Werderstraße“
    - namenlose Halte mit der nächsten Haltestelle: bis 100 m, wenn dort dieselbe Linie hält, sonst bis 50 m
 4. **Orte mit Puffer** laden, häufige Typen mit 10 km, seltene wie Flughäfen mit 100 km.
-5. **Puffer prüfen:** Der Import bestimmt je Ortstyp den größten Abstand $d_{\max}$ von einem Punkt des Gebiets zum nächsten geladenen Ort. Ist $d_{\max} + 4 \text{ km}$ größer als der Puffer, könnte außerhalb ein näherer Ort fehlen. Dann lädt er mit größerem Puffer nach, höchstens mit 150 km. Die 4 km sind Spielraum für Zonen und Personen knapp außerhalb.
+5. **Puffer prüfen:** Der Import bestimmt je Ortstyp den größten Abstand $d_{\max}$ von einem Punkt des Gebiets zum nächsten geladenen Ort. Ist $d_{\max} + 4 \text{ km}$ größer als der Puffer, könnte außerhalb ein näherer Ort fehlen. Dann lädt er mit größerem Puffer nach, höchstens mit 150 km. Dank der 4 km stimmt der nächste Ort auch für alle, die bis zu 2 km außerhalb stehen, denn Zonen ragen über den Rand.
 6. **Prüfen:** Der Host sieht Linien, Haltestellen und Orte als Liste und auf der Karte und entfernt falsche Einträge. Haltestellen kann er umbenennen, zusammenlegen und aufteilen. Die App zeigt ihm die auffälligen: ohne Namen, weiter als 600 m ausgedehnt oder näher als 80 m an einer anderen. Die Importdaten bleiben dabei unverändert, jede Änderung lässt sich zurücknehmen. Ab Spielstart sind die Daten eingefroren.
 
 **An Karlsruhe geprüft**, mit einem OSM-Auszug vom 19.12.2026 und über Overpass:
