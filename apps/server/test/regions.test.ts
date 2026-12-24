@@ -1,6 +1,6 @@
 import { gzipSync } from 'node:zlib';
 import { describe, expect, test } from 'vitest';
-import { defaultEdits } from '@app/spiel';
+import { defaultEdits, editedTransit, moveStops, renameStation } from '@app/spiel';
 import { centreJob } from '../../../tests/helpers/job.ts';
 import { tinyRegion } from '../../../tests/helpers/region.ts';
 import { openDb } from '../src/db.ts';
@@ -55,6 +55,22 @@ describe('Speichern', () => {
     expect(store.get(copy.id).edits).toEqual(edits);
     // Die Importdaten selbst bleiben vollständig.
     expect((await store.load(copy.id)).stations).toHaveLength(3);
+  });
+
+  test('nachgebesserte Haltestellen zählen mit und wandern in die Gebietsdatei', async () => {
+    const store = new RegionStore(openDb(':memory:'));
+    const { id } = await store.add(tinyRegion());
+    const everything = { ...defaultEdits(tinyRegion()), modes: ['tram', 'bus'] };
+    expect(await store.setEdits(id, everything)).toMatchObject({ stations: 3 });
+
+    const split = moveStops(tinyRegion(), everything, ['n22'], null, 'Busbahnhof');
+    const edits = renameStation(tinyRegion(), split.edits, 'n1', 'Dorfanger');
+    expect(await store.setEdits(id, edits)).toMatchObject({ stations: 4 });
+
+    const copy = await store.addFile((await store.exportFile(id)).file);
+    expect(copy).toMatchObject({ stations: 4 });
+    const names = editedTransit(await store.load(copy.id), store.get(copy.id).edits).stations.map((s) => s.name);
+    expect(names.sort()).toEqual(['Bahnhof', 'Busbahnhof', 'Dorfanger', 'Friedhof']);
   });
 
   test('gelöscht ist weg', async () => {

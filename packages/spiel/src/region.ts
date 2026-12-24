@@ -46,8 +46,11 @@ export const areaSchema = multiPolygon.superRefine((area, ctx) => {
 
 const text = z.string().max(300);
 const osmId = z.string().regex(/^[nwr]\d{1,18}$/, 'ist keine OSM-Kennung');
+/** Haltestellen, die der Host selbst abgetrennt hat, heißen x1, x2 und so weiter. */
+const stationId = z.string().regex(/^[nwrx]\d{1,18}$/, 'ist keine Haltestelle');
 
 export const regionNameSchema = z.string().trim().min(1, 'Der Name fehlt').max(80);
+export const stationNameSchema = z.string().trim().min(1, 'Der Name fehlt').max(120);
 
 const lineSchema = z.object({
   id: z.string().min(1).max(200),
@@ -74,7 +77,16 @@ const stationSchema = z.object({
   name: text,
   /** Die einzelnen Bahnsteige und Halte. Die Mitte hängt davon ab, welche Linien mitspielen. */
   stops: z
-    .array(z.object({ id: osmId, lon, lat, lines: z.array(z.string().max(200)).min(1) }))
+    .array(
+      z.object({
+        id: osmId,
+        /** Name in OSM, wenn er anders lautet als der Name der Haltestelle */
+        name: text.optional(),
+        lon,
+        lat,
+        lines: z.array(z.string().max(200)).min(1),
+      }),
+    )
     .min(1),
 });
 
@@ -123,8 +135,8 @@ const adminLevelInfoSchema = z.object({
 const key = z.string().min(1).max(250);
 
 /**
- * Was der Host in der Prüfansicht ein- und ausschaltet. Die Importdaten selbst
- * bleiben unverändert, jede Streichung lässt sich also zurücknehmen.
+ * Was der Host in der Prüfansicht streicht und nachbessert. Die Importdaten selbst
+ * bleiben unverändert, jede Änderung lässt sich also zurücknehmen.
  */
 export const editsSchema = z.object({
   modes: z.array(idSchema).max(30),
@@ -136,6 +148,13 @@ export const editsSchema = z.object({
   adminLevelsOff: z.array(idSchema).max(12),
   /** Zählen Orte außerhalb des Spielgebiets als „nächster Ort“? */
   placesOutside: z.boolean(),
+  // Die Felder ab hier fehlen, solange der Host keine Haltestelle nachgebessert hat.
+  /** Haltestelle → Name, den der Host vergeben hat */
+  stationNames: z.record(stationId, stationNameSchema).optional(),
+  /** Bahnsteig → Haltestelle, zu der er gehört, wenn es eine andere ist als beim Import */
+  stopsMoved: z.record(osmId, stationId).optional(),
+  /** Auffällige Haltestellen, die der Host angesehen hat und so lassen will */
+  stationsChecked: z.array(stationId).max(50_000).optional(),
 });
 
 export type RegionEdits = z.infer<typeof editsSchema>;

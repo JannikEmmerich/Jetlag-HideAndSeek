@@ -7,12 +7,15 @@ import {
   distance,
   EARTH_RADIUS_M,
   expandBbox,
+  extentM,
   inBbox,
+  meanOf,
   pointInPolygon,
   polygonAreaM2,
   ringAreaM2,
   simplifyArea,
   simplifyLine,
+  splitAtGaps,
   toVec,
   vecDistance,
   vecDistanceToSegment,
@@ -163,5 +166,44 @@ describe('Vereinfachen', () => {
     expect(ring[0]).toEqual(ring.at(-1));
     expect(ring.length).toBeLessThan(80);
     expect(bboxOf(ring)[0]).toBeCloseTo(bboxOf(big[0])[0], 3);
+  });
+});
+
+describe('Haufen von Punkten', () => {
+  /** Punkte nach Osten, Angaben in Metern */
+  const east = (...meters: number[]) =>
+    meters.map((m): LonLat => [8.4 + m / (EARTH_RADIUS_M * RAD * Math.cos(49 * RAD)), 49]);
+
+  test('Mitte und größte Ausdehnung', () => {
+    expect(meanOf(east(0, 100, 500))[0]).toBeCloseTo(east(200)[0][0], 9);
+    expect(extentM(east(100, 0, 500, 40))).toBeCloseTo(500, 1);
+    expect(extentM(east(3))).toBe(0);
+  });
+
+  test('getrennt wird an Lücken oder einmal an der größten', () => {
+    const points = east(0, 900, 30, 960, 5000);
+    expect(splitAtGaps(points, 500)).toEqual([[0, 2], [1, 3], [4]]);
+    expect(splitAtGaps(points, 10_000)).toEqual([[0, 1, 2, 3, 4]]);
+    expect(splitAtGaps(points)).toEqual([[0, 1, 2, 3], [4]]);
+    expect(splitAtGaps(east(0))).toEqual([[0]]);
+    expect(splitAtGaps([])).toEqual([]);
+  });
+
+  test('verschiedene Gruppen liegen immer weiter auseinander als die Lücke', async () => {
+    await fc.assert(
+      fc.property(fc.array(nearKarlsruhe, { maxLength: 30 }), number(10, 20_000), (points, gap) => {
+        const groups = splitAtGaps(points, gap);
+        expect(groups.flat().sort((a, b) => a - b)).toEqual([...points.keys()]);
+        groups.forEach((group, i) => {
+          for (const other of groups.slice(i + 1)) {
+            for (const a of group) {
+              for (const b of other) expect(distance(points[a], points[b])).toBeGreaterThan(gap);
+            }
+          }
+          // Innerhalb einer Gruppe führt eine Kette kurzer Schritte zu jedem Punkt.
+          expect(splitAtGaps(group.map((k) => points[k]), gap)).toHaveLength(1);
+        });
+      }),
+    );
   });
 });

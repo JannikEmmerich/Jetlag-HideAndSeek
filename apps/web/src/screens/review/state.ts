@@ -1,22 +1,29 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { Region, RegionEdits, RegionSummary } from '@app/spiel';
+import type { Bbox, Region, RegionEdits, RegionSummary } from '@app/spiel';
 import { api } from '../../lib/api.ts';
 
 /** Was das Bedienfeld gerade zeigt. Danach richtet sich auch die Karte. */
 export type View =
   | { tab: 'overview' }
-  | { tab: 'stations'; id?: string }
+  /** `check`: nur die auffälligen. `action`: Die Haltestelle wird gerade umgebaut. */
+  | { tab: 'stations'; id?: string; check?: boolean; action?: 'merge' | 'split' }
   | { tab: 'lines'; id?: string }
   | { tab: 'places'; type?: string; key?: string }
   | { tab: 'borders'; level?: string; area?: string };
 
 export interface ReviewProps {
+  /** Mit den Haltestellen und Linien, wie sie nach den Änderungen des Hosts aussehen */
   region: Region;
   edits: RegionEdits;
   update: (part: Partial<RegionEdits>) => void;
   view: View;
-  /** Wechselt die Ansicht. Mit `fly` bewegt sich die Karte dorthin. */
-  go: (view: View, options?: { fly?: boolean }) => void;
+  /** Wechselt die Ansicht. Mit `fly` bewegt sich die Karte dorthin, mit `bbox` zum Ausschnitt. */
+  go: (view: View, options?: GoOptions) => void;
+}
+
+export interface GoOptions {
+  fly?: boolean;
+  bbox?: Bbox;
 }
 
 export type SaveState = 'untouched' | 'saving' | 'saved' | 'failed';
@@ -26,7 +33,14 @@ export function useEdits(
   id: string,
   initial: RegionEdits,
   onSaved: (summary: RegionSummary) => void,
-): { edits: RegionEdits; update: ReviewProps['update']; state: SaveState; retry: () => void } {
+): {
+  edits: RegionEdits;
+  update: ReviewProps['update'];
+  /** Ersetzt alle Änderungen, auch Felder, die dabei wegfallen. */
+  replace: (next: RegionEdits) => void;
+  state: SaveState;
+  retry: () => void;
+} {
   const [edits, setEdits] = useState(initial);
   const [state, setState] = useState<SaveState>('untouched');
   const wanted = useRef(initial);
@@ -56,13 +70,17 @@ export function useEdits(
     }
   }, [id]);
 
-  const update = useCallback(
-    (part: Partial<RegionEdits>) => {
-      wanted.current = { ...wanted.current, ...part };
-      setEdits(wanted.current);
+  const replace = useCallback(
+    (next: RegionEdits) => {
+      wanted.current = next;
+      setEdits(next);
       void flush();
     },
     [flush],
+  );
+  const update = useCallback(
+    (part: Partial<RegionEdits>) => replace({ ...wanted.current, ...part }),
+    [replace],
   );
 
   // Wer die Seite schließt, bevor alles gespeichert ist, bekommt eine Rückfrage.
@@ -73,7 +91,7 @@ export function useEdits(
     return () => window.removeEventListener('beforeunload', warn);
   }, [state]);
 
-  return { edits, update, state, retry: () => void flush() };
+  return { edits, update, replace, state, retry: () => void flush() };
 }
 
 /** Nimmt einen Schlüssel in eine Liste der Streichungen auf oder wieder heraus. */

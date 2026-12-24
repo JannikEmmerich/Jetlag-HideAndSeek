@@ -1,7 +1,15 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { parseArgs, promisify } from 'node:util';
 import { gzip } from 'node:zlib';
-import { DEFAULT_USER_AGENT, describeIssues, jobSchema, slug, type ImportJob } from '@app/spiel';
+import {
+  DEFAULT_USER_AGENT,
+  defaultEdits,
+  describeIssues,
+  jobSchema,
+  slug,
+  stationProblems,
+  type ImportJob,
+} from '@app/spiel';
 import { ImportError } from './errors.ts';
 import { importRegion, type SourceSpec } from './run.ts';
 
@@ -65,6 +73,12 @@ async function main(): Promise<void> {
     `\nFertig: ${region.stations.length} Haltestellen, ${region.lines.length} Linien, ${region.places.length} Orte.`,
   );
   for (const note of region.notes) console.log(`- ${note.text}`);
+  const odd = new Set(stationProblems(region, defaultEdits(region)).map((p) => p.station)).size;
+  if (odd > 0) {
+    console.log(
+      `- ${odd === 1 ? 'Eine Haltestelle' : `${odd} Haltestellen`} solltest du in der App prüfen. Dort kannst du sie umbenennen, zusammenlegen oder aufteilen.`,
+    );
+  }
   console.log(`\nLade diese Datei in der App hoch: ${output}`);
 }
 

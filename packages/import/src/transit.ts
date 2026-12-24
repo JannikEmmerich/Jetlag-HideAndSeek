@@ -1,8 +1,12 @@
 import {
+  closePairs,
+  compareNames,
   distance,
+  meanOf,
+  splitAtGaps,
+  UNNAMED_STATION,
   type ImportJob,
   type Line,
-  type LonLat,
   type Note,
   type Station,
 } from '@app/spiel';
@@ -26,12 +30,17 @@ interface UsedRoute extends RawRoute {
   ref: string;
 }
 
-/** Halte ohne Namen kommen zur nächsten Haltestelle derselben Linie in diesem Umkreis. */
-const UNNAMED_RADIUS_M = 100;
-/** Größer ist eine Haltestelle selten. Darüber gibt es einen Hinweis zum Prüfen. */
-const SUSPICIOUS_SPAN_M = 900;
-/** Näher beieinander sind es oft Schreibvarianten derselben Haltestelle. */
-const SUSPICIOUS_GAP_M = 80;
+/**
+ * Weiter liegen benachbarte Bahnsteige einer Haltestelle nicht auseinander. Von 5.500
+ * stop_areas in Baden-Württemberg hat keine eine größere Lücke, außer es ist ein Fehler.
+ */
+const MAX_GAP_M = 500;
+/** So kurz hintereinander hält keine Fahrt zweimal. Dann sind es zwei Namen für einen Halt. */
+const SAME_TRIP_RADIUS_M = 15;
+/** Halte ohne Namen kommen zur nächsten Haltestelle derselben Linie in diesem Umkreis … */
+const UNNAMED_SAME_LINE_M = 100;
+/** … oder zu irgendeiner, die noch näher liegt. */
+const UNNAMED_ANY_LINE_M = 50;
 
 export function buildTransit(raw: RawTransit, job: ImportJob, area: AreaIndex): TransitResult {
   const notes: Note[] = [];
@@ -41,14 +50,10 @@ export function buildTransit(raw: RawTransit, job: ImportJob, area: AreaIndex): 
 
   const stationOf = new Map<OsmId, OsmId>();
   const drafts: { id: OsmId; name: string; members: RawStop[] }[] = [];
-  let unnamed = 0;
-  for (const group of groups) {
-    if (!area.contains(mean(group.stops.map((s) => s.position)))) continue;
-    const id = group.areas[0] ?? group.stops.map((s) => s.id).sort(byOsmId)[0];
-    const name = stationName(group.areaNames, group.stops);
-    if (name === null) unnamed++;
-    drafts.push({ id, name: name ?? 'Haltestelle ohne Namen', members: group.stops });
-    for (const stop of group.stops) stationOf.set(stop.id, id);
+  for (const { id, name, stops: members } of groups) {
+    if (!area.contains(meanOf(members.map((s) => s.position)))) continue;
+    drafts.push({ id, name: name ?? UNNAMED_STATION, members });
+    for (const stop of members) stationOf.set(stop.id, id);
   }
 
   const lines = buildLines(routes, raw.masters, stationOf);
@@ -71,6 +76,7 @@ export function buildTransit(raw: RawTransit, job: ImportJob, area: AreaIndex): 
         stops: members
           .map((stop) => ({
             id: stop.id,
+            ...otherName(stop, name),
             lon: stop.position[0],
             lat: stop.position[1],
             lines: [...(linesAtStop.get(stop.id) ?? [])],
@@ -85,53 +91,14 @@ export function buildTransit(raw: RawTransit, job: ImportJob, area: AreaIndex): 
     const name = job.modes.find((m) => m.id === id)?.name ?? id;
     notes.push({ kind: 'warning', text: `${name}: Im Gebiet hält keine solche Linie.` });
   }
-  if (unnamed > 0) {
-    notes.push({
-      kind: 'warning',
-      text: `${unnamed === 1 ? 'Eine Haltestelle hat' : `${unnamed} Haltestellen haben`} in OSM keinen Namen. Du findest sie in der Liste unter „Haltestelle ohne Namen“.`,
-    });
-  }
-  const wide = stations
-    .map((s) => ({ name: s.name, span: spanOf(s.stops.map((p): LonLat => [p.lon, p.lat])) }))
-    .filter((s) => s.span > SUSPICIOUS_SPAN_M);
-  if (wide.length > 0) {
-    notes.push({
-      kind: 'warning',
-      text: `Sehr ausgedehnte Haltestellen, bitte prüfen: ${wide
-        .slice(0, 10)
-        .map((s) => `${s.name} (${Math.round(s.span / 100) * 100} m)`)
-        .join(', ')}${wide.length > 10 ? ' …' : ''}`,
-    });
-  }
-  const twins = closePairs(stations);
-  if (twins.length > 0) {
-    notes.push({
-      kind: 'info',
-      text: `Weniger als ${SUSPICIOUS_GAP_M} m auseinander, vielleicht jeweils dieselbe Haltestelle: ${twins
-        .slice(0, 10)
-        .map(([a, b]) => `${a} / ${b}`)
-        .join(', ')}${twins.length > 10 ? ' …' : ''}. Entferne bei Bedarf eine davon.`,
-    });
-  }
   return { lines: lines.map((l) => l.line), stations, notes };
 }
 
-function closePairs(stations: Station[]): [string, string][] {
-  const centers = stations
-    .map((s) => ({ name: s.name, position: mean(s.stops.map((p): LonLat => [p.lon, p.lat])) }))
-    .sort((a, b) => a.position[1] - b.position[1]);
-  const pairs: [string, string][] = [];
-  const maxLat = SUSPICIOUS_GAP_M / 111_000;
-  centers.forEach((a, i) => {
-    for (let k = i + 1; k < centers.length; k++) {
-      const b = centers[k];
-      if (b.position[1] - a.position[1] > maxLat) break;
-      if (distance(a.position, b.position) < SUSPICIOUS_GAP_M) {
-        pairs.push(compareNames(a.name, b.name) <= 0 ? [a.name, b.name] : [b.name, a.name]);
-      }
-    }
-  });
-  return pairs.sort((a, b) => compareNames(a[0], b[0]));
+/** Der eigene Name eines Bahnsteigs, wenn er zu einer anderen Haltestelle gehören könnte */
+function otherName(stop: RawStop, station: string): { name?: string } {
+  const own = comparableName(stop.tags.name);
+  if (own === null || own === comparableName(station)) return {};
+  return { name: stop.tags.name!.trim().slice(0, 300) };
 }
 
 function usedRoutes(routes: RawRoute[], job: ImportJob): UsedRoute[] {
@@ -159,12 +126,13 @@ function stopsInUse(routes: UsedRoute[], all: Map<OsmId, RawStop>): RawStop[] {
 }
 
 interface StopGroup {
+  id: OsmId;
+  /** null: In OSM steht kein Name. */
+  name: string | null;
   stops: RawStop[];
-  /** Kennungen und Namen der enthaltenen stop_areas */
-  areas: OsmId[];
-  areaNames: string[];
 }
 
+/** Fasst Halte schrittweise zusammen, vom sichersten Merkmal zum schwächsten. */
 function groupStops(
   stops: RawStop[],
   stopAreas: RawGroup[],
@@ -173,13 +141,27 @@ function groupStops(
 ): StopGroup[] {
   const index = new Map(stops.map((s, i) => [s.id, i]));
   const sets = new UnionFind(stops.length);
+  const metres = (a: number, b: number) => distance(stops[a].position, stops[b].position);
+  /** Schneller Vorfilter: Schon in Nord-Süd-Richtung zu weit weg? */
+  const isFar = (a: number, b: number, radius: number) =>
+    Math.abs(stops[a].position[1] - stops[b].position[1]) > radius / 111_000;
 
-  // 1. Alles aus derselben stop_area gehört zusammen.
+  // 1. Alles aus derselben stop_area gehört zusammen. Was weit abseits liegt, ist dort
+  //    falsch eingetragen und geht seinen eigenen Weg.
   const areasAt: { id: OsmId; name: string | undefined }[][] = stops.map(() => []);
   for (const area of [...stopAreas].sort((a, b) => a.id - b.id)) {
-    const members = area.members.map((id) => index.get(id)).filter((i) => i !== undefined);
-    for (const i of members) {
-      sets.union(members[0], i);
+    const members = [...new Set(area.members)]
+      .map((id) => index.get(id))
+      .filter((i) => i !== undefined);
+    const name = comparableName(area.tags.name);
+    const parts = splitAtGaps(members.map((i) => stops[i].position), MAX_GAP_M).map((part) => {
+      const own = part.map((k) => members[k]);
+      const matching = own.filter((i) => comparableName(stops[i].tags.name) === name).length;
+      return { own, matching: name === null ? 0 : matching };
+    });
+    parts.sort((a, b) => b.matching - a.matching || b.own.length - a.own.length);
+    for (const i of parts[0]?.own ?? []) {
+      sets.union(parts[0].own[0], i);
       areasAt[i].push({ id: `r${area.id}`, name: area.tags.name });
     }
   }
@@ -199,17 +181,38 @@ function groupStops(
     for (let a = 0; a < same.length; a++) {
       for (let b = a + 1; b < same.length; b++) {
         if (sets.find(same[a]) === sets.find(same[b])) continue;
-        if (distance(stops[same[a]].position, stops[same[b]].position) <= sameNameRadiusM) {
-          sets.union(same[a], same[b]);
-        }
+        if (metres(same[a], same[b]) <= sameNameRadiusM) sets.union(same[a], same[b]);
       }
     }
   }
 
-  // 3. Namenlose Halte zur nächsten benannten Haltestelle derselben Linie.
-  const named = new Set<number>();
+  // 3. Halt und Bahnsteig derselben Fahrt, nur verschieden geschrieben
+  for (const route of routes) {
+    const own = [...new Set(route.stops.map((s) => s.id))].flatMap((id) => index.get(id) ?? []);
+    own.forEach((a, i) => {
+      for (let k = i + 1; k < own.length; k++) {
+        const b = own[k];
+        if (isFar(a, b, SAME_TRIP_RADIUS_M) || sets.find(a) === sets.find(b)) continue;
+        if (metres(a, b) <= SAME_TRIP_RADIUS_M) sets.union(a, b);
+      }
+    });
+  }
+
+  // 4. Derselbe Name, einmal mit und einmal ohne Ort: „Werderstraße“ und „Sinsheim Werderstraße“
+  const named = collect(stops, areasAt, sets).flatMap((group) => {
+    const words = comparableName(group.name ?? undefined)?.split(' ');
+    return words ? [{ ...group, words, centre: meanOf(group.stops.map((s) => s.position)) }] : [];
+  });
+  for (const { a, b } of closePairs(named)) {
+    const [short, long] = a.words.length <= b.words.length ? [a, b] : [b, a];
+    if (short.words.every((word) => long.words.includes(word))) sets.union(a.first, b.first);
+  }
+
+  // 5. Namenlose Halte zur nächsten benannten Haltestelle, sonst zueinander
+  const hasName = new Set<number>();
   stops.forEach((stop, i) => {
-    if (stop.tags.name || areasAt[i].some((a) => a.name)) named.add(sets.find(i));
+    const names = [stop.tags.name, ...areasAt[i].map((a) => a.name)];
+    if (names.some((name) => comparableName(name) !== null)) hasName.add(sets.find(i));
   });
   const routesAt = new Map<OsmId, Set<number>>();
   for (const route of routes) {
@@ -218,46 +221,80 @@ function groupStops(
       routesAt.set(id, at.add(route.id));
     }
   }
-  const nameless = stops.map((_, i) => i).filter((i) => !named.has(sets.find(i)));
+  const nameless = stops.map((_, i) => i).filter((i) => !hasName.has(sets.find(i)));
   for (const i of nameless) {
+    if (hasName.has(sets.find(i))) continue;
     const own = routesAt.get(stops[i].id)!;
     let best = -1;
-    let bestDistance = UNNAMED_RADIUS_M;
+    let bestRank = Infinity;
     stops.forEach((other, k) => {
-      if (Math.abs(other.position[1] - stops[i].position[1]) > 0.002) return;
-      if (!named.has(sets.find(k)) || !shareAny(own, routesAt.get(other.id)!)) return;
-      const d = distance(stops[i].position, other.position);
-      if (d < bestDistance) {
-        bestDistance = d;
+      if (isFar(i, k, UNNAMED_SAME_LINE_M) || !hasName.has(sets.find(k))) return;
+      const sameLine = shareAny(own, routesAt.get(other.id)!);
+      const d = metres(i, k);
+      if (d > (sameLine ? UNNAMED_SAME_LINE_M : UNNAMED_ANY_LINE_M)) return;
+      const rank = sameLine ? d : d + UNNAMED_SAME_LINE_M;
+      if (rank < bestRank) {
+        bestRank = rank;
         best = k;
       }
     });
     if (best >= 0) {
       sets.union(best, i);
-      named.add(sets.find(best));
+      hasName.add(sets.find(best));
     }
   }
-
-  const groups = new Map<number, StopGroup>();
-  stops.forEach((stop, i) => {
-    const root = sets.find(i);
-    let group = groups.get(root);
-    if (!group) groups.set(root, (group = { stops: [], areas: [], areaNames: [] }));
-    group.stops.push(stop);
-    for (const area of areasAt[i]) {
-      if (!group.areas.includes(area.id)) group.areas.push(area.id);
-      if (area.name) group.areaNames.push(area.name);
+  const left = nameless.filter((i) => !hasName.has(sets.find(i)));
+  left.forEach((a, i) => {
+    for (const b of left.slice(i + 1)) {
+      if (!isFar(a, b, UNNAMED_ANY_LINE_M) && metres(a, b) <= UNNAMED_ANY_LINE_M) sets.union(a, b);
     }
   });
-  for (const group of groups.values()) group.areas.sort(byOsmId);
-  return [...groups.values()];
+
+  return collect(stops, areasAt, sets);
 }
 
+/** Die Gruppen, wie sie gerade sind. `first` ist die Platznummer eines ihrer Halte. */
+function collect(
+  stops: RawStop[],
+  areasAt: { id: OsmId; name: string | undefined }[][],
+  sets: UnionFind,
+): (StopGroup & { first: number })[] {
+  const groups = new Map<number, number[]>();
+  stops.forEach((_, i) => {
+    const root = sets.find(i);
+    const same = groups.get(root);
+    if (same) same.push(i);
+    else groups.set(root, [i]);
+  });
+  return [...groups.values()].map((members) => {
+    const own = members.map((i) => stops[i]);
+    const areas = members.flatMap((i) => areasAt[i]);
+    // Der Name jeder stop_area zählt einmal je Halt, damit die größere gewinnt.
+    const areaNames = areas.flatMap((a) => a.name ?? []);
+    const ids = areas.length > 0 ? areas.map((a) => a.id) : own.map((s) => s.id);
+    return {
+      first: members[0],
+      id: ids.sort(byOsmId)[0],
+      name: stationName(areaNames, own),
+      stops: own,
+    };
+  });
+}
+
+const PLATFORM_WORDS = 'gleise?|bahnsteige?|bussteige?|steig|platform|quai|bstg\\.?|pos\\.?|position';
 /** „Gleis 24“, „Steig B“ oder „3“ sind Namen von Bahnsteigen, nicht von Haltestellen. */
-const PLATFORM_NAME = /^(gleise?|bahnsteig|bussteig|steig|platform|quai|bstg\.?)?\s*[\d/+\- ]*[a-z]?$/i;
-/** Hinter dem Namen der Haltestelle, wie in „Untertürkheim, Bahnsteig 6“ oder „ZOB (Steig B)“ */
-const PLATFORM_SUFFIX =
-  /[\s,([]+(gleise?|bahnsteig|bussteig|steig|platform|quai|bstg\.?)\s*(\d+[a-z]?|[a-z])[)\]]?$/i;
+const PLATFORM_NAME = new RegExp(
+  `^(?:(?:${PLATFORM_WORDS})(?!\\p{L}))?(?:[\\s\\d/+-]|und(?!\\p{L}))*[a-z]?$`,
+  'iu',
+);
+/**
+ * Hinter dem Namen der Haltestelle, wie in „Untertürkheim, Bahnsteig 6“ oder „ZOB (Steig B)“.
+ * Nach dem Wort darf kein Buchstabe folgen: „Alte Steige“ ist kein „Alte, Steig E“.
+ */
+const PLATFORM_SUFFIX = new RegExp(
+  `[\\s,([]+(?:${PLATFORM_WORDS}|haltepunkt)(?!\\p{L})\\s*(?:\\d+[a-z]?|[a-z])[)\\]]?$`,
+  'iu',
+);
 
 function withoutPlatform(name: string | undefined): string | null {
   const trimmed = name?.trim();
@@ -306,8 +343,9 @@ export function stationName(areaNames: string[], stops: RawStop[]): string | nul
 }
 
 /**
- * Häufigster Name. Unterscheiden sich mehrere nur im Zusatz in Klammern, reicht der
- * gemeinsame Teil: aus „Europaplatz (U)“ und „Europaplatz (Karlstraße)“ wird „Europaplatz“.
+ * Häufigster Name, bei Gleichstand lieber keine Abkürzung. Unterscheiden sich mehrere nur
+ * im Zusatz in Klammern, reicht der gemeinsame Teil: aus „Europaplatz (U)“ und
+ * „Europaplatz (Karlstraße)“ wird „Europaplatz“.
  */
 function commonName(names: string[]): string | null {
   if (names.length === 0) return null;
@@ -318,8 +356,13 @@ function commonName(names: string[]): string | null {
     if (same) same.push(name);
     else byBase.set(base, [name]);
   }
+  const short = (name: string) => Number(name.includes('.'));
   const [base, variants] = [...byBase].sort(
-    (a, b) => b[1].length - a[1].length || a[0].length - b[0].length || (a[0] < b[0] ? -1 : 1),
+    (a, b) =>
+      b[1].length - a[1].length ||
+      short(a[0]) - short(b[0]) ||
+      a[0].length - b[0].length ||
+      (a[0] < b[0] ? -1 : 1),
   )[0];
   const different = new Set(variants);
   return different.size === 1 ? variants[0] : base;
@@ -492,27 +535,6 @@ function stationSequence(stops: RouteStop[], stationOf: Map<OsmId, OsmId>): OsmI
 function shareAny<T>(a: Set<T>, b: Set<T>): boolean {
   for (const value of a) if (b.has(value)) return true;
   return false;
-}
-
-export function mean(points: LonLat[]): LonLat {
-  const sum = points.reduce((s, p) => [s[0] + p[0], s[1] + p[1]], [0, 0]);
-  return [sum[0] / points.length, sum[1] / points.length];
-}
-
-function spanOf(points: LonLat[]): number {
-  let span = 0;
-  for (let a = 0; a < points.length; a++) {
-    for (let b = a + 1; b < points.length; b++) {
-      span = Math.max(span, distance(points[a], points[b]));
-    }
-  }
-  return span;
-}
-
-const collator = new Intl.Collator('de', { numeric: true, sensitivity: 'base' });
-
-export function compareNames(a: string, b: string): number {
-  return collator.compare(a, b);
 }
 
 /** Relationen vor Wegen vor Knoten, dann nach Nummer */
