@@ -1,8 +1,13 @@
 import type {
   AppInfo,
+  GameSummary,
   ImportRequest,
   ImportStart,
   ImportState,
+  JoinInfo,
+  JoinRequest,
+  JoinResult,
+  NewGame,
   Outline,
   Region,
   RegionEdits,
@@ -30,16 +35,18 @@ export function onLoggedOut(callback: () => void): () => void {
   return () => window.removeEventListener(LOGGED_OUT, callback);
 }
 
-async function send(method: string, path: string, body?: unknown): Promise<Response> {
+async function send(method: string, path: string, body?: unknown, key?: string): Promise<Response> {
   const isFile = body instanceof Blob;
+  const headers = new Headers();
+  if (body !== undefined) {
+    headers.set('Content-Type', isFile ? 'application/octet-stream' : 'application/json');
+  }
+  if (key) headers.set('Authorization', `Bearer ${key}`);
   let response: Response;
   try {
     response = await fetch(path, {
       method,
-      headers:
-        body === undefined
-          ? {}
-          : { 'Content-Type': isFile ? 'application/octet-stream' : 'application/json' },
+      headers,
       body: body === undefined ? undefined : isFile ? body : JSON.stringify(body),
     });
   } catch {
@@ -92,6 +99,15 @@ export const api = {
   renameRegion: (id: string, name: string) =>
     json<RegionSummary>('PATCH', `/api/regions/${id}`, { name }),
   deleteRegion: (id: string) => json('DELETE', `/api/regions/${id}`),
+
+  games: () => json<GameSummary[]>('GET', '/api/games'),
+  createGame: (game: NewGame) => json<JoinResult & { code: string }>('POST', '/api/games', game),
+  deleteGame: (id: string) => json('DELETE', `/api/games/${id}`),
+
+  joinInfo: (code: string) => json<JoinInfo>('GET', `/api/join/${code}`),
+  join: (request: JoinRequest) => json<JoinResult>('POST', '/api/join', request),
+  /** Gebietsdaten für Mitspielende. Die Adresse steht für genau einen Inhalt. */
+  playData: (path: string, key: string) => send('GET', `/api/play/${path}`, undefined, key),
 };
 
 export function messageOf(error: unknown): string {
