@@ -6,29 +6,40 @@ import {
   circlePolygon,
   type ActiveStation,
   type Bbox,
-  type LonLat,
-  type Region,
+  type MultiPolygonCoords,
 } from '@app/spiel';
 import { useServerTime } from '../../game/use-server-time.ts';
 import { formatAge, teamColour } from '../../lib/format.ts';
 import { collection, nearestFeature, point, polygons, useLayers } from '../../map/layers.ts';
-import { byState, DARK, GREY, label, labelPaint, LIME, PETROL, radius } from '../../map/look.ts';
+import {
+  byState,
+  DARK,
+  GREY,
+  label,
+  labelPaint,
+  LIME,
+  PETROL,
+  radius,
+  type LayerState,
+} from '../../map/look.ts';
 import { FlyTo, isAlive, MapView, useMap } from '../../map/map-view.tsx';
 import { MapMarker } from '../../map/marker.tsx';
 import { Outline } from '../../map/outline.tsx';
 import { IconButton } from '../../ui/controls.tsx';
 import { nameOf, teamOf, usePlay } from './play.tsx';
-import type { InRound, Selection } from './round.tsx';
+import { QuestionArea, zoneBox } from './questions/area.tsx';
+import { useRound, type InRound } from './round-context.ts';
+import type { Selection } from './round.tsx';
 
 /** Ab diesem Alter gilt ein Standort als alt. */
 export const OLD_POSITION_MS = 60_000;
 
+/** Bis zu so vielen möglichen Haltestellen zeichnet die Karte deren Zonen. */
+const FEW_STATIONS = 40;
+
 interface RoundMapProps {
   view: InRound;
-  region: Region;
-  stations: ActiveStation[];
-  /** Haltestelle des eigenen Teams, nur bei Versteckten */
-  chosen: ActiveStation | null;
+  area: MultiPolygonCoords;
   selection: Selection | null;
   onSelect: (selection: Selection) => void;
   camera: Bbox | null;
@@ -36,13 +47,15 @@ interface RoundMapProps {
 }
 
 export function RoundMap(props: RoundMapProps) {
-  const { region, chosen, camera, onCamera, view } = props;
+  const { area, camera, onCamera, view } = props;
   const { info, own } = usePlay();
-  const bounds = useMemo(() => bboxOfArea(region.area), [region]);
+  const { chosen } = useRound();
+  const bounds = useMemo(() => bboxOfArea(area), [area]);
   const me = own.position?.position;
   return (
     <MapView styleUrl={info.mapStyle} bounds={bounds}>
-      <Outline area={region.area} />
+      <Outline area={area} />
+      <QuestionArea view={view} bounds={bounds} onCamera={onCamera} />
       <Zones {...props} />
       <OwnAccuracy />
       <Stations {...props} />
@@ -82,23 +95,25 @@ export function RoundMap(props: RoundMapProps) {
   );
 }
 
-/** Ausschnitt, in dem die ganze Zone zu sehen ist */
-export function zoneBox(centre: LonLat, radiusM: number): Bbox {
-  return bboxOf(circlePolygon(centre, radiusM)[0]);
-}
-
-function Zones({ view, stations, chosen, selection }: RoundMapProps) {
+function Zones({ view, selection }: RoundMapProps) {
+  const { terrain, overview, chosen } = useRound();
   const { zoneRadiusM } = view.settings;
   const selected = selection && 'station' in selection ? selection.station : null;
+  const possible = overview.remaining?.stations;
   const zones = useMemo(() => {
-    const preview = stations.find((s) => s.id === selected && s.id !== chosen?.id);
-    const zone = (station: ActiveStation, kind: string) =>
-      polygons([circlePolygon(station.position, zoneRadiusM, 96)], { kind });
+    const zone = (id: string, kind: string) => {
+      const station = terrain.stations.get(id);
+      if (!station) return [];
+      return [polygons([circlePolygon(station.position, zoneRadiusM, 96)], { kind })];
+    };
+    // Viele Zonen übereinander verdecken die Karte. Erst am Ende helfen sie bei der Suche.
+    const few = possible && possible.length <= FEW_STATIONS ? possible : [];
     return collection([
-      ...(chosen ? [zone(chosen, 'own')] : []),
-      ...(preview ? [zone(preview, 'preview')] : []),
+      ...few.flatMap((id) => zone(id, 'possible')),
+      ...(chosen ? zone(chosen.id, 'own') : []),
+      ...(selected && selected !== chosen?.id ? zone(selected, 'preview') : []),
     ]);
-  }, [stations, chosen, selected, zoneRadiusM]);
+  }, [terrain, possible, chosen, selected, zoneRadiusM]);
 
   useLayers('zonen', zones, [
     {
@@ -108,6 +123,12 @@ function Zones({ view, stations, chosen, selection }: RoundMapProps) {
         'fill-color': ['match', ['get', 'kind'], 'own', LIME, PETROL],
         'fill-opacity': ['match', ['get', 'kind'], 'own', 0.35, 0.12],
       },
+    },
+    {
+      id: 'zonen-moeglich',
+      type: 'line',
+      filter: ['==', ['get', 'kind'], 'possible'],
+      paint: { 'line-color': PETROL, 'line-width': 1 },
     },
     {
       id: 'zonen-rand',
@@ -125,28 +146,32 @@ function Zones({ view, stations, chosen, selection }: RoundMapProps) {
   return null;
 }
 
-function Stations({ stations, chosen, selection, onSelect }: RoundMapProps) {
+function Stations({ view, selection, onSelect }: RoundMapProps) {
   const map = useMap();
+  const { terrain, overview, chosen } = useRound();
   const selected = selection && 'station' in selection ? selection.station : null;
-  const points = useMemo(
-    () =>
-      collection(
-        stations.map((s) =>
-          point(s.position, {
-            id: s.id,
-            name: s.name,
-            state: s.id === selected || s.id === chosen?.id ? 'focus' : 'on',
-          }),
-        ),
+  const possible = overview.remaining?.stations;
+  const crossedOut = view.role === 'seeker' ? view.round.crossedOut : null;
+  const points = useMemo(() => {
+    const left = possible && new Set(possible);
+    const byHand = new Set(crossedOut);
+    const stateOf = ({ id }: ActiveStation): LayerState => {
+      if (id === selected || id === chosen?.id) return 'focus';
+      if (byHand.has(id)) return 'off';
+      return left?.has(id) === false ? 'dim' : 'on';
+    };
+    return collection(
+      [...terrain.stations.values()].map((s) =>
+        point(s.position, { id: s.id, name: s.name, state: stateOf(s) }),
       ),
-    [stations, chosen, selected],
-  );
+    );
+  }, [terrain, possible, crossedOut, chosen, selected]);
 
   useLayers('haltestellen', points, [
     {
       id: 'haltestellen',
       type: 'circle',
-      layout: { 'circle-sort-key': ['case', ['==', ['get', 'state'], 'focus'], 1, 0] },
+      layout: { 'circle-sort-key': ['match', ['get', 'state'], 'focus', 2, 'on', 1, 0] },
       paint: {
         'circle-radius': radius(1),
         'circle-color': byState(PETROL, '#ffffff', GREY, LIME),
@@ -154,7 +179,13 @@ function Stations({ stations, chosen, selection, onSelect }: RoundMapProps) {
         'circle-stroke-width': byState(1.5, 2, 0.5, 3),
       },
     },
-    { id: 'haltestellen-name', type: 'symbol', minzoom: 13, layout: label, paint: labelPaint },
+    {
+      id: 'haltestellen-name',
+      type: 'symbol',
+      minzoom: 13,
+      layout: label,
+      paint: { ...labelPaint, 'text-opacity': byState(1, 0.6, 0.6, 1) },
+    },
   ]);
 
   useEffect(() => {
@@ -193,6 +224,16 @@ function People({ view }: { view: InRound }) {
   const now = useServerTime(game, 5_000);
   return (
     <>
+      {view.round.trips.map(({ player, from }) => (
+        <MapMarker key={`${player} ${from.join()}`} position={from}>
+          <span className="marker marker--start">
+            <span className="marker__dot" />
+            <span className="marker__name">
+              {player === view.me.id ? 'Dein Start' : `Start von ${nameOf(view, player)}`}
+            </span>
+          </span>
+        </MapMarker>
+      ))}
       {snapshot.positions
         .filter((p) => p.player !== view.me.id)
         .map(({ player, position, at }) => {

@@ -1,0 +1,148 @@
+import { describe, expect, test } from 'vitest';
+import { defaultEdits, placeKey, type RegionEdits, type Topic } from '@app/spiel';
+import { config } from '../../../tests/helpers/job.ts';
+import { threeStations } from '../../../tests/helpers/game-server.ts';
+import { Board, type KnownQuestion } from '../src/game/board.ts';
+
+/** Das Spielbrett, mit dem jedes Handy rechnet, an einem Gebiet mit drei Haltestellen */
+
+const region = threeStations();
+const boardWith = (changes: Partial<RegionEdits> = {}) =>
+  new Board(region, { ...defaultEdits(region), ...changes });
+const board = boardWith();
+const PARKS = region.places.map(placeKey);
+const ZONE_M = 400;
+const ANGER: [number, number] = [8.01, 49.01];
+
+const asked = (
+  id: string,
+  topic: Topic,
+  answer: string | null = null,
+  at: [number, number] = ANGER,
+): KnownQuestion => ({ id, topic, at, from: null, answer: answer === null ? null : { choice: answer } });
+
+const RADAR = asked('q1', { kind: 'radar', radiusM: 1000 }, 'yes');
+const PARK: Topic = { kind: 'match', place: 'park' };
+
+describe('Was die Seite vom Gebiet erfährt', () => {
+  test('nur, was mitspielt und was es gibt', () => {
+    const info = board.info();
+    expect(info.stations.map((s) => s.name)).toEqual(['Anger', 'Bahnhof', 'Friedhof']);
+    expect(info.lines.map((l) => l.ref)).toEqual(['1', 'S1', '20']);
+    expect(info.placeTypes.map((t) => t.id)).toEqual(['park', 'gewaesser']);
+    expect(info.adminLevels).toEqual([{ id: 'stadtteil', name: 'Stadtteil' }]);
+
+    const without = boardWith({ linesOff: ['r3/20'], placesOff: PARKS }).info();
+    expect(without.stations.map((s) => s.name)).toEqual(['Anger', 'Bahnhof']);
+    expect(without.lines.map((l) => l.ref)).toEqual(['1', 'S1']);
+    expect(without.placeTypes.map((t) => t.id)).toEqual(['gewaesser']);
+  });
+
+  test('zur Wahl stehen nur Fragen, zu denen es im Gebiet etwas gibt', () => {
+    const { questions } = config.sizes.S;
+    const kinds = (settings = questions, on = board) =>
+      new Set(on.choices(settings).map((topic) => ('place' in topic ? topic.place : topic.kind)));
+    expect(kinds()).toContain('park');
+    expect(kinds()).not.toContain('museum');
+    expect(kinds(questions, boardWith({ placesOff: PARKS }))).not.toContain('park');
+    expect(kinds({ ...questions, radar: { ...questions.radar, on: false } })).not.toContain('radar');
+  });
+});
+
+describe('Überblick über die Fragen', () => {
+  test('möglich bleibt, was zu allen Antworten passt und nicht von Hand gestrichen ist', () => {
+    const { remaining } = board.overview(ZONE_M, [RADAR], ['n1']);
+    expect(remaining).toMatchObject({ stations: [], excluded: { q1: 2 }, byHand: 1 });
+    expect(board.overview(ZONE_M, [RADAR], []).remaining?.stations).toEqual(['n1']);
+    // Eine offene Frage schließt noch nichts aus.
+    expect(board.overview(ZONE_M, [{ ...RADAR, answer: null }], []).remaining?.stations).toHaveLength(3);
+  });
+
+  test('das versteckte Team bekommt keine Eingrenzung, aber die Angaben zur Frage', () => {
+    const { facts, remaining } = board.overview(ZONE_M, [asked('q1', PARK)], null);
+    expect(remaining).toBeNull();
+    expect(facts.q1).toEqual({
+      own: { name: 'Dorfpark', distanceM: expect.closeTo(2660, -1) as number },
+      answers: [
+        { answer: 'yes', name: null },
+        { answer: 'no', name: null },
+      ],
+      places: [{ id: 'w1', name: 'Dorfpark', position: [8.03, 49.03] }],
+    });
+  });
+
+  test('eine korrigierte Antwort, ein neuer Radius und eine neue Runde wirken sofort', () => {
+    const stations = (question: KnownQuestion, radiusM = ZONE_M) =>
+      board.overview(radiusM, [question], []).remaining?.stations;
+    expect(stations(RADAR)).toEqual(['n1']);
+    expect(stations({ ...RADAR, answer: { choice: 'no' } })).toEqual(['n2', 'n3']);
+    expect(stations(RADAR, 1700)).toEqual(['n1', 'n2']);
+    // In der zweiten Runde heißt eine ganz andere Frage wieder q1.
+    expect(stations({ ...RADAR, at: [8.05, 49.05] })).toEqual(['n3']);
+  });
+
+  test('zu jeder Haltestelle lässt sich sagen, welche Frage sie ausschließt', () => {
+    const line = asked('q2', { kind: 'match', line: 'r3/20', variant: 'r200' }, 'yes');
+    expect(board.against(ZONE_M, [RADAR, line], 'n1')).toEqual(['q2']);
+    expect(board.against(ZONE_M, [RADAR, line], 'n3')).toEqual(['q1']);
+  });
+
+  test('die Vorschau zeigt je Antwort, was übrig bliebe, und kennt die Orte dazu', () => {
+    const topic: Topic = { kind: 'tentacle', place: 'park', radiusM: 5000 };
+    const preview = board.preview(ZONE_M, { topic, at: ANGER, from: null }, [RADAR], []);
+    expect(preview.answers).toEqual([
+      { answer: 'w1', name: 'Dorfpark', stations: ['n1'] },
+      { answer: 'outside', name: null, stations: [] },
+    ]);
+    expect(preview.places).toEqual([{ id: 'w1', name: 'Dorfpark', position: [8.03, 49.03] }]);
+  });
+});
+
+describe('Vorschlag für die Antwort', () => {
+  const near = (position: [number, number], accuracyM: number | null = 5) => ({ position, accuracyM });
+
+  test('stammt vom eigenen Standort und nennt, was dort gilt', () => {
+    const hint = board.hint(ZONE_M, asked('q1', PARK), near([8.011, 49.011]), 'n1');
+    expect(hint).toMatchObject({ answer: 'yes', alternatives: [], outsideM: 0 });
+    expect(hint?.here?.name).toBe('Dorfpark');
+  });
+
+  test('warnt, wenn jemand außerhalb der eigenen Zone steht oder es knapp ist', () => {
+    const open = { ...RADAR, answer: null };
+    // Etwa 1,1 km nördlich der Haltestelle, der Radius der Zone sind 400 m.
+    const hint = board.hint(ZONE_M, open, near([8.01, 49.02], 200), 'n1');
+    expect(hint).toMatchObject({ answer: 'no', alternatives: ['yes'] });
+    expect(hint?.outsideM).toBeCloseTo(712, -1);
+  });
+
+  test('bei Linien zählt die Haltestelle, dafür braucht es keinen Standort', () => {
+    const line = asked('q1', { kind: 'match', line: 'r3/20', variant: 'r200' });
+    expect(board.hint(ZONE_M, line, null, 'n2')).toMatchObject({ answer: 'yes', marginM: null });
+    expect(board.hint(ZONE_M, line, null, 'n1')).toMatchObject({ answer: 'no', marginM: null });
+    expect(board.hint(ZONE_M, line, null, null)).toBeNull();
+  });
+
+  test('ohne Standort und bei Fotos gibt es keinen', () => {
+    expect(board.hint(ZONE_M, RADAR, null, 'n1')).toBeNull();
+    const photo = asked('q1', { kind: 'photo', text: 'Ein Baum' });
+    expect(board.hint(ZONE_M, photo, near(ANGER), 'n1')).toBeNull();
+  });
+});
+
+describe('Fläche auf der Karte', () => {
+  const excluded = (topic: Topic, answer: string) =>
+    board.excluded({ topic, at: ANGER, from: null }, answer);
+
+  test('Gebiete stehen genau da, wo ihre Grenze verläuft', () => {
+    const level: Topic = { kind: 'match', level: 'stadtteil' };
+    const [district] = region.adminLevels[0].areas;
+    expect(excluded(level, 'no')?.area).toEqual(district.area);
+    expect(excluded(level, 'yes')?.lines).toEqual(district.area.flat());
+  });
+
+  test('bei Linien gibt es keine', () => {
+    const line: Topic = { kind: 'match', line: 'r1/1', variant: 'r10' };
+    expect(excluded(line, 'yes')).toBeNull();
+    expect(excluded({ kind: 'radar', radiusM: 1000 }, 'yes')?.lines.length).toBeGreaterThan(0);
+  });
+});

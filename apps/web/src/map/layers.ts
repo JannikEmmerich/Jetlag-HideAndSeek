@@ -25,26 +25,17 @@ export function polygons(area: MultiPolygonCoords, properties?: Properties): Fea
   return feature({ type: 'MultiPolygon', coordinates: area }, properties);
 }
 
-/** Alles außerhalb des Gebiets, zum Abdunkeln */
-export function outsideOf(area: MultiPolygonCoords): Feature {
-  const world: LonLat[] = [
-    [-180, -85],
-    [180, -85],
-    [180, 85],
-    [-180, 85],
-    [-180, -85],
-  ];
-  return polygons([
-    [world, ...area.map(([outer]) => outer)],
-    ...area.flatMap(([, ...holes]) => holes.map((hole) => [hole])),
-  ]);
-}
-
 /**
  * Legt eine Quelle mit ihren Ebenen an und hält die Daten aktuell. Reihenfolge und
- * Aussehen der Ebenen stehen beim ersten Anzeigen fest.
+ * Aussehen der Ebenen stehen beim ersten Anzeigen fest. Neue liegen ganz oben oder, falls
+ * es sie schon gibt, unter der Ebene `below`.
  */
-export function useLayers(source: string, data: FeatureCollection, layers: OwnLayer[]): void {
+export function useLayers(
+  source: string,
+  data: FeatureCollection,
+  layers: OwnLayer[],
+  below?: string,
+): void {
   const map = useMap();
   useEffect(() => {
     map.addSource(source, { type: 'geojson', data: collection([]) });
@@ -52,7 +43,10 @@ export function useLayers(source: string, data: FeatureCollection, layers: OwnLa
     const usable = layers.filter((l) => l.type !== 'symbol' || font);
     for (const layer of usable) {
       const layout = layer.type === 'symbol' ? { 'text-font': font!, ...layer.layout } : layer.layout;
-      map.addLayer({ ...layer, source, ...(layout && { layout }) } as LayerSpecification);
+      map.addLayer(
+        { ...layer, source, ...(layout && { layout }) } as LayerSpecification,
+        below && map.getLayer(below) ? below : undefined,
+      );
     }
     return () => {
       if (!isAlive(map)) return;

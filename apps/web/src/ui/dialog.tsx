@@ -8,10 +8,13 @@ import { IconButton } from './controls.tsx';
 export function Dialog({
   title,
   onClose,
+  onBack,
   children,
 }: {
   title: string;
   onClose: () => void;
+  /** Führt zum vorigen Schritt */
+  onBack?: () => void;
   children: ReactNode;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -37,6 +40,7 @@ export function Dialog({
     <dialog ref={dialog} aria-labelledby={id} onCancel={onClose} onClick={closeOutside}>
       <div className="stack">
         <div className="dialog__head">
+          {onBack && <IconButton icon="back" label="Zurück" onClick={onBack} />}
           <h2 id={id}>{title}</h2>
           <IconButton icon="close" label="Schließen" onClick={onClose} />
         </div>

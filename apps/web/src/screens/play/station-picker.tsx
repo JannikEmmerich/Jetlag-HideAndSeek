@@ -3,33 +3,32 @@ import { distance, type ActiveStation, type LonLat } from '@app/spiel';
 import { formatDistance } from '../../lib/format.ts';
 import { fold, matches } from '../../lib/search.ts';
 import { LineBadges } from '../../ui/controls.tsx';
-import type { Network } from './round.tsx';
+import { useRound } from './round-context.ts';
 
 const NEAREST = 5;
 const MAX_HITS = 30;
 
 /** Haltestellen in der Nähe und eine Suche über alle */
 export function StationPicker({
-  network,
   from,
   label,
   onPick,
 }: {
-  network: Network;
   /** Ohne Standort bleibt nur die Suche. */
   from: LonLat | undefined;
   label: string;
   onPick: (station: ActiveStation) => void;
 }) {
+  const { terrain } = useRound();
   const [query, setQuery] = useState('');
   const entries = useMemo(() => {
-    const all = network.stations.map((station) => ({
+    const all = [...terrain.stations.values()].map((station) => ({
       station,
       text: fold(station.name),
       away: from ? distance(from, station.position) : 0,
     }));
     return all.sort((a, b) => a.away - b.away || a.station.name.localeCompare(b.station.name, 'de'));
-  }, [network, from]);
+  }, [terrain, from]);
   const hits = query.trim()
     ? entries.filter(({ text }) => matches(text, query)).slice(0, MAX_HITS)
     : from
@@ -55,7 +54,7 @@ export function StationPicker({
                 {station.name}
                 {from && <span className="tag">{formatDistance(away)}</span>}
               </span>
-              <LineBadges lines={station.lines.map((id) => network.lines.get(id)!)} />
+              <LineBadges lines={station.lines.map((id) => terrain.lines.get(id)!)} />
             </button>
           </li>
         ))}

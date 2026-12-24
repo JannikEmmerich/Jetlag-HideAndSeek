@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState, useSyncExternalStore } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import type { AppInfo, GameView } from '@app/spiel';
 import {
   currentKey,
@@ -9,7 +9,8 @@ import {
 } from '../../game/access.ts';
 import { GameConnection, type GameSnapshot } from '../../game/connection.ts';
 import { useOwnPosition } from '../../game/own-position.ts';
-import { preloadRegion } from '../../game/region-data.ts';
+import { RemoteBoard } from '../../game/remote-board.ts';
+import { api } from '../../lib/api.ts';
 import { isInstalled, isIos } from '../../lib/platform.ts';
 import { Link, navigate } from '../../lib/router.tsx';
 import { deviceStorage, windowStorage } from '../../lib/storage.ts';
@@ -58,7 +59,12 @@ function Connection({ accessKey, info }: { accessKey: string; info: AppInfo }) {
   const [game, setGame] = useState<GameConnection | null>(null);
   useEffect(() => {
     const url = `${window.location.origin.replace('http', 'ws')}/api/ws`;
-    const connection = new GameConnection({ key: accessKey, url, storage: deviceStorage });
+    const connection = new GameConnection({
+      key: accessKey,
+      url,
+      storage: deviceStorage,
+      sendPhoto: (request, photo) => api.sendPhoto(request, photo, accessKey),
+    });
     setGame(connection);
     // Nach dem Entsperren oder mit neuem Netz soll niemand auf den nächsten Versuch warten.
     const check = () => {
@@ -98,15 +104,20 @@ function Playing({
 }: ConnectedProps & { snapshot: GameSnapshot; view: GameView }) {
   const own = useOwnPosition(game, view, accessKey);
   const { code, me, map } = view;
+  const { region, edits, name: regionName } = map;
+  const board = useMemo(
+    () => new RemoteBoard({ region, edits, name: regionName }, accessKey),
+    [region, edits, regionName, accessKey],
+  );
   useEffect(() => {
-    describeAccess(accessKey, { name: me.name, code, region: map.name });
-  }, [accessKey, me.name, code, map.name]);
+    describeAccess(accessKey, { name: me.name, code, region: regionName });
+  }, [accessKey, me.name, code, regionName]);
   // Karte und Gebiet kommen schon in der Lobby aufs Handy, solange das Netz noch gut ist.
   useEffect(() => void loadRound().catch(() => {}), []);
-  useEffect(() => preloadRegion(map.region, map.edits, accessKey), [map.region, map.edits, accessKey]);
+  useEffect(() => void board.ask('info').catch(() => {}), [board]);
 
   return (
-    <PlayContext value={{ info, accessKey, game, snapshot, own }}>
+    <PlayContext value={{ info, accessKey, game, snapshot, own, board }}>
       {view.role === 'lobby' && <Lobby view={view} />}
       {view.role === 'waiting' && <Waiting view={view} />}
       {(view.role === 'hider' || view.role === 'seeker') && (

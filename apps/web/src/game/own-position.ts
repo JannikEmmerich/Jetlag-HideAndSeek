@@ -13,6 +13,11 @@ export interface OwnPosition {
   source: Position['source'];
   /** Warum gerade kein GPS da ist */
   problem: GpsProblem | null;
+  /**
+   * Ortet neu und liefert das Ergebnis. Klappt das nicht, bleibt es beim letzten Standort.
+   * Ist der noch nicht älter als `maxAgeMs`, reicht er.
+   */
+  locate: (maxAgeMs?: number) => Promise<Position | null>;
   backToGps: () => void;
   /** Steht ab jetzt hier. Im Testmodus geht die Figur dorthin. */
   setByHand: (position: LonLat) => void;
@@ -21,6 +26,8 @@ export interface OwnPosition {
   setWalkSpeed: (speed: number | null) => void;
 }
 
+/** Jünger muss ein Standort für eine Frage oder Antwort nicht sein. */
+export const FRESH_MS = 15_000;
 /** So oft geht der Standort an die anderen. */
 const SEND_EVERY_MS = 10_000;
 const SIMULATE_EVERY_MS = 1_000;
@@ -54,6 +61,18 @@ export function useOwnPosition(
   const simulated = useSimulation(game, active && state.source === 'simulated' ? state.walk : null);
   const position = { gps: gps.position, manual: state.manual, simulated }[state.source];
   useSending(game, active ? position : null);
+  const latest = useRef(position);
+  latest.current = position;
+  const { source } = state;
+  const { fix } = gps;
+  const locate = useCallback(
+    async (maxAgeMs = 0) => {
+      const known = latest.current;
+      const fresh = known && game.now() - known.at <= maxAgeMs;
+      return (source === 'gps' && !fresh ? await fix() : null) ?? latest.current;
+    },
+    [game, source, fix],
+  );
 
   /** Geht von der Stelle, an der die Figur gerade ist, zum Ziel. */
   const walkTo = (to: LonLat, speedKmh: number | null): Walk => ({
@@ -67,6 +86,7 @@ export function useOwnPosition(
     position,
     source: state.source,
     problem: state.source === 'gps' ? gps.problem : null,
+    locate,
     backToGps: () => change({ source: 'gps' }),
     setByHand: (to) => {
       if (testMode) change({ source: 'simulated', walk: walkTo(to, state.walkSpeed) });
@@ -86,45 +106,60 @@ function useGps(game: GameConnection, active: boolean) {
   const [position, setPosition] = useState<Position | null>(null);
   const [problem, setProblem] = useState<GpsProblem | null>(null);
 
-  useEffect(() => {
-    if (!active) return;
-    if (!window.isSecureContext) {
-      setProblem('insecure');
-      return;
-    }
-    const { geolocation } = navigator;
-    if (!geolocation) {
-      setProblem('unavailable');
-      return;
-    }
-    const onFix = ({ coords, timestamp }: GeolocationPosition) => {
+  const accept = useCallback(
+    ({ coords, timestamp }: GeolocationPosition): Position => {
       const age = Date.now() - timestamp;
-      setProblem(null);
-      setPosition({
+      const found: Position = {
         // Unglaubwürdige Zeitangaben zählen als „gerade eben“.
         at: Math.round(game.now() - (age > 0 && age < 60_000 ? age : 0)),
         position: [coords.longitude, coords.latitude],
         accuracyM: Math.round(coords.accuracy),
         source: 'gps',
+      };
+      setProblem(null);
+      setPosition(found);
+      return found;
+    },
+    [game],
+  );
+
+  /** Ortet einmal. null: Es kam kein Standort. */
+  const locate = useCallback(
+    (maximumAge: number): Promise<Position | null> => {
+      const { geolocation } = navigator;
+      if (!window.isSecureContext || !geolocation) {
+        setProblem(window.isSecureContext ? 'unavailable' : 'insecure');
+        return Promise.resolve(null);
+      }
+      return new Promise((resolve) => {
+        geolocation.getCurrentPosition(
+          (found) => resolve(accept(found)),
+          ({ code }) => {
+            setProblem(code === 1 ? 'denied' : 'unavailable');
+            resolve(null);
+          },
+          { enableHighAccuracy: true, maximumAge, timeout: 15_000 },
+        );
       });
-    };
-    const onError = ({ code }: GeolocationPositionError) =>
-      setProblem(code === 1 ? 'denied' : 'unavailable');
-    const locate = () =>
-      geolocation.getCurrentPosition(onFix, onError, {
-        enableHighAccuracy: true,
-        maximumAge: SEND_EVERY_MS / 2,
-        timeout: 15_000,
-      });
-    const watch = geolocation.watchPosition(onFix, () => {}, { enableHighAccuracy: true });
-    locate();
-    const timer = setInterval(locate, SEND_EVERY_MS);
+    },
+    [accept],
+  );
+
+  useEffect(() => {
+    if (!active) return;
+    void locate(SEND_EVERY_MS / 2);
+    if (!window.isSecureContext || !navigator.geolocation) return;
+    const { geolocation } = navigator;
+    const watch = geolocation.watchPosition(accept, () => {}, { enableHighAccuracy: true });
+    const timer = setInterval(() => void locate(SEND_EVERY_MS / 2), SEND_EVERY_MS);
     return () => {
       geolocation.clearWatch(watch);
       clearInterval(timer);
     };
-  }, [game, active]);
-  return { position, problem };
+  }, [active, accept, locate]);
+
+  const fix = useCallback(() => locate(0), [locate]);
+  return { position, problem, fix };
 }
 
 function useSimulation(game: GameConnection, walk: Walk | null): Position | null {
