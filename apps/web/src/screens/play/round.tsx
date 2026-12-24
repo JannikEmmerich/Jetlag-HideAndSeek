@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   activeStations,
+  editedTransit,
   type ActiveStation,
   type Bbox,
   type HiderView,
@@ -43,16 +44,14 @@ export default function Round({ view }: { view: InRound }) {
   const wakeLock = useWakeLock();
 
   const data = played.status === 'ready' ? played.data : null;
-  const network = useMemo<Network>(
-    () =>
-      data
-        ? {
-            stations: activeStations(data.region, data.edits),
-            lines: new Map(data.region.lines.map((line) => [line.id, line])),
-          }
-        : NO_NETWORK,
-    [data],
-  );
+  const network = useMemo<Network>(() => {
+    if (!data) return NO_NETWORK;
+    const { lines } = editedTransit(data.region, data.edits);
+    return {
+      stations: activeStations(data.region, data.edits),
+      lines: new Map(lines.map((line) => [line.id, line])),
+    };
+  }, [data]);
 
   // Im Funkloch gescheitert? Mit Netz geht es von selbst weiter.
   const failed = played.status === 'failed';

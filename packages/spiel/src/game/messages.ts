@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { lonLatSchema } from '../region.ts';
+import { lonLatSchema, stationIdSchema } from '../region.ts';
 import { whole } from '../validation.ts';
 import { GAME_SIZES, LIMITS, type GameSettings } from './settings.ts';
 import type { GameView, PlayerPosition } from './views.ts';
@@ -11,7 +11,6 @@ import type { GameView, PlayerPosition } from './views.ts';
 
 const playerId = z.string().regex(/^p\d{1,6}$/);
 const teamId = z.string().regex(/^t\d{1,6}$/);
-const stationId = z.string().regex(/^[nwr]\d{1,18}$/);
 
 const personName = z
   .string()
@@ -41,7 +40,7 @@ export const actionSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('startRound'), team: teamId }),
   z.object({ type: z.literal('abortRound') }),
   /** `round`: Eine Wahl aus dem Funkloch gilt nicht für eine spätere Runde. */
-  z.object({ type: z.literal('chooseStation'), round: z.number().int(), station: stationId }),
+  z.object({ type: z.literal('chooseStation'), round: z.number().int(), station: stationIdSchema }),
   z.object({ type: z.literal('pause') }),
   z.object({ type: z.literal('resume') }),
   z.object({ type: z.literal('setSpeed'), speed: whole({ min: 1, max: LIMITS.speed }) }),

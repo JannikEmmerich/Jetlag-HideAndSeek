@@ -297,18 +297,37 @@ describe('Runde', () => {
     expect(counted(anna)).toBe(10);
   });
 
-  test('Haltestellen, die der Host gestrichen hat, stehen nicht zur Wahl', async () => {
+  /** Ein Gebiet, an dem der Host vor dem Spiel etwas geändert hat */
+  async function editedRegion(changes: Partial<RegionEdits>): Promise<string> {
     const region = await server.addRegion();
-    const edits = JSON.parse(
+    const { edits } = JSON.parse(
       (await server.fetch(`/api/regions/${region}`, { host: true })).body,
     ) as { edits: RegionEdits };
     await server.asHost(`/api/regions/${region}/edits`, {
       method: 'PUT',
-      body: { ...edits.edits, stationsOff: ['n1'] },
+      body: { ...edits, ...changes },
     });
-    const { cem } = await round({ region });
+    return region;
+  }
+
+  test('Haltestellen, die der Host gestrichen hat, stehen nicht zur Wahl', async () => {
+    const { cem } = await round({ region: await editedRegion({ stationsOff: ['n1'] }) });
     expect(await cem.choose('n1')).toBe('Diese Haltestelle spielt nicht mit.');
     expect(await cem.choose('n2')).toBeNull();
+  });
+
+  test('umbenannte, abgetrennte und zusammengelegte Haltestellen gelten auch im Spiel', async () => {
+    // Der Bus hält jetzt an einer eigenen Haltestelle, und der Friedhof gehört zum Anger.
+    const region = await editedRegion({
+      stationNames: { n1: 'Dorfanger', x1: 'Busbahnhof' },
+      stopsMoved: { n22: 'x1', n3: 'n1' },
+    });
+    const { cem } = await round({ region });
+    expect(await cem.choose('x1')).toBeNull();
+    expect(cem.station).toBe('Busbahnhof');
+    expect(await cem.choose('n1')).toBeNull();
+    expect(cem.station).toBe('Dorfanger');
+    expect(await cem.choose('n3')).toBe('Diese Haltestelle spielt nicht mit.');
   });
 });
 
