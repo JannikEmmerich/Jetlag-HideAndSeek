@@ -9,9 +9,6 @@ import type { GameView, PlayerPosition } from './views.ts';
  * Standorte, vom Server der Stand, wie ihn die Rolle sehen darf.
  */
 
-/** Ändert sich, wenn alte Oberflächen den Server nicht mehr verstehen. */
-export const PROTOCOL_VERSION = 1;
-
 const playerId = z.string().regex(/^p\d{1,6}$/);
 const teamId = z.string().regex(/^t\d{1,6}$/);
 const stationId = z.string().regex(/^[nwr]\d{1,18}$/);
