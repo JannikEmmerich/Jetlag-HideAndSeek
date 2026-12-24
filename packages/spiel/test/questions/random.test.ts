@@ -10,6 +10,7 @@ import {
   evaluate,
   expandBbox,
   inBbox,
+  intersection,
   Narrowing,
   Nearest,
   pointInPolygon,
@@ -21,7 +22,6 @@ import {
   type LonLat,
   type Topic,
 } from '../../src/index.ts';
-import { zoneTouchesAll } from '../../src/questions/area.ts';
 
 /**
  * Prüft die Eingrenzung in erfundenen Gegenden, im Maßstab einer Stadt und eines Landes.
@@ -251,7 +251,7 @@ describe.each(scales)('Maßstab %s', (scale) => {
         const areas = answers.map((a) => a.area);
         if (!areas.every((area) => zoneTouches(area, toVec(centre), zoneM))) return;
 
-        const all = zoneTouchesAll(areas, toVec(centre), zoneM);
+        const all = zoneTouches(intersection(areas), toVec(centre), zoneM);
         const samples = samplesOf(centre, zoneM);
         if (samples.some((p) => answers.every(({ truth, answer }) => truth(p) === answer))) {
           expect(all).toBe(true);
@@ -328,31 +328,37 @@ describe.each(scales)('Maßstab %s', (scale) => {
 
   test('alle Ausschlüsse zusammen lassen genau das frei, was noch möglich ist', async () => {
     await fc.assert(
-      fc.property(seeds, (seed) => {
+      fc.property(seeds, fc.boolean(), (seed, withEndgame) => {
         const random = randomWorld(seed, scale);
         const { world, dice, zoneM } = random;
         const window = expandBbox(bboxOfArea(random.region.area), zoneM);
         const hidden = dice.pick(world.stations);
-        const allowed = Array.from({ length: dice.whole(1, 6) }).flatMap(() => {
-          const evaluation = evaluate(world, ask(random, dice.pick(Object.values(TOPICS))));
-          const answer = suggest(evaluation, dice.near(hidden.position, zoneM), 0, hidden)?.answer;
-          return evaluation.outcomes.find((o) => o.answer === answer)?.area ?? [];
+        const spot = dice.near(hidden.position, zoneM);
+        const clues = Array.from({ length: dice.whole(1, 6) }, (_, i) => {
+          // Erst in der Endphase bleibt das Team an einem Ort.
+          const endgame = withEndgame && i >= 2;
+          const asked = endgame ? askNear(random, spot) : ask(random, dice.pick(Object.values(TOPICS)));
+          const here = endgame ? spot : dice.near(hidden.position, zoneM);
+          const answer = suggest(evaluate(world, asked), here, 0, hidden)?.answer ?? 'none';
+          return { id: `q${i}`, asked, answer, endgame };
         });
+        const narrowing = new Narrowing(world, zoneM);
+        const allowed = narrowing.areasToTouch(clues);
         const { area, lines } = drawExclusions(allowed, zoneM, window);
         const border = new Nearest([lines], (all) => all);
-        const spots = [
-          ...world.stations.map((s) => s.position),
-          ...Array.from({ length: 40 }, () => random.somewhere()),
-          ...Array.from({ length: 20 }, () => dice.near(hidden.position, 2 * zoneM)),
-        ];
-        for (const p of spots.filter((spot) => inBbox(spot, window))) {
+        const check = (p: LonLat, possible: () => boolean) => {
           // Dichter am Rand kann die Zeichnung danebenliegen, siehe oben.
-          if (border.distance(toVec(p)) < zoneM / 2) continue;
-          const possible = allowed.every((one) => zoneTouches(one, toVec(p), zoneM));
-          expect(area.some((polygon) => pointInPolygon(p, polygon))).toBe(!possible);
+          if (!inBbox(p, window) || border.distance(toVec(p)) < zoneM / 2) return;
+          expect(area.some((polygon) => pointInPolygon(p, polygon))).toBe(!possible());
+        };
+        const { stations } = narrowing.remaining(clues);
+        for (const { id, position } of world.stations) check(position, () => stations.includes(id));
+        for (let i = 0; i < 60; i++) {
+          const p = i < 40 ? random.somewhere() : dice.near(hidden.position, 2 * zoneM);
+          check(p, () => allowed.every((one) => zoneTouches(one, toVec(p), zoneM)));
         }
       }),
-      { numRuns: 10 * RUNS },
+      { numRuns: 15 * RUNS },
     );
   });
 });

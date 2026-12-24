@@ -14,7 +14,7 @@ import {
   evaluate,
   everythingBut,
   expandBbox,
-  lowestMargin,
+  intersection,
   metersOutside,
   Narrowing,
   Nearest,
@@ -181,9 +181,8 @@ export class Board {
     if (contradiction || stations.length === 0) return null;
     const centres = stations.map((id) => this.world.station(id)!.position);
     const zones = closeTo(new Nearest(centres, (centre) => [[centre]]), radiusM);
-    const margins = [...areas, zones].map((area) => area.margin);
     const window = expandBbox(bboxOf(centres), 1.1 * radiusM);
-    return drawArea((p) => lowestMargin(margins, p), window);
+    return drawArea(intersection([...areas, zones]).margin, window);
   }
 
   /** null: Das kann nur ein Mensch beantworten, oder der Standort fehlt. */
@@ -226,15 +225,11 @@ export class Board {
    * Wo nach allen Antworten zusammen keine Haltestelle mehr möglich ist. Bei Fragen nach
    * Linien zählt nicht der Ort, sie fehlen darin.
    */
-  excludedByAll(radiusM: number, questions: KnownQuestion[]): Drawing {
+  excludedByAll(radiusM: number, questions: KnownQuestion[], excluded: string[]): Drawing {
     const clues = cluesOf(questions);
-    const key = JSON.stringify([radiusM, clues]);
+    const key = JSON.stringify([radiusM, clues, excluded]);
     if (this.exclusions?.key !== key) {
-      const narrowing = this.narrowingOf(radiusM);
-      const allowed = clues.flatMap(({ asked, answer }) => {
-        const area = narrowing.evaluation(asked).outcomes.find((o) => o.answer === answer)?.area;
-        return area ? [area] : [];
-      });
+      const allowed = this.narrowingOf(radiusM).areasToTouch(clues, excluded);
       this.exclusions = { key, value: drawExclusions(allowed, radiusM, this.window) };
     }
     return this.exclusions.value;

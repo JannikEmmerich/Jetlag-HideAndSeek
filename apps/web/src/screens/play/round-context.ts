@@ -74,8 +74,9 @@ export function revealedIn({ round }: InRound): string[] {
 }
 
 /** Haltestellen, die auch ohne eine Antwort nicht mehr infrage kommen */
-export function excludedIn(view: SeekerView): string[] {
-  return [...revealedIn(view), ...view.round.crossedOut];
+export function excludedIn(view: InRound): string[] {
+  // Was die Suchenden von Hand ausschließen, erfährt das versteckte Team nicht.
+  return [...revealedIn(view), ...(view.role === 'seeker' ? view.round.crossedOut : [])];
 }
 
 /** Der Teil einer Frage, mit dem das Spielbrett rechnet */

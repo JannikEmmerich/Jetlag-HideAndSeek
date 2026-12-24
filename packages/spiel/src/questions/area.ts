@@ -33,19 +33,6 @@ export function zoneTouches(area: Area, centre: Vec3, radiusM: number): boolean 
   return !area.near || reaches(area.near(centre, radiusM), centre, radiusM);
 }
 
-/** Gibt es im Kreis um `centre` einen Punkt, der in allen Flächen zugleich liegt? */
-export function zoneTouchesAll(areas: Area[], centre: Vec3, radiusM: number): boolean {
-  const margins = areas.map(({ margin, near }) => near?.(centre, radiusM) ?? margin);
-  // Auch der kleinste Abstand ändert sich pro Meter Weg um höchstens einen Meter.
-  return reaches((p) => lowestMargin(margins, p), centre, radiusM);
-}
-
-export function lowestMargin(margins: Margin[], p: Vec3): number {
-  let least = Infinity;
-  for (const margin of margins) least = Math.min(least, margin(p));
-  return least;
-}
-
 /**
  * Sucht im Kreis nach einem Punkt, an dem `margin` nicht negativ ist. Dazu wird das Quadrat
  * um den Kreis immer weiter geviertelt. Weil sich `margin` pro Meter um höchstens einen
@@ -129,6 +116,25 @@ export function closeTo(targets: Nearest<unknown>, distanceM: number): Area {
 export function farFrom(targets: Nearest<unknown>, distanceM: number): Area {
   const margin: Margin = (p) => targets.distance(p) - distanceM;
   return { margin, near: () => margin };
+}
+
+/**
+ * Was alle Flächen gemeinsam haben. Das darf nur zählen, solange das versteckte Team an einem
+ * Ort bleibt, also in der Endphase.
+ */
+export function intersection(areas: Area[]): Area {
+  // Auch der kleinste Abstand ändert sich pro Meter Weg um höchstens einen Meter. Bis zu einer
+  // gemeinsamen Stelle kann es aber weiter sein.
+  const smallest = (margins: Margin[]): Margin => (p) => {
+    let least = Infinity;
+    for (const margin of margins) least = Math.min(least, margin(p));
+    return least;
+  };
+  return {
+    margin: smallest(areas.map((area) => area.margin)),
+    near: (centre, radiusM) =>
+      smallest(areas.map(({ margin, near }) => near?.(centre, radiusM) ?? margin)),
+  };
 }
 
 /** Senkrecht auf der Ebene, die beide Punkte trennt, und auf der Seite von `to` */

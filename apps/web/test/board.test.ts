@@ -3,7 +3,6 @@ import {
   areaTester,
   defaultEdits,
   placeKey,
-  pointInPolygon,
   type KnownQuestion,
   type RegionEdits,
   type Topic,
@@ -125,6 +124,8 @@ describe('Überblick über die Fragen', () => {
 
 describe('Endphase', () => {
   const inEndgame = (question: KnownQuestion): KnownQuestion => ({ ...question, endgame: true });
+  const tinted = (questions: KnownQuestion[], p: [number, number]) =>
+    areaTester(board.excludedByAll(ZONE_M, questions, []).area)(p);
   // Beide Kreise berühren die Zone um Anger, aber an entgegengesetzten Enden.
   const WEST = asked('q1', { kind: 'radar', radiusM: 300 }, 'yes', [8.0045, 49.01]);
   const EAST = asked('q2', { kind: 'radar', radiusM: 300 }, 'yes', [8.0155, 49.01]);
@@ -158,6 +159,24 @@ describe('Endphase', () => {
     // Ein Widerspruch oder keine Haltestelle mehr: dann lieber gar nichts zeichnen.
     expect(area([WEST, EAST].map(inEndgame))).toBeNull();
     expect(area([inEndgame(WEST)], ['n1'])).toBeNull();
+  });
+
+  test('bei allen Ausschlüssen zusammen zählt, wo ihre Antworten zugleich stimmen', () => {
+    // Diese beiden Kreise überlappen sich bei Anger ein wenig. Die Zone 620 m weiter nördlich
+    // berührt noch jeden von ihnen, aber nicht mehr das gemeinsame Stück.
+    const wider = [WEST, EAST].map((q): KnownQuestion => ({ ...q, topic: { kind: 'radar', radiusM: 420 } }));
+    const north: [number, number] = [8.01, 49.0156];
+    expect(tinted(wider, north)).toBe(false);
+    expect(tinted(wider.map(inEndgame), north)).toBe(true);
+    expect(tinted(wider.map(inEndgame), ANGER)).toBe(false);
+  });
+
+  test('bei einem Widerspruch zählt auch auf der Karte wieder jede Antwort für sich', () => {
+    const both = [WEST, EAST];
+    expect(board.excludedByAll(ZONE_M, both.map(inEndgame), [])).toEqual(
+      board.excludedByAll(ZONE_M, both, []),
+    );
+    expect(tinted(both.map(inEndgame), ANGER)).toBe(false);
   });
 });
 
@@ -193,9 +212,10 @@ describe('Vorschlag für die Antwort', () => {
 });
 
 describe('Alle Ausschlüsse zusammen', () => {
+  const all = (questions: KnownQuestion[], radiusM = ZONE_M) =>
+    board.excludedByAll(radiusM, questions, []);
   const tinted = (questions: KnownQuestion[], radiusM = ZONE_M) => {
-    const { area } = board.excludedByAll(radiusM, questions);
-    const inside = (p: [number, number]) => area.some((polygon) => pointInPolygon(p, polygon));
+    const inside = areaTester(all(questions, radiusM).area);
     return board.info().stations.filter((s) => inside(s.position)).map((s) => s.name);
   };
 
@@ -207,14 +227,15 @@ describe('Alle Ausschlüsse zusammen', () => {
     expect(tinted(both, 1200)).toEqual(['Bahnhof', 'Friedhof']);
   });
 
-  test('offene Fragen, Fotos und Linien haben keine Fläche', () => {
+  test('offene Fragen, Fotos, Linien und Antworten von vor einem Umzug zählen nicht', () => {
     const others = [
       { ...RADAR, id: 'q2', answer: null },
       asked('q3', { kind: 'photo', text: 'Ein Baum' }, 'done'),
       asked('q4', { kind: 'match', line: 'r3/20', variant: 'r200' }, 'yes'),
+      { ...RADAR, id: 'q5', answer: { choice: 'no' }, outdated: true },
     ];
-    expect(board.excludedByAll(ZONE_M, others)).toEqual({ area: [], lines: [] });
-    expect(board.excludedByAll(ZONE_M, [RADAR, ...others])).toEqual(board.excludedByAll(ZONE_M, [RADAR]));
+    expect(all(others)).toEqual({ area: [], lines: [] });
+    expect(all([RADAR, ...others])).toEqual(all([RADAR]));
   });
 });
 

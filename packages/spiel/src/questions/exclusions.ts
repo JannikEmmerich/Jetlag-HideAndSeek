@@ -1,5 +1,5 @@
-import { expandBbox, vecDistance, type Bbox, type Vec3 } from '../geo.ts';
-import type { Area, Margin } from './area.ts';
+import { expandBbox, toVec, vecDistance, type Bbox, type Vec3 } from '../geo.ts';
+import { zoneTouches, type Area, type Margin } from './area.ts';
 import { drawArea, sketchBorder, type Drawing } from './drawing.ts';
 import { Nearest } from './nearest.ts';
 
@@ -17,15 +17,18 @@ export function drawExclusions(allowed: Area[], radiusM: number, window: Bbox): 
     .map(({ margin }) => (p) => -margin(p) - radiusM);
   // Bei den übrigen kann der Rand weiter weg sein, als `margin` sagt. Gesucht wird er nur dort,
   // wo die anderen Antworten noch etwas übrig lassen.
-  for (const { margin, near } of allowed) {
-    if (!near) continue;
+  for (const area of allowed) {
+    if (!area.near) continue;
+    const { margin } = area;
     const others = highest([...margins]);
     const open: Margin = (p) => {
       const rest = 2 * radiusM - others(p);
       return rest < -radiusM ? rest : Math.min(margin(p), rest);
     };
     const { points, reachM } = sketchBorder(open, expandBbox(window, radiusM), radiusM / 10);
-    const border = new Nearest([points], (all) => all.map((p) => [p]));
+    // Vor einer spitzen Ecke reicht die Skizze sonst weit über die Fläche hinaus.
+    const real = points.filter((p) => zoneTouches(area, toVec(p), reachM));
+    const border = new Nearest([real], (all) => all.map((p) => [p]));
     margins.push((p) => {
       const outside = -margin(p);
       const unsure = outside > 0 && outside < 2 * radiusM;
