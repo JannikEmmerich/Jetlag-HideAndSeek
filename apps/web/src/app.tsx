@@ -2,6 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import type { AppInfo } from '@app/spiel';
 import { api, messageOf, onLoggedOut } from './lib/api.ts';
 import { navigate, usePath } from './lib/router.tsx';
+import { onNotificationTap } from './lib/service-worker.ts';
 import { deviceStorage, readJson, writeJson } from './lib/storage.ts';
 import { HomeScreen } from './screens/home.tsx';
 import { ImportScreen } from './screens/import.tsx';
@@ -72,14 +73,17 @@ function Routes({ info, reload }: { info: AppInfo; reload: () => void }) {
   const region = /^\/gebiete\/([0-9a-f]+)$/.exec(path);
   const forHost = region !== null || HOST_PATHS.includes(path);
 
-  const known = start || join || forHost || path === '/' || path === '/spiel';
+  const inGame = start !== null || path === '/spiel';
+  useEffect(() => (inGame ? undefined : onNotificationTap(() => navigate('/spiel'))), [inGame]);
+
+  const known = inGame || join || forHost || path === '/';
   // Die Anmeldung hat ihren Zweck erfüllt, sobald man angemeldet ist.
   const done = path === '/host' && info.host;
   useEffect(() => {
     if (!known || done) navigate('/', { replace: true });
   }, [known, done]);
 
-  if (start || path === '/spiel') return <PlayScreen info={info} startKey={start?.[1]} />;
+  if (inGame) return <PlayScreen info={info} startKey={start?.[1]} />;
   if (join) return <JoinScreen key={join[1]} code={join[1]} />;
   if (forHost && !info.host) return <LoginScreen name={info.name} onDone={reload} />;
   if (region) return <ReviewScreen key={region[1]} id={region[1]} mapStyle={info.mapStyle} />;

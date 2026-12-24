@@ -1,4 +1,5 @@
 import type { PushMessage } from '@app/spiel';
+import { SHOW_GAME } from '../src/lib/show-game.ts';
 
 /**
  * Startet die App auch im Funkloch und zeigt Push-Nachrichten an. Der Browser führt diese
@@ -19,18 +20,26 @@ const START_PAGE = '/';
 const PAGE_TIMEOUT_MS = 3_000;
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll([START_PAGE, ...APP_FILES])));
+  event.waitUntil(install());
 });
 
-// Erst wenn kein Fenster mehr die alte Fassung zeigt, werden deren Dateien gelöscht.
+async function install(): Promise<void> {
+  const cache = await caches.open(CACHE);
+  await cache.addAll([START_PAGE, ...APP_FILES]);
+  // Sonst bliebe die alte Fassung zuständig, bis alle Fenster der App zu sind. Mit neuen
+  // Push-Nachrichten könnte sie womöglich nichts anfangen.
+  await self.skipWaiting();
+}
+
 self.addEventListener('activate', (event) => {
   event.waitUntil(removeOldVersions());
 });
 
+/** Die vorige Fassung bleibt noch liegen, falls ein offenes Fenster Teile davon nachlädt. */
 async function removeOldVersions(): Promise<void> {
   const names = await caches.keys();
   const old = names.filter((name) => name.startsWith(PREFIX) && name !== CACHE);
-  await Promise.all(old.map((name) => caches.delete(name)));
+  await Promise.all(old.slice(0, -1).map((name) => caches.delete(name)));
 }
 
 self.addEventListener('fetch', (event) => {
@@ -38,7 +47,9 @@ self.addEventListener('fetch', (event) => {
   const { origin, pathname } = new URL(request.url);
   if (request.method !== 'GET' || origin !== self.location.origin) return;
   if (request.mode === 'navigate') event.respondWith(page(request));
-  else if (APP_FILES.includes(pathname)) event.respondWith(appFile(request));
+  else if (APP_FILES.includes(pathname) || pathname.startsWith('/assets/')) {
+    event.respondWith(appFile(request));
+  }
 });
 
 /**
@@ -53,11 +64,12 @@ async function page(request: Request): Promise<Response> {
   ]);
   // Ein Proxy ohne Server dahinter antwortet mit einem Fehler. Dann hilft der Speicher.
   if (inTime && inTime.status < 500) return inTime;
-  return (await caches.match(START_PAGE)) ?? fromServer;
+  return (await caches.match(START_PAGE, { cacheName: CACHE })) ?? fromServer;
 }
 
 async function appFile(request: Request): Promise<Response> {
-  return (await caches.match(request.url)) ?? fetch(request);
+  const own = await caches.match(request.url, { cacheName: CACHE });
+  return own ?? (await caches.match(request.url)) ?? fetch(request);
 }
 
 self.addEventListener('push', (event) => {
@@ -82,7 +94,8 @@ self.addEventListener('notificationclick', (event) => {
 });
 
 async function openGame(): Promise<void> {
-  const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-  const game = windows.find(({ url }) => /^\/(spiel|start\/)/.test(new URL(url).pathname));
-  await (game ? game.focus() : self.clients.openWindow('/spiel'));
+  // Das zuletzt benutzte Fenster kommt zuerst. Was es gerade zeigt, weiß nur die Seite selbst.
+  const [recent] = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+  recent?.postMessage(SHOW_GAME);
+  await (recent ? recent.focus() : self.clients.openWindow('/spiel'));
 }
