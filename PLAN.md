@@ -156,7 +156,7 @@ Einstellungen lassen sich nur zwischen den Runden ändern.
 - **Ablehnen:** Keine Antwort, keine Karten, die Frage zählt als gestellt.
 - **Austauschen:** Der Server lost eine noch nicht gestellte Frage derselben Art. Die ursprüngliche zählt nicht als gestellt. Beim Thermometer müssen die Suchenden die neue Distanz erst fahren. Bei Foto und freier Frage lost ihr mit euren Karten.
 - **Umziehen:** Die Suchenden bleiben stehen und stellen keine Fragen, die gezählte Zeit steht still. Die alte Haltestelle wird aufgedeckt und scheidet aus. Frühere Antworten bleiben im Verlauf sichtbar, zählen aber nicht mehr, auch nicht als Wiederholung. In der Endphase nicht möglich.
-- **Endphase:** Der Knopf ist in der Suchzeit immer da. Der Hinweis erscheint, wenn alle Suchenden mit aktuellem Standort seit 90 Sekunden in der Zone und langsamer als 9 km/h sind. Vorher zeigt die App zum Beispiel „2 von 3 in deiner Zone“. Ein Fehlgriff lässt sich zurücknehmen.
+- **Endphase:** Der Knopf ist in der Suchzeit immer da. Der Hinweis erscheint, wenn alle Suchenden mit aktuellem Standort seit 90 Sekunden in der Zone und langsamer als 9 km/h sind. Vorher zeigt die App zum Beispiel „2 von 3 Suchenden sind in eurer Zone“ und sagt, dass sie noch auf die 90 Sekunden wartet. Ein Fehlgriff lässt sich zurücknehmen.
 - **Flüche:** Freitext, auf Wunsch mit Foto und Timer. Suchende haken sie ab.
 - **Gefunden:** Die Gegenseite bestätigt, siehe Abschnitt 1. Geht dort kein Handy mehr, kann der Host für sie zustimmen.
 - **Korrektur:** Beide Seiten können eine Antwort korrigieren. Alle sehen, wer was geändert hat.

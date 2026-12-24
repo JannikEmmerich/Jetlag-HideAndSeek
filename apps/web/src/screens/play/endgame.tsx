@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { Approach, HiderView, SeekerView } from '@app/spiel';
+import { SETTLED_MS, type Approach, type HiderView, type SeekerView } from '@app/spiel';
 import { count } from '../../lib/format.ts';
 import { Button, Notice } from '../../ui/controls.tsx';
 import { ActionButton, ActionDialog, teamOf, usePlay } from './play.tsx';
@@ -37,17 +37,23 @@ export function HiderEndgame({ view }: { view: HiderView }) {
   );
 }
 
+/** Erst danach ist klar, dass niemand nur durchfährt. */
+const SETTLED = `${SETTLED_MS / 1000} Sekunden`;
+const NOBODY_KNOWN = 'Von den Suchenden kommt gerade kein Standort an.';
+
 function approachText(approach: Approach | null): string {
   if (approach?.ready) return 'Alle mit aktuellem Standort sind zu Fuß in eurer Zone unterwegs.';
-  const promise = 'Sobald alle zu Fuß in eurer Zone unterwegs sind, meldet sich die App.';
+  const promise = `Die App meldet sich, sobald alle seit ${SETTLED} zu Fuß in eurer Zone sind.`;
   if (!approach?.count) return promise;
-  const { inside, total, unknown } = approach.count;
-  if (total === 0) {
-    return 'Von den Suchenden kommt gerade kein Standort an. Startet die Endphase, sobald ihr sie seht.';
-  }
+  if (approach.count.total === 0) return `${NOBODY_KNOWN} Startet die Endphase, sobald ihr sie seht.`;
+  return `${whoIsThere(approach.count)} ${promise}`;
+}
+
+/** Zum Beispiel „2 von 3 Suchenden sind in eurer Zone.“ */
+function whoIsThere({ inside, total, unknown }: NonNullable<Approach['count']>): string {
   const missing =
     unknown > 0 ? ` Von ${count(unknown, 'Person', 'Personen')} kommt gerade kein Standort an.` : '';
-  return `${inside} von ${total + unknown} Suchenden ${inside === 1 ? 'ist' : 'sind'} in eurer Zone.${missing} ${promise}`;
+  return `${inside} von ${total + unknown} Suchenden ${inside === 1 ? 'ist' : 'sind'} in eurer Zone.${missing}`;
 }
 
 export function StartEndgame({ view, small = false }: { view: HiderView; small?: boolean }) {
@@ -75,16 +81,29 @@ export function StartEndgame({ view, small = false }: { view: HiderView; small?:
             {view.settings.move && ' Umziehen könnt ihr nicht mehr.'}
           </p>
           <p>Die Suchenden erfahren, dass die Endphase läuft.</p>
-          {!approach?.ready && (
-            <Notice kind="warning">
-              Nach allem, was die App weiß, sind noch nicht alle zu Fuß in eurer Zone. Startet nur,
-              wenn ihr es besser wisst.
-            </Notice>
-          )}
+          {!approach?.ready && <TooEarly there={approach?.count ?? null} />}
         </ActionDialog>
       )}
     </>
   );
+}
+
+/** Warum sich die App noch nicht gemeldet hat. Starten dürfen sie trotzdem. */
+function TooEarly({ there }: { there: Approach['count'] }) {
+  if (there && there.total > 0 && there.inside === there.total) {
+    return (
+      <Notice>
+        {whoIsThere(there)} Ob sie zu Fuß sind oder nur durchfahren, weiß die App erst nach{' '}
+        {SETTLED}. Seht ihr sie schon, müsst ihr nicht darauf warten.
+      </Notice>
+    );
+  }
+  const known = there
+    ? there.total > 0
+      ? whoIsThere(there)
+      : NOBODY_KNOWN
+    : `Soweit die App weiß, sind noch nicht alle seit ${SETTLED} zu Fuß in eurer Zone.`;
+  return <Notice kind="warning">{known} Startet nur, wenn ihr sie schon seht.</Notice>;
 }
 
 function CancelEndgame({ view }: { view: HiderView }) {
