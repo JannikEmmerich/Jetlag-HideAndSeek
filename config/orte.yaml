@@ -52,7 +52,7 @@ ortstypen:
     name: Berggipfel
     mehrzahl: Berggipfel
     bezug: punkt
-    puffer_km: 10
+    puffer_km: 15
     osm:
       - natural: peak
         name: '*'
@@ -61,7 +61,7 @@ ortstypen:
     name: Krankenhaus
     mehrzahl: Krankenhäuser
     bezug: punkt
-    puffer_km: 10
+    puffer_km: 15
     osm:
       - amenity: hospital
 
@@ -69,7 +69,7 @@ ortstypen:
     name: Kino
     mehrzahl: Kinos
     bezug: punkt
-    puffer_km: 10
+    puffer_km: 15
     osm:
       - amenity: cinema
 
@@ -96,7 +96,7 @@ ortstypen:
     name: Aquarium
     mehrzahl: Aquarien
     bezug: punkt
-    puffer_km: 30
+    puffer_km: 50
     osm:
       - tourism: aquarium
 
@@ -104,7 +104,7 @@ ortstypen:
     name: Freizeitpark
     mehrzahl: Freizeitparks
     bezug: punkt
-    puffer_km: 30
+    puffer_km: 40
     osm:
       - tourism: theme_park
 
@@ -132,7 +132,7 @@ ortstypen:
     name: Gewässer
     mehrzahl: Gewässer
     bezug: verlauf
-    puffer_km: 5
+    puffer_km: 8
     osm:
       - natural: water
         name: '*'

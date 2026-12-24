@@ -1,0 +1,20 @@
+# Nur für die Tests. Im Spiel gelten die Dateien in config/.
+
+laender:
+  - id: deutschland
+    name: Deutschland
+    grenzen:
+      - { id: land, name: Bundesland, ebenen: [4] }
+      - { id: bezirk, name: Regierungsbezirk, ebenen: [5] }
+      - { id: kreis, name: Stadt- oder Landkreis, ebenen: [6] }
+      - { id: gemeinde, name: Gemeinde, ebenen: [6, 8] }
+      - { id: stadtteil, name: Stadtteil, ebenen: [9, 10] }
+
+  - id: anderes
+    name: anderes Land
+    grenzen:
+      - { id: ebene4, name: Ebene 4, ebenen: [4] }
+      - { id: ebene6, name: Ebene 6, ebenen: [6] }
+      - { id: ebene8, name: Ebene 8, ebenen: [8] }
+      - { id: ebene9, name: Ebene 9, ebenen: [9] }
+      - { id: ebene10, name: Ebene 10, ebenen: [10] }

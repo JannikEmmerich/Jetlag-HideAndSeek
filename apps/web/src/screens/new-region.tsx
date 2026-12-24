@@ -261,8 +261,8 @@ function ModePicker({ setup, draft, onChange }: PartProps) {
       </fieldset>
       {onDemand.length > 0 && (
         <small>
-          {joinNames(onDemand)} lädt die App nur, wenn du es hier auswählst. Alles andere kommt immer
-          mit, du kannst es später noch einschalten.
+          Nur auf Wunsch lädt die App: {joinNames(onDemand)}. Alles andere kommt immer mit, du kannst
+          es später noch einschalten.
         </small>
       )}
     </>

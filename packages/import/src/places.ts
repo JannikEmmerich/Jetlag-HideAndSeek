@@ -154,7 +154,7 @@ export async function importPlaces(
       kind: 'warning',
       text:
         coveredKm < MAX_BUFFER_KM
-          ? `Der OSM-Auszug reicht nur etwa ${Math.floor(coveredKm)} km über das Gebiet hinaus. Bei diesen Ortstypen könnte am Rand ein näherer Ort fehlen: ${uncertain.join(', ')}. Nimm einen größeren Auszug oder schalte sie aus.`
+          ? `Der OSM-Auszug reicht nur etwa ${Math.floor(coveredKm)} km über das Gebiet hinaus. Bei diesen Ortstypen könnte am Rand ein näherer Ort fehlen: ${uncertain.join(', ')}. Nimm einen größeren Auszug, oder lass unter „Orte“ nur Orte im Gebiet zählen.`
           : `Bei diesen Ortstypen liegt der nächste Ort teils weiter als ${MAX_BUFFER_KM - MARGIN_KM} km entfernt, ein näherer könnte fehlen: ${uncertain.join(', ')}.`,
     });
   }

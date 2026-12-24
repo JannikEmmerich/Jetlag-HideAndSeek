@@ -3,8 +3,9 @@ import type { ImportJob, ImportRequest, MultiPolygonCoords } from '@app/spiel';
 import { loadConfig } from '../../apps/server/src/config.ts';
 import { createJob } from '../../apps/server/src/imports.ts';
 
-/** Die ausgelieferten Konfigurationsdateien, damit die Tests auch sie prüfen */
-export const config = loadConfig(fileURLToPath(new URL('../../config', import.meta.url)));
+/** Eigene Kopie. Wer config/ an die Spielkarten anpasst, soll keine Tests ändern müssen. */
+export const CONFIG_DIR = fileURLToPath(new URL('../daten/config', import.meta.url));
+export const config = loadConfig(CONFIG_DIR);
 
 export const EXTRACT = fileURLToPath(new URL('../daten/karlsruhe.osm.pbf', import.meta.url));
 
