@@ -8,6 +8,7 @@ import { Dialog } from '../../ui/dialog.tsx';
 import { LinkCard } from '../../ui/link-card.tsx';
 import { Invite } from './invite.tsx';
 import { ActionDialog, usePlay } from './play.tsx';
+import { EndGameDialog } from './results.tsx';
 import { Settings } from './settings.tsx';
 import { NameDialog, Teams } from './teams.tsx';
 
@@ -18,6 +19,7 @@ const ENTRIES = {
   name: 'Meinen Namen ändern',
   device: 'Auf anderem Gerät weiterspielen',
   abort: 'Runde abbrechen',
+  end: 'Spiel beenden',
   leave: 'Spiel verlassen',
   home: 'Zur Startseite',
 };
@@ -35,6 +37,7 @@ export function Menu({ view }: { view: GameView }) {
     'name',
     'device',
     ...(inRound && view.me.host ? (['abort'] as const) : []),
+    ...(!inRound && view.me.host && view.endedAt === null ? (['end'] as const) : []),
     'leave',
     'home',
   ];
@@ -106,6 +109,7 @@ export function Menu({ view }: { view: GameView }) {
           <p>Alle kommen zurück in die Lobby. Die Zeit dieser Runde zählt nicht.</p>
         </ActionDialog>
       )}
+      {open === 'end' && <EndGameDialog onClose={close} />}
       {open === 'leave' && (
         <ActionDialog
           title="Spiel verlassen?"

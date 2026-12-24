@@ -23,8 +23,12 @@ const REPEAT_TEXT = {
 export function Settings({ view }: { view: GameView }) {
   const [editing, setEditing] = useState(false);
   const { size, settings } = view;
-  const { questions, refuse, swap } = settings;
-  const cards = [...(refuse ? ['Ablehnen'] : []), ...(swap ? ['Austauschen'] : [])];
+  const { questions, refuse, swap, move, moveMinutes } = settings;
+  const cards = [
+    ...(refuse ? ['Ablehnen'] : []),
+    ...(swap ? ['Austauschen'] : []),
+    ...(move ? [`Umziehen in ${moveMinutes} min`] : []),
+  ];
   return (
     <div className="stack">
       <dl className="facts">
@@ -158,6 +162,18 @@ function SettingsDialog({ view, onClose }: { view: GameView; onClose: () => void
         checked={settings.swap}
         onChange={(swap) => change({ swap })}
       />
+      <Switch
+        label="Umziehen"
+        hint="Mit der passenden Karte darf das versteckte Team mitten in der Suche die Haltestelle wechseln."
+        checked={settings.move}
+        onChange={(move) => change({ move })}
+      />
+      <NumberField
+        label="Zeit für einen Umzug in Minuten"
+        {...LIMITS.moveMinutes}
+        value={settings.moveMinutes}
+        onChange={(moveMinutes) => change({ moveMinutes })}
+      />
       <QuestionSettingsForm
         value={settings.questions}
         onChange={(questions) => change({ questions })}
@@ -168,7 +184,8 @@ function SettingsDialog({ view, onClose }: { view: GameView; onClose: () => void
 
 /** Eine andere Größe bringt ihre Zeiten, Strecken und Umkreise mit. Alles andere bleibt. */
 function resized(settings: GameSettings, defaults: GameSettings): GameSettings {
-  const { hidingMinutes, zoneRadiusM, answerMinutes, photoMinutes, questions } = defaults;
+  const { hidingMinutes, zoneRadiusM, answerMinutes, photoMinutes, moveMinutes, questions } =
+    defaults;
   const { thermometer, tentacle } = settings.questions;
   return {
     ...settings,
@@ -176,6 +193,7 @@ function resized(settings: GameSettings, defaults: GameSettings): GameSettings {
     zoneRadiusM,
     answerMinutes,
     photoMinutes,
+    moveMinutes,
     questions: {
       ...settings.questions,
       thermometer: { ...thermometer, distancesM: questions.thermometer.distancesM },

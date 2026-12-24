@@ -3,6 +3,7 @@ import { TEAM_COLOURS, type Line, type LonLat, type Region, type Team } from '@a
 const integer = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 0 });
 const oneDigit = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 1 });
 const day = new Intl.DateTimeFormat('de-DE', { dateStyle: 'medium' });
+const time = new Intl.DateTimeFormat('de-DE', { timeStyle: 'short' });
 
 export function formatNumber(value: number): string {
   return integer.format(value);
@@ -19,6 +20,11 @@ export function formatKm(value: number, unit = 'km'): string {
 export function formatDate(iso: string): string {
   const date = new Date(iso);
   return Number.isNaN(date.getTime()) ? iso : day.format(date);
+}
+
+/** Tag und Uhrzeit, zum Beispiel „24.12.2026 um 18:05 Uhr“ */
+export function formatMoment(ms: number): string {
+  return `${day.format(ms)} um ${time.format(ms)} Uhr`;
 }
 
 export function count(value: number, one: string, many: string): string {

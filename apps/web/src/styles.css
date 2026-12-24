@@ -1042,6 +1042,37 @@ dialog::backdrop {
 
 /* Lobby und Beitritt */
 
+.ranking > li {
+  display: grid;
+  grid-template-columns: 1.6rem minmax(0, 1fr) auto;
+  align-items: baseline;
+  padding: 0.45rem 0;
+  border-bottom: 1px solid var(--line);
+  font-variant-numeric: tabular-nums;
+}
+
+.ranking strong {
+  font-size: 1.0625rem;
+}
+
+.ranking > li:last-child {
+  border-bottom: 0;
+}
+
+.result {
+  font-size: 2rem;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+}
+
+.winner {
+  font-size: 1.35rem;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
 .dot {
   flex: none;
   display: inline-block;
