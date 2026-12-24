@@ -52,6 +52,7 @@ export interface Suggestion {
 export class Narrowing {
   private readonly world: World;
   private readonly radiusM: number;
+  // Nachgeschlagen wird mit dem Inhalt der Frage, denn q1 heißt in jeder Runde eine andere.
   private readonly evaluations = new Map<string, Evaluation>();
   /** Frage und Antwort → je Haltestelle, ob sie möglich bleibt */
   private readonly verdicts = new Map<string, boolean[]>();
@@ -103,17 +104,24 @@ export class Narrowing {
     };
   }
 
-  evaluation({ id, asked }: Pick<Clue, 'id' | 'asked'>): Evaluation {
-    let evaluation = this.evaluations.get(id);
-    if (!evaluation) this.evaluations.set(id, (evaluation = evaluate(this.world, asked)));
+  /** Fragen, deren Antwort diese Haltestelle für sich genommen ausschließt */
+  against(clues: Clue[], station: string): string[] {
+    const i = this.world.stations.findIndex((s) => s.id === station);
+    return clues.filter((clue) => this.verdictOf(clue)[i] === false).map((clue) => clue.id);
+  }
+
+  evaluation(asked: Asked): Evaluation {
+    const key = keyOf(asked);
+    let evaluation = this.evaluations.get(key);
+    if (!evaluation) this.evaluations.set(key, (evaluation = evaluate(this.world, asked)));
     return evaluation;
   }
 
-  private verdictOf(clue: Clue): boolean[] {
-    const key = `${clue.id}/${clue.answer}`;
+  private verdictOf({ asked, answer }: Clue): boolean[] {
+    const key = `${answer} ${keyOf(asked)}`;
     let verdict = this.verdicts.get(key);
     if (!verdict) {
-      const outcome = this.evaluation(clue).outcomes.find((o) => o.answer === clue.answer);
+      const outcome = this.evaluation(asked).outcomes.find((o) => o.answer === answer);
       // Eine Antwort, mit der sich nichts anfangen lässt, schließt auch nichts aus.
       verdict = this.world.stations.map((s) => outcome?.keeps(s, this.radiusM) ?? true);
       this.verdicts.set(key, verdict);
@@ -125,6 +133,8 @@ export class Narrowing {
     return stations.filter((station) => outcome.keeps(station, this.radiusM));
   }
 }
+
+const keyOf = ({ topic, at, from }: Asked) => JSON.stringify([topic, at, from]);
 
 /** Welche Antwort stimmt an diesem Standort? null: Die Frage braucht einen Menschen. */
 export function suggest(

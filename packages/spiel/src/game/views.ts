@@ -96,7 +96,13 @@ export function viewFor(state: GameState, player: string, online: ReadonlySet<st
     return {
       ...common,
       role,
-      round: { ...roundView(round), ...questionsView(round), station: round.station },
+      round: {
+        ...roundView(round),
+        ...questionsView(round),
+        // Ein Startpunkt verrät, wo die Suchenden sind. Mit der Frage kommt er dann ohnehin an.
+        ...(!state.settings.seekersVisible && { trips: [] }),
+        station: round.station,
+      },
       requests: state.players.filter((p) => p.request === round.hidingTeam).map((p) => p.id),
     };
   }

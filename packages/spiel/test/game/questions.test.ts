@@ -232,6 +232,17 @@ describe('Wärmer oder kälter', () => {
     expect(() => ask(ben, warmer(1), kmNorth(3))).toThrow('Ben hat schon gefragt');
   });
 
+  test('sind Suchende unsichtbar, erfährt das versteckte Team den Start erst mit der Frage', () => {
+    const { match, anna, ben, cem, ask, startTrip } = searching({
+      settings: { seekersVisible: false },
+    });
+    startTrip(ben, kmNorth(0));
+    expect(match.hider(cem).round.trips).toEqual([]);
+    expect(match.seeker(anna).round.trips).toHaveLength(1);
+    ask(ben, warmer(1), kmNorth(3));
+    expect(match.hider(cem).round.questions[0].from).toEqual(kmNorth(0));
+  });
+
   test('ein neuer Startpunkt ersetzt den alten, abbrechen geht auch', () => {
     const { match, ben, startTrip } = searching();
     const cancel = () => match.act(ben, { type: 'cancelTrip', round: 1 });
