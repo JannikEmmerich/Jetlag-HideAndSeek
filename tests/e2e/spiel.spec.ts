@@ -1,91 +1,22 @@
-import { devices, type APIRequestContext, type Page } from '@playwright/test';
-import {
-  defaultEdits,
-  type JoinResult,
-  type LonLat,
-  type Region,
-  type RegionEdits,
-  type RegionSummary,
-  type TeamChoice,
-} from '@app/spiel';
-import { expect, LAN_HOST, logIn, PASSWORD, test } from '../helpers/app.ts';
+import { devices, type Page } from '@playwright/test';
+import { expect, LAN_HOST, logIn, test } from '../helpers/app.ts';
 import { deadZone } from '../helpers/dead-zone.ts';
-import { tinyRegion } from '../helpers/region.ts';
+import {
+  addRegion,
+  button,
+  gps,
+  heading,
+  hideAt,
+  newGame,
+  onMap,
+  play,
+  startRound,
+  testdorf,
+} from '../helpers/phones.ts';
 
-/** Mehrere Handys in einem Spiel. Jedes ist ein eigener Browser mit eigenem Speicher. */
+/** Vom Beitritt bis zum Ende einer Runde, auch bei Funkloch und Neustart */
 
-const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
-const heading = (page: Page, name: string) => page.getByRole('heading', { name, exact: true });
 const clock = (page: Page) => page.getByRole('timer');
-/** Name einer anderen Person auf der Karte */
-const onMap = (page: Page, name: string) => page.locator('.marker__name', { hasText: name });
-
-async function post<T>(request: APIRequestContext, path: string, data: unknown): Promise<T> {
-  const response = await request.post(path, { data });
-  if (!response.ok()) throw new Error(`${path}: ${await response.text()}`);
-  return (await response.json()) as T;
-}
-
-/** Testdorf mit den Haltestellen Anger, Bahnhof und Friedhof, `edits` ändert der Host daran. */
-async function addRegion(
-  request: APIRequestContext,
-  edits: Partial<RegionEdits> = {},
-): Promise<string> {
-  const region: Region = tinyRegion({ selectedModes: ['tram', 'bus'] });
-  region.edits = { ...defaultEdits(region), ...edits };
-  const response = await request.post('/api/regions', {
-    headers: { 'Content-Type': 'application/octet-stream' },
-    data: Buffer.from(JSON.stringify(region)),
-  });
-  return ((await response.json()) as RegionSummary).id;
-}
-
-/** Legt ohne Oberfläche ein Spiel an. Anna ist Host und im Team Rot. */
-async function newGame(
-  request: APIRequestContext,
-  { testMode = false, edits = {} as Partial<RegionEdits> } = {},
-) {
-  await post(request, '/api/login', { password: PASSWORD });
-  const region = await addRegion(request, edits);
-  const { code, key } = await post<JoinResult & { code: string }>(request, '/api/games', {
-    region,
-    size: 'S',
-    testMode,
-    name: 'Anna',
-    team: 'Rot',
-  });
-  await post(request, '/api/logout', {});
-  const join = async (name: string, team: TeamChoice) =>
-    (await post<JoinResult>(request, '/api/join', { code, name, team })).key;
-  return { code, anna: key, join };
-}
-
-/** Öffnet einen persönlichen Link auf einem Gerät, das ihn noch nicht kennt. */
-async function play(page: Page, key: string, name: string): Promise<Page> {
-  await page.goto(`/start/${key}`);
-  await button(page, `Ja, als ${name} weiterspielen`).click();
-  await expect(button(page, 'Menü')).toBeVisible();
-  return page;
-}
-
-async function startRound(anna: Page, team: string): Promise<void> {
-  await anna.getByLabel('Es versteckt sich').selectOption({ label: team });
-  await button(anna, 'Runde starten').click();
-  await expect(anna.getByText(`${team} versteckt sich`)).toBeVisible();
-}
-
-async function hideAt(page: Page, station: string): Promise<void> {
-  await page.getByLabel('Haltestelle suchen').fill(station);
-  await page.getByRole('button', { name: new RegExp(`^${station}`) }).click();
-  await button(page, 'Hier verstecken').click();
-  await expect(heading(page, 'Eure Haltestelle')).toBeVisible();
-  await expect(page.locator('.station')).toContainText(station);
-}
-
-const gps = ([longitude, latitude]: LonLat) => ({
-  permissions: ['geolocation'],
-  geolocation: { longitude, latitude, accuracy: 20 },
-});
 
 test('zwei Handys spielen im Testmodus, vom neuen Spiel bis zum Ende der Runde', async ({ person }) => {
   const anna = await person();
@@ -193,10 +124,10 @@ test('was der Host an den Haltestellen geändert hat, gilt auch im Spiel', async
   const ben = await person();
   // Der Bus hält jetzt an einer eigenen Haltestelle, und der Friedhof gehört zum Anger.
   const { anna: annasKey, join } = await newGame(anna.request, {
-    edits: {
+    region: testdorf({
       stationNames: { n1: 'Dorfanger', x1: 'Busbahnhof' },
       stopsMoved: { n22: 'x1', n3: 'n1' },
-    },
+    }),
   });
   await play(anna, annasKey, 'Anna');
   await play(ben, await join('Ben', { name: 'Blau' }), 'Ben');
