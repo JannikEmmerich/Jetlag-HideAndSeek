@@ -1,38 +1,29 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import type { BrowserContextOptions, Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import sharp from 'sharp';
-import type { GameSize } from '@app/spiel';
 import { expect, LAN_HOST, test } from '../helpers/app.ts';
 import { deadZone } from '../helpers/dead-zone.ts';
-import {
-  button,
-  heading,
-  hideAt,
-  newGame,
-  onMap,
-  play,
-  startRound,
-  testdorf,
-} from '../helpers/phones.ts';
+import { button, heading, onMap } from '../helpers/phones.ts';
 import { cameraPhoto } from '../helpers/photo.ts';
+import {
+  answer,
+  choose,
+  countdown,
+  countedTime,
+  dialog,
+  goTo,
+  historyEntry,
+  lastResult,
+  possible,
+  search,
+} from '../helpers/round.ts';
 
 /** Fragen, Antworten und Eingrenzung auf zwei Handys im Testmodus */
 
 const KARLSRUHE = readFileSync(
   fileURLToPath(new URL('../daten/gebiet-karlsruhe.json.gz', import.meta.url)),
 );
-
-const dialog = (page: Page) => page.getByRole('dialog');
-const countdown = (page: Page) => page.getByRole('timer', { name: 'Zeit für die Antwort' });
-const countedTime = (page: Page) => page.getByRole('timer', { name: 'Gezählte Zeit' });
-/** „37 von 281 möglich“ */
-const possible = (page: Page) => page.getByRole('button', { name: /möglich$/ });
-/** Karte mit dem Ergebnis der letzten Frage */
-const lastResult = (page: Page) => page.locator('.question-card');
-/** Eintrag im Fragenverlauf */
-const historyEntry = (page: Page, number: number) =>
-  page.getByRole('listitem').getByRole('button', { name: new RegExp(`^Frage ${number},`) });
 
 /** Anteil der Karte, der rosa getönt ist. Ohne Fläche ist die Testkarte leicht grün. */
 async function tinted(page: Page): Promise<number> {
@@ -43,50 +34,6 @@ async function tinted(page: Page): Promise<number> {
     if (data[i] > data[i + 1] + 10 && data[i + 2] > data[i + 1]) count++;
   }
   return count / (info.width * info.height);
-}
-
-interface Setup {
-  region?: Buffer;
-  size?: GameSize;
-  station: string;
-  /** Was der Host im Fenster mit den Einstellungen noch ändert */
-  settings?: (anna: Page) => Promise<void>;
-  phone?: BrowserContextOptions;
-}
-
-/** Bringt beide mitten in die Suchzeit. Anna sucht, Ben hat sich an `station` versteckt. */
-async function search(
-  person: (options?: BrowserContextOptions) => Promise<Page>,
-  { region = testdorf(), size, station, settings, phone }: Setup,
-): Promise<{ anna: Page; ben: Page }> {
-  const anna = await person();
-  const ben = await person(phone);
-  const game = await newGame(anna.request, { testMode: true, region, size });
-  await play(anna, game.anna, 'Anna');
-  await play(ben, await game.join('Ben', { name: 'Blau' }), 'Ben');
-  await button(anna, 'Einstellungen ändern').click();
-  await anna.getByLabel('Versteckzeit in Minuten').fill('1');
-  await settings?.(anna);
-  await button(anna, 'Übernehmen').click();
-  await expect(anna.getByText('1 min', { exact: true })).toBeVisible();
-  // Der Knopf darf nicht aus dem Bild rutschen, auch nicht bei einem langen Gebietsnamen.
-  await expect(button(anna, 'Runde starten')).toBeInViewport({ ratio: 1 });
-  await startRound(anna, 'Blau');
-  await hideAt(ben, station);
-  for (const page of [anna, ben]) await page.getByText('sofort', { exact: true }).click();
-  await button(anna, '60×').click();
-  await expect(anna.getByText('Ihr sucht Blau')).toBeVisible();
-  await button(anna, '1×').click();
-  await expect(countedTime(ben)).toBeVisible();
-  await goTo(ben, station);
-  return { anna, ben };
-}
-
-async function goTo(page: Page, station: string): Promise<void> {
-  await button(page, 'Ich bin an einer Haltestelle').click();
-  await page.getByLabel('An welcher Haltestelle?').fill(station);
-  await page.getByRole('button', { name: new RegExp(`^${station}`) }).first().click();
-  await expect(page.getByText('Simuliert, gerade eben.')).toBeVisible();
 }
 
 /** Läuft in der eigenen Zone woandershin, `x` und `y` in Pixeln ab der Mitte der Karte. */
@@ -100,13 +47,6 @@ async function wander(ben: Page, [x, y]: [number, number]): Promise<void> {
   await expect(ben.getByText(/^Du bist in eurer Zone/)).toBeVisible();
 }
 
-/** Sucht die Frage aus, bis zur Bestätigung. `path` sind die Knöpfe, die dahin führen. */
-async function choose(anna: Page, path: (string | RegExp)[]): Promise<void> {
-  await button(anna, 'Frage stellen').click();
-  for (const name of path) await dialog(anna).getByRole('button', { name }).first().click();
-  await expect(button(anna, 'Fragen')).toBeEnabled();
-}
-
 /** Wie viele Haltestellen die Vorschau je Antwort verspricht */
 async function readPreview(anna: Page): Promise<Record<string, string>> {
   await expect(heading(anna, 'So viele Haltestellen blieben möglich')).toBeVisible();
@@ -117,34 +57,13 @@ async function readPreview(anna: Page): Promise<Record<string, string>> {
   return Object.fromEntries(await Promise.all(pairs));
 }
 
-/** Beantwortet die offene Frage und liefert den Vorschlag der App. Ohne `choice` gilt er. */
-async function answer(ben: Page, choice?: string): Promise<string> {
-  await button(ben, 'Antworten').click();
-  const advice = dialog(ben).getByText(/^Vorschlag der App/).locator('strong');
-  const suggested = (await advice.innerText()).replace(/[„“]/g, '');
-  if (choice) await dialog(ben).getByText(choice, { exact: true }).click();
-  await button(ben, 'Antwort abschicken').click();
-  await expect(dialog(ben)).toBeHidden();
-  return suggested;
-}
-
 test('jede Frageart hält, was die Vorschau verspricht, auch wenn Ben zwischendurch umherläuft', async ({ person }) => {
   test.slow();
-  const { anna, ben } = await search(person, {
+  const { anna, ben, traffic } = await search(person, {
     region: KARLSRUHE,
     size: 'M',
     station: 'Europaplatz',
   });
-  const received: string[] = [];
-  const sent: string[] = [];
-  // Erst nach dem Neuladen hört der Test die Verbindung von Anfang an mit.
-  anna.on('websocket', (socket) =>
-    socket.on('framereceived', ({ payload }) => received.push(String(payload))),
-  );
-  ben.on('websocket', (socket) =>
-    socket.on('framesent', ({ payload }) => sent.push(String(payload))),
-  );
-  for (const page of [anna, ben]) await page.reload();
   await goTo(anna, 'Karlsruhe Hauptbahnhof');
   await expect(onMap(ben, 'Anna')).toBeVisible();
   await expect(possible(anna)).toHaveText('281 von 281 möglich');
@@ -230,11 +149,12 @@ test('jede Frageart hält, was die Vorschau verspricht, auch wenn Ben zwischendu
   });
 
   await test.step('Anna hat nur die Antworten bekommen, nie Haltestelle oder Standort', () => {
-    const all = received.join('\n');
+    const all = traffic.anna.received.join('\n');
     expect(all).toContain('"answer":{"choice":"yes"}');
     expect(all).not.toContain('Europaplatz');
     expect(all).not.toContain('"station"');
     // Mit den Antworten verlässt auch kein Standort Bens Handy.
+    const { sent } = traffic.ben;
     const answers = sent.filter((message) => message.includes('"answer"'));
     expect(answers).toHaveLength(kinds.length);
     expect(sent.join('\n')).not.toMatch(/position|49\.\d{3}/);
@@ -244,7 +164,10 @@ test('jede Frageart hält, was die Vorschau verspricht, auch wenn Ben zwischendu
 test('ein Foto verlässt das Handy ohne Metadaten, danach schließt Anna von Hand aus', async ({ app, person }) => {
   // Auch im WLAN ohne HTTPS, wo dem Browser einiges fehlt
   const lan = app.url.replace('localhost', LAN_HOST);
-  const { anna, ben } = await search(person, { station: 'Anger', phone: { baseURL: lan } });
+  const { anna, ben } = await search(person, {
+    station: 'Anger',
+    phones: { ben: { baseURL: lan } },
+  });
   await goTo(anna, 'Friedhof');
   await button(anna, 'Frage stellen').click();
   await dialog(anna).getByRole('button', { name: /^Foto/ }).click();
@@ -346,7 +269,7 @@ test('eine Antwort aus dem Funkloch geht nicht verloren', async ({ app, person }
   const line = await deadZone(() => app.url);
   const { anna, ben } = await search(person, {
     station: 'Anger',
-    phone: { baseURL: line.url, serviceWorkers: 'allow' },
+    phones: { ben: { baseURL: line.url, serviceWorkers: 'allow' } },
   });
   await ben.evaluate(() => navigator.serviceWorker.ready.then(() => true));
   await goTo(anna, 'Bahnhof');
