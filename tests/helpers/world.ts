@@ -1,6 +1,5 @@
 import {
   defaultEdits,
-  distance,
   EARTH_RADIUS_M,
   tangentPlane,
   toLonLat,
@@ -237,23 +236,21 @@ export function randomWorld(seed: number, scale: keyof typeof SCALES): RandomWor
   return { world: new World(region, edits), region, edits, dice, zoneM, somewhere };
 }
 
-/** Teilt das Gebiet in schiefe Vierecke, eine Ecke liegt bei `spot`. Eine Fläche fehlt. */
-function patches(dice: Dice, box: readonly number[], spot: LonLat) {
-  const n = 3;
-  const corners = Array.from({ length: n + 1 }, (_, y) =>
-    Array.from({ length: n + 1 }, (_, x): LonLat => {
-      const inner = x > 0 && x < n && y > 0 && y < n;
-      const wobble = () => (inner ? dice.number(-0.3, 0.3) : 0);
-      return [
-        box[0] + ((box[2] - box[0]) * (x + wobble())) / n,
-        box[1] + ((box[3] - box[1]) * (y + wobble())) / n,
-      ];
+/**
+ * Teilt das Gebiet in schiefe Vierecke, eine Ecke liegt bei `spot`. Eine Fläche fehlt, aber
+ * keine überlappt eine andere, denn das kommt auch in echten Daten nicht vor.
+ */
+function patches(dice: Dice, box: readonly number[], [lon, lat]: LonLat) {
+  const [xs, spotX] = cuts(box[0], box[2], lon);
+  const [ys, spotY] = cuts(box[1], box[3], lat);
+  const n = xs.length - 1;
+  const corners = ys.map((y, j) =>
+    xs.map((x, i): LonLat => {
+      const inner = i > 0 && i < n && j > 0 && j < n;
+      if (!inner || (i === spotX && j === spotY)) return [x, y];
+      return [x + wobble(dice, xs, i), y + wobble(dice, ys, j)];
     }),
   );
-  const nearest = [1, 2]
-    .flatMap((y) => [1, 2].map((x) => ({ x, y, away: distance(corners[y][x], spot) })))
-    .sort((a, b) => a.away - b.away)[0];
-  corners[nearest.y][nearest.x] = spot;
   const areas: Region['adminLevels'][0]['areas'] = [];
   for (let y = 0; y < n; y++) {
     for (let x = 0; x < n; x++) {
@@ -263,4 +260,16 @@ function patches(dice: Dice, box: readonly number[], spot: LonLat) {
     }
   }
   return areas;
+}
+
+/** Drei Streifen, die Grenze mit der gelieferten Nummer liegt genau bei `at`. */
+function cuts(min: number, max: number, at: number): [number[], number] {
+  return at < (min + max) / 2
+    ? [[min, at, (at + max) / 2, max], 1]
+    : [[min, (min + at) / 2, at, max], 2];
+}
+
+/** Weniger als der halbe Streifen, sonst könnten sich zwei Kanten kreuzen. */
+function wobble(dice: Dice, borders: number[], i: number): number {
+  return dice.number(-0.3, 0.3) * Math.min(borders[i] - borders[i - 1], borders[i + 1] - borders[i]);
 }
