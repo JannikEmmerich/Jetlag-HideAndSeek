@@ -1,4 +1,6 @@
+import { once } from 'node:events';
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { connect, type AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
@@ -265,6 +267,22 @@ describe('Gebiete', () => {
     expect((await asHost({ method: 'GET', url: `/api/regions/${id}` })).statusCode).toBe(404);
   });
 
+  test('Haltestellen nachbessern, aber nicht mit unbrauchbaren Angaben', async () => {
+    const { id } = (await upload(Buffer.from(JSON.stringify(tinyRegion())))).json<RegionSummary>();
+    const save = (changes: object) =>
+      asHost({
+        method: 'PUT',
+        url: `/api/regions/${id}/edits`,
+        payload: { ...defaultEdits(tinyRegion()), ...changes },
+      });
+    const good = { stationNames: { n1: 'Dorfanger', x1: 'ZOB' }, stopsMoved: { n22: 'x1' }, stationsChecked: ['n3'] };
+    expect((await save(good)).json()).toMatchObject({ stations: 2 });
+    for (const bad of [{ stationNames: { n1: ' ' } }, { stationNames: { park: 'P' } }, { stopsMoved: { n22: 'neu' } }]) {
+      expect((await save(bad)).statusCode).toBe(400);
+    }
+    expect(await get(`/api/regions/${id}`)).toMatchObject({ edits: good });
+  });
+
   test('alles übersteht einen Neustart', async () => {
     const { id } = (await upload(Buffer.from(JSON.stringify(tinyRegion())))).json<RegionSummary>();
     await app.close();
@@ -303,5 +321,14 @@ describe('Antworten allgemein', () => {
     });
     expect(response.statusCode).toBe(400);
     expect(response.json().message).toBe('Der Server hat die Anfrage nicht verstanden.');
+  });
+
+  test('beenden geht sofort, auch wenn ein Browser eine Verbindung auf Vorrat offen hält', async () => {
+    await app.listen({ port: 0, host: '127.0.0.1' });
+    const spare = connect((app.server.address() as AddressInfo).port, '127.0.0.1');
+    await Promise.all([once(spare, 'connect'), once(app.server, 'connection')]);
+    const closed = once(spare, 'close');
+    await app.close();
+    await closed;
   });
 });

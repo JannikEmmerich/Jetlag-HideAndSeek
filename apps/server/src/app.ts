@@ -50,6 +50,8 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
     bodyLimit: 20 * 1024 * 1024,
     // Nur ein Proxy im eigenen Netz darf die Adresse der Mitspielenden weitergeben.
     trustProxy: ['loopback', 'linklocal', 'uniquelocal'],
+    // Browser halten Verbindungen auf Vorrat offen. Darauf soll das Beenden nicht warten.
+    forceCloseConnections: true,
   });
   const auth = new HostAuth(db, env.hostPassword);
   const regions = new RegionStore(db);
