@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import type { BrowserContextOptions, Page } from '@playwright/test';
 import sharp from 'sharp';
 import type { GameSize } from '@app/spiel';
-import { expect, test } from '../helpers/app.ts';
+import { expect, LAN_HOST, test } from '../helpers/app.ts';
 import { deadZone } from '../helpers/dead-zone.ts';
 import {
   button,
@@ -212,8 +212,10 @@ test('jede Frageart hält, was die Vorschau verspricht, auch wenn Ben zwischendu
   });
 });
 
-test('ein Foto verlässt das Handy ohne Metadaten, danach schließt Anna von Hand aus', async ({ person }) => {
-  const { anna, ben } = await search(person, { station: 'Anger' });
+test('ein Foto verlässt das Handy ohne Metadaten, danach schließt Anna von Hand aus', async ({ app, person }) => {
+  // Auch im WLAN ohne HTTPS, wo dem Browser einiges fehlt
+  const lan = app.url.replace('localhost', LAN_HOST);
+  const { anna, ben } = await search(person, { station: 'Anger', phone: { baseURL: lan } });
   await goTo(anna, 'Friedhof');
   await button(anna, 'Frage stellen').click();
   await dialog(anna).getByRole('button', { name: /^Foto/ }).click();

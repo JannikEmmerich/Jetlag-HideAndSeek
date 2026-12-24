@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import type { GpsProblem } from '../../game/own-position.ts';
 import { useServerTime } from '../../game/use-server-time.ts';
 import type { WakeLockState } from '../../game/wake-lock.ts';
@@ -10,12 +10,10 @@ import { PositionAge } from './seekers.tsx';
 import { StationPicker } from './station-picker.tsx';
 
 const PROBLEMS: Record<GpsProblem, string> = {
-  insecure:
-    'Ohne HTTPS gibt der Browser keinen Standort heraus. Tippe auf die Karte, wo du gerade bist.',
+  insecure: 'Ohne HTTPS gibt der Browser keinen Standort heraus.',
   denied:
     'Der Standort ist für diese Seite gesperrt. Erlaub ihn in den Einstellungen des Browsers oder setz ihn von Hand.',
-  unavailable:
-    'Gerade kommt kein GPS-Signal. Die App versucht es weiter. In der Bahn hilft es, den Standort von Hand zu setzen.',
+  unavailable: 'Gerade kommt kein GPS-Signal. Die App versucht es weiter.',
 };
 
 /** Der eigene Standort, im Testmodus mit den Reglern dazu */
@@ -23,7 +21,9 @@ export function OwnPlace({ view, wakeLock }: { view: InRound; wakeLock: WakeLock
   return (
     <section className="stack">
       <h2>Dein Standort</h2>
-      <PlaceStatus role={view.role} />
+      <PlaceStatus role={view.role}>
+        Tippe auf die Karte, wo du bist, oder wähl deine Haltestelle.
+      </PlaceStatus>
       {view.testMode && <TestControls view={view} />}
       <PlaceByHand />
       {wakeLock !== 'on' && !view.testMode && (
@@ -41,14 +41,23 @@ export function PlaceCheck({ role }: { role: InRound['role'] }) {
   return (
     <section className="stack">
       <h3>Dein Standort</h3>
-      <PlaceStatus role={role} />
+      <PlaceStatus role={role}>
+        Wähl deine Haltestelle. Bist du woanders, schließ das Fenster und tippe auf die Karte.
+      </PlaceStatus>
       <PlaceByHand />
     </section>
   );
 }
 
 /** Woher der eigene Standort kommt, wie alt und wie genau er ist */
-function PlaceStatus({ role }: { role: InRound['role'] }) {
+function PlaceStatus({
+  role,
+  children,
+}: {
+  role: InRound['role'];
+  /** Wie sich der Standort hier von Hand setzen lässt */
+  children: ReactNode;
+}) {
   const { game, own } = usePlay();
   const now = useServerTime(game);
   const { position, problem, source } = own;
@@ -63,7 +72,7 @@ function PlaceStatus({ role }: { role: InRound['role'] }) {
             {accuracy}.
           </>
         ) : source === 'simulated' ? (
-          'Tippe auf die Karte und dann auf „Hierhin gehen“.'
+          <>Noch nicht gesetzt. {children}</>
         ) : (
           !problem && 'Wird gesucht …'
         )}{' '}
@@ -71,7 +80,11 @@ function PlaceStatus({ role }: { role: InRound['role'] }) {
           <span className="muted">Er bleibt auf deinem Handy, auch dein Team sieht ihn nicht.</span>
         )}
       </p>
-      {problem && <Notice kind="warning">{PROBLEMS[problem]}</Notice>}
+      {problem && (
+        <Notice kind="warning">
+          {PROBLEMS[problem]} {children}
+        </Notice>
+      )}
     </>
   );
 }
