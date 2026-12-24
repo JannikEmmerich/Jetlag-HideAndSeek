@@ -40,7 +40,7 @@ export class Match {
       event: {
         type: 'gameCreated',
         code: '123456',
-        map: { key: 'karte-1', name: 'Testdorf' },
+        map: { region: 'a1', edits: 'vorher', name: 'Testdorf' },
         testMode: options.testMode ?? false,
         size: 'S',
         settings: { ...SETTINGS, ...options.settings },
@@ -72,7 +72,7 @@ export class Match {
       at: this.at,
       madeAt,
       station: (id) => STATIONS[id],
-      nextMap: () => ({ key: 'karte-2', name: 'Testdorf' }),
+      nextMap: { region: 'a1', edits: 'nachher', name: 'Testdorf' },
     });
     this.record(this.at, events);
     return events;

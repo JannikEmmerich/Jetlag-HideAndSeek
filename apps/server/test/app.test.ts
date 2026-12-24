@@ -304,7 +304,7 @@ describe('Antworten allgemein', () => {
   test('nur der Kartenserver darf eingebunden werden, und er erfährt die Adresse nicht', async () => {
     const { headers } = await app.inject('/api/info');
     expect(headers['content-security-policy']).toContain(
-      "connect-src 'self' https://tiles.openfreemap.org;",
+      "connect-src 'self' https://tiles.openfreemap.org ws://localhost:80 wss://localhost:80;",
     );
     expect(headers['content-security-policy']).toContain("default-src 'self'");
     expect(headers['referrer-policy']).toBe('no-referrer');

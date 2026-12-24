@@ -188,7 +188,7 @@ describe('Runde starten und abbrechen', () => {
     expect(() => match.act(ben, { type: 'changeSettings', size: 'M', settings })).toThrow('Host');
     match.act(anna, { type: 'changeSettings', size: 'M', settings });
     match.act(anna, { type: 'startRound', team: 't1' });
-    expect(match.state.map.key).toBe('karte-2');
+    expect(match.state.map.edits).toBe('nachher');
     expect(() => match.act(anna, { type: 'changeSettings', size: 'S', settings })).toThrow(
       'erst nach der Runde',
     );
