@@ -4,17 +4,16 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, describe, expect, test } from 'vitest';
 import { DEFAULT_USER_AGENT } from '@app/spiel';
-import { config } from '../../../tests/helpers/job.ts';
+import { config, CONFIG_DIR } from '../../../tests/helpers/job.ts';
 import { loadConfig } from '../src/config.ts';
 import { readEnv } from '../src/env.ts';
 
-const shipped = fileURLToPath(new URL('../../../config', import.meta.url));
 const directory = mkdtempSync(join(tmpdir(), 'config-'));
 afterAll(() => rmSync(directory, { recursive: true }));
 
-/** Lädt eine Kopie der ausgelieferten Dateien mit einer Änderung und liefert die Meldung. */
+/** Lädt eine Kopie der Dateien mit einer Änderung und liefert die Meldung. */
 function errorAfter(file: string, change: (text: string) => string | null): string {
-  cpSync(shipped, directory, { recursive: true });
+  cpSync(CONFIG_DIR, directory, { recursive: true });
   const path = join(directory, file);
   const before = readFileSync(path, 'utf8');
   const text = change(before);
@@ -30,7 +29,11 @@ function errorAfter(file: string, change: (text: string) => string | null): stri
 }
 
 describe('Konfigurationsdateien', () => {
-  test('die ausgelieferten sind gültig', () => {
+  test('die Dateien in config/ sind gültig', () => {
+    loadConfig(fileURLToPath(new URL('../../../config', import.meta.url)));
+  });
+
+  test('werden vollständig gelesen', () => {
     expect(config.modes.map((m) => m.id)).toEqual(['ubahn', 'sbahn', 'tram', 'bus', 'regionalzug']);
     expect(config.placeTypes).toHaveLength(17);
     expect(config.countries[0].id).toBe('deutschland');

@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { expect, test as base, type Page } from '@playwright/test';
-import { EXTRACT } from './job.ts';
+import { CONFIG_DIR, EXTRACT } from './job.ts';
 import { fakeMap, fakeNominatim, fakeOverpass, type FakeService } from './services.ts';
 
 /** Startet für jeden Test den gebauten Server mit leerer Datenbank und nachgebauten Diensten. */
@@ -28,7 +28,7 @@ async function startServer(directory: string, services: Omit<RunningApp, 'url'>)
       HOST_PASSWORT: PASSWORD,
       PORT: '0',
       DATEN_ORDNER: join(directory, 'daten'),
-      CONFIG_ORDNER: file('config'),
+      CONFIG_ORDNER: CONFIG_DIR,
       OVERPASS_URL: `${services.overpass.url}/api/interpreter`,
       NOMINATIM_URL: services.nominatim.url,
       KARTENSTIL_URL: `${services.map.url}/stil.json`,

@@ -1,0 +1,41 @@
+# Nur für die Tests. Im Spiel gelten die Dateien in config/.
+
+verkehrsmittel:
+  - id: ubahn
+    name: U-Bahn
+    immer_laden: true
+    osm:
+      - route: subway
+
+  - id: sbahn
+    name: S-Bahn
+    immer_laden: true
+    osm:
+      - route: [train, light_rail, tram]
+        ref: '~^S ?[0-9]'
+
+  - id: tram
+    name: Tram und Stadtbahn
+    immer_laden: true
+    osm:
+      - route: [tram, light_rail]
+
+  - id: bus
+    name: Bus
+    immer_laden: false
+    osm:
+      - route: [bus, trolleybus]
+    nicht:
+      - service: [long_distance, international, tourism]
+      - network: '~^[Ff]lix'
+      - operator: '~^[Ff]lix'
+
+  - id: regionalzug
+    name: Regionalzug
+    immer_laden: false
+    osm:
+      - route: train
+        ref: '~^(RE|RB|IRE|MEX|FEX|BRB|R) ?[0-9]'
+
+haltestellen:
+  gleicher_name_umkreis_m: 250

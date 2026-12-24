@@ -22,6 +22,8 @@ describe('Namen vergleichen', () => {
     ['Europaplatz (U)', 'Europaplatz (Karlstraße)'],
     ['Bahnhof Hagsfeld', 'Hagsfeld Bahnhof'],
     ['Tullastraße/Alter Schlachthof', 'Tullastraße / Alter Schlachthof'],
+    ['Untertürkheim, Bahnsteig 6', 'Untertürkheim'],
+    ['ZOB Steig 2', 'ZOB [Bstg. 11a]'],
   ])('%s = %s', (a, b) => {
     expect(comparableName(a)).toBe(comparableName(b));
   });
@@ -30,6 +32,7 @@ describe('Namen vergleichen', () => {
     ['Marktplatz', 'Marktstraße'],
     ['Karlsruhe West', 'Westbahnhof'],
     ['Straße 1', 'Straße 2'],
+    ['Am Steig', 'Am'],
   ])('%s ≠ %s', (a, b) => {
     expect(comparableName(a)).not.toBe(comparableName(b));
   });
@@ -61,6 +64,8 @@ describe('Name der Haltestelle', () => {
   test('sonst der häufigste, Bahnsteignamen zählen nicht', () => {
     expect(stationName([], named('Gleis 1', 'Gleis 1', 'Hbf', 'Hbf', 'Hauptbahnhof'))).toBe('Hbf');
     expect(stationName([], named('Gleis 1', undefined))).toBeNull();
+    expect(stationName(['ZOB'], named('ZOB Steig 1', 'ZOB Steig 2'))).toBe('ZOB');
+    expect(stationName([], named('ZOB (Steig 1)'))).toBe('ZOB');
   });
 
   test('verschiedene Zusätze fallen weg, ein einheitlicher bleibt', () => {

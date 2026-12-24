@@ -254,15 +254,25 @@ function groupStops(
 }
 
 /** „Gleis 24“, „Steig B“ oder „3“ sind Namen von Bahnsteigen, nicht von Haltestellen. */
-const PLATFORM_NAME = /^(gleis(e)?|bahnsteig|bussteig|steig|platform|quai|bstg\.?)?\s*[\d/+\- ]*[a-z]?$/i;
+const PLATFORM_NAME = /^(gleise?|bahnsteig|bussteig|steig|platform|quai|bstg\.?)?\s*[\d/+\- ]*[a-z]?$/i;
+/** Hinter dem Namen der Haltestelle, wie in „Untertürkheim, Bahnsteig 6“ oder „ZOB (Steig B)“ */
+const PLATFORM_SUFFIX =
+  /[\s,([]+(gleise?|bahnsteig|bussteig|steig|platform|quai|bstg\.?)\s*(\d+[a-z]?|[a-z])[)\]]?$/i;
+
+function withoutPlatform(name: string | undefined): string | null {
+  const trimmed = name?.trim();
+  if (!trimmed || PLATFORM_NAME.test(trimmed)) return null;
+  return trimmed.replace(PLATFORM_SUFFIX, '');
+}
 
 /**
  * Schreibweise zum Vergleichen, null bei Bahnsteignamen. Die Reihenfolge der Wörter
  * zählt nicht: „Bahnhof Hagsfeld“ und „Hagsfeld Bahnhof“ sind dieselbe Haltestelle.
  */
 export function comparableName(name: string | undefined): string | null {
-  if (!name || PLATFORM_NAME.test(name.trim())) return null;
-  const words = withoutSuffix(name)
+  const own = withoutPlatform(name);
+  if (own === null) return null;
+  const words = withoutSuffix(own)
     .toLowerCase()
     .replace(/straße|strasse|str\./g, 'str')
     .replace(/ß/g, 'ss')
@@ -285,10 +295,9 @@ function withoutSuffix(name: string): string {
  * „Blankenloch Bahnhof“, gewinnt der genauere Name.
  */
 export function stationName(areaNames: string[], stops: RawStop[]): string | null {
-  const own = stops
-    .map((s) => s.tags.name?.trim())
-    .filter((n): n is string => !!n && !PLATFORM_NAME.test(n));
-  const base = commonName(areaNames.map((n) => n.trim()).filter(Boolean)) ?? commonName(own);
+  const own = stops.map((s) => withoutPlatform(s.tags.name)).filter((n) => n !== null);
+  const base =
+    commonName(areaNames.map(withoutPlatform).filter((n) => n !== null)) ?? commonName(own);
   if (base === null) return null;
   const longer = own.filter(
     (name) => name.length > base.length && name.toLowerCase().endsWith(` ${base.toLowerCase()}`),

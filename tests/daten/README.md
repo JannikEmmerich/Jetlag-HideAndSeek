@@ -6,13 +6,14 @@ Ein kleiner Ausschnitt echter OpenStreetMap-Daten, damit die Tests ohne Netz lau
 |---|---|
 | `karlsruhe.osm.pbf` | OSM-Auszug: Linien und Halte der Karlsruher Innenstadt und am Pforzheimer Hauptbahnhof, dazu Orte, Gewässer und Grenzen im Umland |
 | `overpass/*.json.gz` | Vier aufgezeichnete Overpass-Antworten für dasselbe Gebiet in der Innenstadt |
+| `config/` | Verkehrsmittel, Ortstypen und Grenzen für die Tests. So könnt ihr `config/` im Hauptordner ändern, ohne dass Tests scheitern. |
 | `anzahl.json` | Zahl der Elemente im Auszug laut `osmium`, als Gegenprobe für den eigenen PBF-Leser |
 
 Der Auszug stammt von [BBBike](https://download.bbbike.org/osm/bbbike/Karlsruhe/) und hat den
 Stand 19.12.2026. Die Overpass-Antworten sind vom 23.12.2026. Wer etwas wann in OpenStreetMap
 eingetragen hat, ist überall entfernt, ebenso die Gleise und Straßen der Linien.
 
-**Die Daten in diesem Ordner sind © [OpenStreetMap-Mitwirkende](https://www.openstreetmap.org/copyright)
+**Die Kartendaten in diesem Ordner sind © [OpenStreetMap-Mitwirkende](https://www.openstreetmap.org/copyright)
 und stehen unter der [Open Database License (ODbL) 1.0](https://opendatacommons.org/licenses/odbl/1-0/).**
 
 ## Neu erzeugen
