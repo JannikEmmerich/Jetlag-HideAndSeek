@@ -1,16 +1,20 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
+  bboxOfArea,
   multiPolygonAreaM2,
   slug,
   type Bbox,
   type ImportRequest,
+  type LonLat,
   type MultiPolygonCoords,
   type SearchHit,
   type SetupInfo,
 } from '@app/spiel';
 import { api, saveResponse } from '../lib/api.ts';
-import { clearDraft, loadDraft, saveDraft, type Draft } from '../lib/draft.ts';
+import { clearDraft, loadDraft, nameOf, saveDraft, type Draft } from '../lib/draft.ts';
 import { formatKm } from '../lib/format.ts';
+import { mergeParts } from '../lib/merge.ts';
+import { joinNames, withDrawn, withPart, type AreaPart } from '../lib/parts.ts';
 import { navigate } from '../lib/router.tsx';
 import { useAction, useLoad } from '../lib/use-async.ts';
 import { DrawArea } from '../map/draw-area.tsx';
@@ -23,8 +27,8 @@ import { UploadButton } from './regions.tsx';
 
 /** Ausschnitt beim Öffnen: Deutschland */
 const START: Bbox = [5.9, 47.3, 15, 55];
-/** Darüber lädt Overpass erfahrungsgemäß sehr lange oder bricht ab. */
-const LARGE_KM2 = 3000;
+/** So viel im Rechteck lädt Overpass erfahrungsgemäß noch in einem Rutsch. */
+const LARGE_KM2 = 5000;
 
 export default function NewRegionScreen({ mapStyle }: { mapStyle: string }) {
   const [setup, reload] = useLoad(api.setup);
@@ -47,32 +51,54 @@ export default function NewRegionScreen({ mapStyle }: { mapStyle: string }) {
 function NewRegion({ setup, mapStyle }: { setup: SetupInfo; mapStyle: string }) {
   const [draft, setDraft] = useState(() => loadDraft(setup));
   const [drawing, setDrawing] = useState(false);
+  const [drawn, setDrawn] = useState<MultiPolygonCoords | null>(null);
   const [focus, setFocus] = useState<Bbox | null>(null);
   useEffect(() => saveDraft(draft), [draft]);
   const change = useCallback((part: Partial<Draft>) => setDraft((d) => ({ ...d, ...part })), []);
-  const setDrawn = useCallback(
-    (area: MultiPolygonCoords | null) => change({ area }),
-    [change],
-  );
 
-  const areaKm2 = useMemo(() => (draft.area ? multiPolygonAreaM2(draft.area) / 1e6 : 0), [draft.area]);
+  const { parts } = draft;
+  const { area, broken } = useMemo(() => {
+    try {
+      return { area: mergeParts(parts), broken: false };
+    } catch (error) {
+      console.error(error);
+      return { area: null, broken: true };
+    }
+  }, [parts]);
+  const areaKm2 = useMemo(() => (area ? multiPolygonAreaM2(area) / 1e6 : 0), [area]);
+
+  /** Ändert die Teile. Ein geleerter Name richtet sich danach wieder nach ihnen. */
+  const changeParts = (next: (parts: AreaPart[]) => AreaPart[]) => {
+    setFocus(null);
+    setDraft((d) => ({ ...d, name: d.name || null, parts: next(d.parts) }));
+  };
+  // Was schon fertig gezeichnet ist, geht auch dann nicht verloren, wenn es über die Suche weitergeht.
+  const endDrawing = (keep: boolean) => {
+    if (keep && drawn) changeParts((list) => withDrawn(list, drawn));
+    setDrawn(null);
+    setDrawing(false);
+  };
 
   return (
     <Split
       mapOnly={drawing}
       map={
         <MapView styleUrl={mapStyle} bounds={START}>
-          {drawing ? <DrawArea onChange={setDrawn} /> : <Outline area={draft.area} fit />}
+          <Outline area={area} fit={!drawing} shade={!drawing} />
+          {drawing && <DrawArea onChange={setDrawn} />}
           <FlyTo bbox={focus} />
         </MapView>
       }
     >
       <div className="panel__head">
-        <Header title="Neues Gebiet" back="/">
+        <Header title={drawing ? 'Fläche' : 'Neues Gebiet'} back={drawing ? undefined : '/'}>
           {drawing && (
-            <Button variant="main" disabled={!draft.area} onClick={() => setDrawing(false)}>
-              Fertig
-            </Button>
+            <>
+              <Button onClick={() => endDrawing(false)}>Abbrechen</Button>
+              <Button variant="main" disabled={!drawn} onClick={() => endDrawing(true)}>
+                Fertig
+              </Button>
+            </>
           )}
         </Header>
       </div>
@@ -81,27 +107,33 @@ function NewRegion({ setup, mapStyle }: { setup: SetupInfo; mapStyle: string }) 
             <li>
               <section className="stack">
                 <h2>Wo spielt ihr?</h2>
+                {parts.length > 0 && (
+                  <PartList
+                    parts={parts}
+                    onRemove={(id) => changeParts((list) => list.filter((p) => p.id !== id))}
+                  />
+                )}
                 <AreaPicker
                   setup={setup}
-                  onArea={(area, name) => {
-                    setFocus(null);
-                    setDraft((d) => ({ ...d, area, name: name || d.name }));
+                  onPart={(part) => {
+                    endDrawing(true);
+                    changeParts((list) => withPart(list, part));
                   }}
                   onFocus={setFocus}
                 />
-                <Button
-                  disabled={drawing}
-                  onClick={() => {
-                    change({ area: null });
-                    setDrawing(true);
-                  }}
-                >
-                  Fläche selbst zeichnen
+                <Button disabled={drawing} onClick={() => setDrawing(true)}>
+                  {parts.length > 0 ? 'Noch eine Fläche zeichnen' : 'Fläche selbst zeichnen'}
                 </Button>
-                {draft.area && !drawing && (
+                {broken && (
+                  <Notice kind="error">
+                    Diese Flächen lassen sich nicht zusammenfassen. Entferne eine davon und zeichne
+                    sie stattdessen selbst.
+                  </Notice>
+                )}
+                {area && !drawing && (
                   <Field
                     label="Name des Gebiets"
-                    value={draft.name}
+                    value={nameOf(draft)}
                     maxLength={80}
                     onChange={(event) => change({ name: event.target.value })}
                     hint={`Die Fläche auf der Karte ist ${formatKm(areaKm2, 'km²')} groß.`}
@@ -122,7 +154,7 @@ function NewRegion({ setup, mapStyle }: { setup: SetupInfo; mapStyle: string }) 
             <li>
               <section className="stack">
                 <h2>Daten laden</h2>
-                <Start setup={setup} draft={draft} areaKm2={areaKm2} onChange={change} />
+                <Start setup={setup} draft={draft} area={area} onChange={change} />
               </section>
             </li>
           </ol>
@@ -131,20 +163,52 @@ function NewRegion({ setup, mapStyle }: { setup: SetupInfo; mapStyle: string }) 
   );
 }
 
+/** Was zusammen das Gebiet ergibt */
+function PartList({ parts, onRemove }: { parts: AreaPart[]; onRemove: (id: string) => void }) {
+  return (
+    <>
+      <ul className="list" aria-label="Teile des Gebiets">
+        {parts.map((part) => (
+          <li key={part.id}>
+            <span className="list__part">
+              <span className="list__name">{part.name}</span>
+              <small>{formatKm(multiPolygonAreaM2(part.area) / 1e6, 'km²')}</small>
+            </span>
+            <button
+              type="button"
+              className="link-button"
+              aria-label={`${part.name} entfernen`}
+              onClick={() => onRemove(part.id)}
+            >
+              Entfernen
+            </button>
+          </li>
+        ))}
+      </ul>
+      <p className="muted">
+        Du kannst weitere Orte suchen oder Flächen zeichnen. Alles zusammen wird euer Gebiet.
+      </p>
+    </>
+  );
+}
+
 /** Ortssuche. Sie fragt den Dienst nur auf Knopfdruck, das verlangen dessen Regeln. */
 function AreaPicker({
   setup,
-  onArea,
+  onPart,
   onFocus,
 }: {
   setup: SetupInfo;
-  onArea: (area: MultiPolygonCoords, name: string) => void;
+  onPart: (part: AreaPart) => void;
   onFocus: (bbox: Bbox) => void;
 }) {
   const [query, setQuery] = useState('');
   const [hits, setHits] = useState<SearchHit[] | null>(null);
   const [missing, setMissing] = useState<string | null>(null);
   const { busy, error, run } = useAction();
+  // Während der Umriss lädt, kann jemand auf der Karte weiterzeichnen.
+  const add = useRef(onPart);
+  add.current = onPart;
 
   if (!setup.search) {
     return (
@@ -167,7 +231,7 @@ function AreaPicker({
     void run(async () => {
       const outline = hit.mayHaveOutline ? await api.outline(hit.osm) : null;
       if (outline?.area) {
-        onArea(outline.area, outline.name);
+        add.current({ id: hit.osm, name: outline.name || hit.name, area: outline.area });
         setHits(null);
         setQuery('');
       } else {
@@ -237,10 +301,6 @@ interface PartProps {
 
 function toggled(list: string[], id: string, on: boolean): string[] {
   return on ? [...list, id] : list.filter((other) => other !== id);
-}
-
-function joinNames(names: string[]): string {
-  return names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} und ${names.at(-1)}`;
 }
 
 function ModePicker({ setup, draft, onChange }: PartProps) {
@@ -377,9 +437,10 @@ function LevelsInput({
 }
 
 /** Prüft das Formular. Liefert den Auftrag oder sagt, was noch fehlt. */
-function toRequest(draft: Draft): ImportRequest | string {
-  if (!draft.area) return 'Wähle zuerst ein Gebiet: Such einen Ort oder zeichne die Fläche.';
-  if (!draft.name.trim()) return 'Gib dem Gebiet einen Namen.';
+function toRequest(draft: Draft, area: MultiPolygonCoords | null): ImportRequest | string {
+  const name = nameOf(draft).trim();
+  if (!area) return 'Wähle zuerst ein Gebiet: Such einen Ort oder zeichne die Fläche.';
+  if (!name) return 'Gib dem Gebiet einen Namen.';
   if (draft.selectedModes.length === 0) return 'Wähle mindestens ein Verkehrsmittel.';
   const levels = draft.adminLevels.filter((level) => level.on);
   const broken = levels.find(
@@ -393,20 +454,33 @@ function toRequest(draft: Draft): ImportRequest | string {
     return `Die Verwaltungsgrenze „${broken.name}“ braucht einen Namen und OSM-Ebenen von 2 bis 12.`;
   }
   return {
-    name: draft.name.trim(),
-    area: draft.area,
+    name,
+    area,
     selectedModes: draft.selectedModes,
     placeTypes: draft.placeTypes,
     adminLevels: levels.map(({ on: _on, ...level }) => level),
   };
 }
 
-function Start({ setup, draft, areaKm2, onChange }: PartProps & { areaKm2: number }) {
+/** Größe des Rechtecks um das Gebiet. Danach fragt Overpass, auch wenn viel davon leer bleibt. */
+function boxKm2(area: MultiPolygonCoords): number {
+  const [west, south, east, north] = bboxOfArea(area);
+  const ring: LonLat[] = [[west, south], [east, south], [east, north], [west, north], [west, south]];
+  return multiPolygonAreaM2([[ring]]) / 1e6;
+}
+
+function Start({
+  setup,
+  draft,
+  area,
+  onChange,
+}: PartProps & { area: MultiPolygonCoords | null }) {
   const { busy, error, run, setError } = useAction();
   const { source } = draft;
+  const loadKm2 = useMemo(() => (area ? boxKm2(area) : 0), [area]);
 
   const withRequest = (action: (request: ImportRequest) => Promise<unknown>) => {
-    const request = toRequest(draft);
+    const request = toRequest(draft, area);
     if (typeof request === 'string') setError(request);
     else void run(() => action(request));
   };
@@ -436,10 +510,11 @@ function Start({ setup, draft, areaKm2, onChange }: PartProps & { areaKm2: numbe
           </select>
         </label>
       )}
-      {areaKm2 > LARGE_KM2 && source.kind === 'overpass' && (
+      {loadKm2 > LARGE_KM2 && source.kind === 'overpass' && (
         <Notice kind="warning">
-          Für so große Gebiete ist Overpass langsam und bricht oft ab. Nimm besser einen OSM-Auszug,
-          zum Beispiel von Geofabrik, und das Skript auf deinem Rechner.
+          Overpass muss das ganze Rechteck um euer Gebiet laden, hier {formatKm(loadKm2, 'km²')}. Das
+          dauert lange und bricht oft ab. Nimm besser einen OSM-Auszug, zum Beispiel von Geofabrik,
+          und das Skript auf deinem Rechner.
         </Notice>
       )}
       {error && <Notice kind="error">{error}</Notice>}
@@ -464,7 +539,7 @@ function Start({ setup, draft, areaKm2, onChange }: PartProps & { areaKm2: numbe
       <details>
         <summary>Lieber auf meinem Rechner laden</summary>
         <OwnComputer
-          fileName={`auftrag-${slug(draft.name.trim())}.json`}
+          fileName={`auftrag-${slug(nameOf(draft).trim())}.json`}
           busy={busy}
           onDownload={() =>
             withRequest(async (request) => {
