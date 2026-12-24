@@ -66,9 +66,15 @@ describe('Streichungen', () => {
     ]);
   });
 
-  test('Verläufe und Grenzen', () => {
-    expect(activeCourses(region, edits())).toHaveLength(1);
-    expect(activeCourses(region, edits({ placesOff: ['gewaesser/w3'] }))).toEqual([]);
+  test('Verläufe: ohne Umland zählen nur die Stücke im Gebiet', () => {
+    const kept = (e: RegionEdits) => activeCourses(region, e).map((c) => [c.name, c.lines.length]);
+    expect(kept(edits())).toEqual([['Bach', 2], ['Fluss', 1]]);
+    expect(kept(edits({ placesOutside: false }))).toEqual([['Bach', 1]]);
+    expect(kept(edits({ placesOff: ['gewaesser/w3'] }))).toEqual([['Fluss', 1]]);
+    expect(kept(edits({ placeTypesOff: ['gewaesser'] }))).toEqual([]);
+  });
+
+  test('Verwaltungsgrenzen', () => {
     expect(activeAdminLevels(region, edits({ adminLevelsOff: ['stadtteil'] }))).toEqual([]);
   });
 });

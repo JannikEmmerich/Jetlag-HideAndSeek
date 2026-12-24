@@ -60,7 +60,20 @@ export function tinyRegion(changes: Partial<Region> = {}): Region {
       { id: 'w2', type: 'park', name: 'Waldpark', lon: 8.2, lat: 49.03, inside: false },
     ],
     courses: [
-      { id: 'w3', type: 'gewaesser', name: 'Bach', lines: [[[8, 49.05], [8.1, 49.06]]] },
+      {
+        id: 'w3',
+        type: 'gewaesser',
+        name: 'Bach',
+        linesInside: [[[8, 49.05], [8.1, 49.06]]],
+        linesOutside: [[[8.1, 49.06], [8.2, 49.06]]],
+      },
+      {
+        id: 'w4',
+        type: 'gewaesser',
+        name: 'Fluss',
+        linesInside: [],
+        linesOutside: [[[8.15, 49], [8.15, 49.1]]],
+      },
     ],
     adminLevels: [
       {

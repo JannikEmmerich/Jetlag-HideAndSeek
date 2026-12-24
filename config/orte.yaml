@@ -132,11 +132,15 @@ ortstypen:
     name: Gewässer
     mehrzahl: Gewässer
     bezug: verlauf
-    puffer_km: 8
+    puffer_km: 10
     osm:
       - natural: water
         name: '*'
       - waterway: river
+    # Zierbrunnen, Klärbecken und Regenrückhaltebecken sind keine Gewässer zum Raten.
+    nicht:
+      - water: [fountain, wastewater, basin]
+      - amenity: [fountain, kneipp_water_cure]
 
   - id: kueste
     name: Küste

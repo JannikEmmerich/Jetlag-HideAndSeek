@@ -28,6 +28,11 @@ export function placeKey(place: { type: string; id: string }): string {
   return `${place.type}/${place.id}`;
 }
 
+/** false: liegt ganz im Umland */
+export function touchesArea(place: Place | Course): boolean {
+  return 'inside' in place ? place.inside : place.linesInside.length > 0;
+}
+
 /** Haltestelle, wie sie im Spiel zählt: nur mit Linien, die mitspielen. */
 export interface ActiveStation {
   id: string;
@@ -100,10 +105,23 @@ export function activePlaces(region: Region, edits: RegionEdits): Place[] {
   );
 }
 
-export function activeCourses(region: Region, edits: RegionEdits): Course[] {
+/** Verlauf, wie er im Spiel zählt: ohne Umland nur die Stücke im Gebiet. */
+export interface ActiveCourse {
+  id: string;
+  type: string;
+  name: string | null;
+  lines: LonLat[][];
+}
+
+export function activeCourses(region: Region, edits: RegionEdits): ActiveCourse[] {
   const removed = new Set(edits.placesOff);
   const typesOff = new Set(edits.placeTypesOff);
-  return region.courses.filter((c) => !typesOff.has(c.type) && !removed.has(placeKey(c)));
+  return region.courses.flatMap((course) => {
+    if (typesOff.has(course.type) || removed.has(placeKey(course))) return [];
+    const { id, type, name, linesInside, linesOutside } = course;
+    const lines = edits.placesOutside ? [...linesInside, ...linesOutside] : linesInside;
+    return lines.length > 0 ? [{ id, type, name, lines }] : [];
+  });
 }
 
 export function activeAdminLevels(region: Region, edits: RegionEdits): AdminLevelInfo[] {

@@ -139,12 +139,15 @@ describe('Pufferprüfung', () => {
     ]);
   });
 
-  test('endet der Auszug zu früh, steht das dabei', async () => {
-    const world = new World([place(at(0), 'Mitte')], 3.7);
+  test.each([
+    [3.7, 'reicht nur etwa 3 km über das Gebiet hinaus'],
+    [0.4, 'endet etwa am Rand des Gebiets'],
+  ])('endet der Auszug nach %s km, steht das dabei', async (coverage, text) => {
+    const world = new World([place(at(0), 'Mitte')], coverage);
     const { placeTypes, notes } = await importPlaces(world, [museum(15)], area);
-    expect(placeTypes[0]).toMatchObject({ bufferKm: 3.7, complete: false });
+    expect(placeTypes[0]).toMatchObject({ bufferKm: coverage, complete: false });
     expect(notes[0].kind).toBe('warning');
-    expect(notes[0].text).toContain('reicht nur etwa 3 km über das Gebiet hinaus');
+    expect(notes[0].text).toContain(text);
   });
 
   test('der nächste Ort ist überall derselbe, als wären alle Orte der Welt geladen', async () => {
@@ -228,7 +231,8 @@ describe('Verläufe', () => {
     expect(courses).toHaveLength(1);
     expect(placeTypes[0]).toMatchObject({ reference: 'course', complete: true });
     const { bufferKm } = placeTypes[0];
-    const lons = courses[0].lines.flat().map((p) => p[0]);
+    const { linesInside, linesOutside } = courses[0];
+    const lons = [...linesInside, ...linesOutside].flat().map((p) => p[0]);
     expect(Math.min(...lons)).toBeLessThan(area.bbox[0]);
     expect(distance([Math.min(...lons), 49], [area.bbox[0], 49])).toBeLessThan(
       (bufferKm + 1) * 1000,
@@ -242,6 +246,46 @@ describe('Verläufe', () => {
     const next = flow([at(1000), at(2000)], 'Pfinz');
     const { courses } = await importPlaces(new World([first, again, next]), [river], area);
     expect(courses).toHaveLength(1);
-    expect(courses[0].lines).toHaveLength(2);
+    expect(courses[0].linesInside).toHaveLength(2);
+    expect(courses[0].linesOutside).toEqual([]);
+  });
+
+  test('am Rand des Gebiets wird geteilt, die Stücke hängen aneinander', async () => {
+    // at() misst von der Mitte des Gebiets aus. Bis zum Ostrand sind es gut 3,6 km.
+    const { courses } = await importPlaces(
+      new World([flow([at(-1000), at(9000), at(9000, 500), at(-1000, 500)], 'Alb')]),
+      [river],
+      area,
+    );
+    const { linesInside, linesOutside } = courses[0];
+    expect(linesInside).toHaveLength(2);
+    expect(linesOutside).toHaveLength(1);
+    const [there, back] = linesInside;
+    expect(there.at(-1)).toEqual(linesOutside[0][0]);
+    expect(back[0]).toEqual(linesOutside[0].at(-1));
+    for (const [lon] of [...there, ...back]) {
+      expect(lon).toBeLessThan(area.bbox[2] + 0.0015);
+    }
+    expect(distance(there.at(-1)!, [area.bbox[2], 49])).toBeGreaterThan(90);
+    expect(distance(there.at(-1)!, [area.bbox[2], 49])).toBeLessThan(110);
+  });
+
+  test('ein Teich bleibt erhalten, auch wenn er kleiner ist als die Vereinfachung', async () => {
+    const pond = flow([at(0), at(3), at(3, 3), at(0, 3), at(0)], 'Froschteich');
+    const { courses } = await importPlaces(new World([pond]), [river], area);
+    expect(courses.map((c) => [c.name, c.linesInside.length])).toEqual([['Froschteich', 1]]);
+  });
+
+  test('ein Grenzfluss zählt zum Gebiet, auch wenn er knapp daneben fließt', async () => {
+    const [, south, east, north] = area.bbox;
+    const beside = (metres: number) => {
+      const lon = east + metres / 73_000;
+      return flow([[lon, south], [lon, (south + north) / 2], [lon, north]], `Fluss ${metres}`);
+    };
+    const { courses } = await importPlaces(new World([beside(60), beside(400)]), [river], area);
+    expect(courses.map((c) => [c.name, c.linesInside.length, c.linesOutside.length])).toEqual([
+      ['Fluss 60', 1, 0],
+      ['Fluss 400', 0, 1],
+    ]);
   });
 });

@@ -137,7 +137,8 @@ describe('beide Quellen liefern dasselbe', () => {
       const names = (r: Region) => r.places.filter((p) => p.type === type).map((p) => p.id).sort();
       expect(names(overpass), type).toEqual(names(extract));
     }
-    const rivers = (r: Region) => r.courses.map((c) => [c.name, c.lines.length]);
+    const rivers = (r: Region) =>
+      r.courses.map((c) => [c.name, c.linesInside.length, c.linesOutside.length]);
     expect(rivers(overpass)).toEqual(rivers(extract));
   });
 
