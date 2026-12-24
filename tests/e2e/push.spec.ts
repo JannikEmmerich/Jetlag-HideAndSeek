@@ -188,4 +188,8 @@ test('Frage, Antwort und Fluch melden sich bei der Gegenseite, ohne ihren Inhalt
   const screen = JSON.stringify([await shown(anna), app.push.delivered]);
   expect(screen).toContain('Neuer Fluch');
   expect(screen).not.toMatch(/Nein|Anger|Bahnhof|Umkreis|Autos/);
+
+  // Bleibt die App offen, reicht der nächste Handgriff darin, und die Nachrichten sind weg.
+  await button(anna, 'Menü').click();
+  await expect.poll(() => shown(anna)).toEqual([]);
 });
