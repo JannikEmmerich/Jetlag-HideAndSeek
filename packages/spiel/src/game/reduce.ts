@@ -379,11 +379,11 @@ function resultOf({ round, teams }: GameState): Result[] {
 
 /** Zurück in die Lobby. Eine Pause endet, und ohne Runde muss niemand mehr bestätigen. */
 function withoutRound(state: GameState, at: number): GameState {
-  return {
+  return withoutEmptyTeams({
     ...resumed(state, at),
     round: null,
     players: state.players.map((p) => ({ ...p, team: p.request ?? p.team, request: null })),
-  };
+  });
 }
 
 function resumed(state: GameState, at: number): GameState {
