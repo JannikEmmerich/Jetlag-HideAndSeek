@@ -5,4 +5,5 @@ export * from './reduce.ts';
 export * from './rules.ts';
 export * from './settings.ts';
 export * from './state.ts';
+export * from './team-colours.ts';
 export * from './views.ts';

@@ -1,4 +1,5 @@
 import type {
+  AccessInfo,
   AppInfo,
   GameSummary,
   ImportRequest,
@@ -106,6 +107,8 @@ export const api = {
 
   joinInfo: (code: string) => json<JoinInfo>('GET', `/api/join/${code}`),
   join: (request: JoinRequest) => json<JoinResult>('POST', '/api/join', request),
+  access: async (key: string) =>
+    (await send('GET', '/api/play/access', undefined, key)).json() as Promise<AccessInfo>,
   /** Gebietsdaten für Mitspielende. Die Adresse steht für genau einen Inhalt. */
   playData: (path: string, key: string) => send('GET', `/api/play/${path}`, undefined, key),
 };

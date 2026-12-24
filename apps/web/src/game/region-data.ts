@@ -12,15 +12,23 @@ export interface PlayedRegion {
 const CACHE = 'gebiet';
 const loaded = new Map<string, Promise<unknown>>();
 
-export function usePlayedRegion({ region, edits }: MapVersion, key: string): [Loadable<PlayedRegion>, () => void] {
-  return useLoad(
-    useCallback(async () => {
-      const paths = [`region/${region}`, `edits/${edits}`];
-      const [data, own] = await Promise.all(paths.map((path) => once(path, key)));
-      void dropOthers(paths);
-      return { region: data as Region, edits: own as RegionEdits };
-    }, [region, edits, key]),
-  );
+export function usePlayedRegion(
+  { region, edits }: MapVersion,
+  key: string,
+): [Loadable<PlayedRegion>, () => void] {
+  return useLoad(useCallback(() => load(region, edits, key), [region, edits, key]));
+}
+
+/** Holt die Daten schon in der Lobby aufs Handy, solange das Netz noch gut ist. */
+export function preloadRegion(region: string, edits: string, key: string): void {
+  load(region, edits, key).catch(() => {});
+}
+
+async function load(region: string, edits: string, key: string): Promise<PlayedRegion> {
+  const paths = [`region/${region}`, `edits/${edits}`];
+  const [data, own] = await Promise.all(paths.map((path) => once(path, key)));
+  void dropOthers(paths);
+  return { region: data as Region, edits: own as RegionEdits };
 }
 
 function once(path: string, key: string): Promise<unknown> {

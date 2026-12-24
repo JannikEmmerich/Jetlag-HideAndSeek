@@ -226,6 +226,9 @@ export class GameConnection {
         break;
       }
       case 'bye':
+        // Auf „Spiel verlassen“ kommt keine andere Antwort mehr.
+        this.finish((entry) => entry.action.type === 'leave', true);
+        this.finish(() => true, false);
         this.change({ ended: message.reason, online: false });
         this.disconnect();
         break;

@@ -1,4 +1,4 @@
-import type { Line, LonLat, Region } from '@app/spiel';
+import { TEAM_COLOURS, type Line, type LonLat, type Region, type Team } from '@app/spiel';
 
 const integer = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 0 });
 const oneDigit = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 1 });
@@ -49,6 +49,24 @@ export function osmUrl(id: string): string {
   return `https://www.openstreetmap.org/${OSM_TYPES[id[0]]}/${id.slice(1)}`;
 }
 
+/** Dauer als „23:41“ oder „1:05:09“ */
+export function formatDuration(ms: number, round: (value: number) => number = Math.floor): string {
+  const total = Math.max(0, round(ms / 1000));
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor((total % 3600) / 60);
+  const seconds = String(total % 60).padStart(2, '0');
+  return hours > 0 ? `${hours}:${String(minutes).padStart(2, '0')}:${seconds}` : `${minutes}:${seconds}`;
+}
+
+/** Alter in Worten, zum Beispiel „vor 40 s“ */
+export function formatAge(ms: number): string {
+  const seconds = Math.max(0, Math.round(ms / 1000));
+  if (seconds < 5) return 'gerade eben';
+  if (seconds < 90) return `vor ${seconds} s`;
+  const minutes = Math.round(seconds / 60);
+  return minutes < 90 ? `vor ${minutes} min` : `vor ${Math.round(minutes / 60)} h`;
+}
+
 /** Entfernung in Metern oder ab einem Kilometer in Kilometern */
 export function formatDistance(meters: number): string {
   if (meters < 1000) return `${formatNumber(meters < 100 ? meters : Math.round(meters / 10) * 10)}${NBSP}m`;
@@ -71,4 +89,13 @@ export function formatDirection(from: LonLat, to: LonLat): string {
   const east = (to[0] - from[0]) * Math.cos((from[1] * Math.PI) / 180);
   const north = to[1] - from[1];
   return DIRECTIONS[(Math.round(Math.atan2(east, north) / (Math.PI / 4)) + 8) % 8];
+}
+
+/** Der Spielcode in zwei Hälften, so liest er sich leichter vor. */
+export function formatCode(code: string): string {
+  return `${code.slice(0, 3)} ${code.slice(3)}`;
+}
+
+export function teamColour(team: Pick<Team, 'colour'>): string {
+  return TEAM_COLOURS[team.colour].hex;
 }

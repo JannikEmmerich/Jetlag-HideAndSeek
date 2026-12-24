@@ -10,7 +10,7 @@ import type { GameSettings, GameSize } from './settings.ts';
 export interface Team {
   id: string;
   name: string;
-  /** Platz in der Farbpalette der Oberfläche */
+  /** Platz in TEAM_COLOURS */
   colour: number;
 }
 

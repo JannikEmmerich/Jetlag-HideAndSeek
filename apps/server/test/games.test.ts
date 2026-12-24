@@ -391,6 +391,16 @@ describe('Standorte', () => {
   });
 });
 
+describe('Persönlicher Link', () => {
+  test('sagt nur, wem er gehört', async () => {
+    const { keys, code } = await round();
+    const answer = await server.fetch('/api/play/access', { key: keys.cem });
+    expect(JSON.parse(answer.body)).toEqual({ name: 'Cem', code, region: 'Testdorf' });
+    expect((await server.fetch('/api/play/access', { key: 'falsch' })).status).toBe(403);
+    expect((await server.fetch('/api/play/access')).status).toBe(403);
+  });
+});
+
 describe('Gebietsdaten', () => {
   test('bekommt nur, wer mitspielt, und nur das Gebiet dieses Spiels', async () => {
     const { keys, ben } = await lobby();

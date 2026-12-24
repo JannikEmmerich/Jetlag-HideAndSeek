@@ -27,7 +27,7 @@ export type GameEvent =
   | { type: 'playerLeft'; player: string }
   | { type: 'hostAdded'; player: string }
   | { type: 'teamAdded'; team: Team }
-  | { type: 'teamRenamed'; team: string; name: string }
+  | { type: 'teamRenamed'; team: string; name: string; colour: number }
   | { type: 'teamJoined'; player: string; team: string }
   | { type: 'teamRequested'; player: string; team: string }
   | { type: 'requestRefused'; player: string }

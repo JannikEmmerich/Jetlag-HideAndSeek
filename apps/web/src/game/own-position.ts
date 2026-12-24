@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { gameTimeIn, type LonLat, type Position } from '@app/spiel';
+import { gameTimeIn, type GameView, type LonLat, type Position } from '@app/spiel';
 import { readJson, windowStorage, writeJson } from '../lib/storage.ts';
-import type { GameConnection, GameSnapshot } from './connection.ts';
+import type { GameConnection } from './connection.ts';
 import { positionOn, type Walk } from './walk.ts';
 
 /** Der eigene Standort: vom GPS, von Hand gesetzt oder im Testmodus simuliert. */
@@ -13,7 +13,7 @@ export interface OwnPosition {
   source: Position['source'];
   /** Warum gerade kein GPS da ist */
   problem: GpsProblem | null;
-  useGps: () => void;
+  backToGps: () => void;
   /** Steht ab jetzt hier. Im Testmodus geht die Figur dorthin. */
   setByHand: (position: LonLat) => void;
   /** Tempo der Figur im Testmodus in km/h. null: springt sofort. */
@@ -34,12 +34,11 @@ interface Stored {
 
 export function useOwnPosition(
   game: GameConnection,
-  { view }: GameSnapshot,
+  { testMode, role, clock }: GameView,
   accessKey: string,
 ): OwnPosition {
   const storageKey = `standort-${accessKey.slice(0, 12)}`;
-  const testMode = view?.testMode ?? false;
-  const active = view !== null && view.role !== 'lobby';
+  const active = role === 'hider' || role === 'seeker';
   const [state, setState] = useState<Stored>(() =>
     readJson<Stored>(windowStorage, storageKey, {
       source: testMode ? 'simulated' : 'gps',
@@ -56,31 +55,29 @@ export function useOwnPosition(
   const position = { gps: gps.position, manual: state.manual, simulated }[state.source];
   useSending(game, active ? position : null);
 
-  const clock = view?.clock;
-  const latest = useRef(position);
-  latest.current = position;
-  const setByHand = useCallback(
-    (to: LonLat) => {
-      if (!testMode || !clock) {
-        const manual: Position = { at: Math.round(game.now()), position: to, accuracyM: null, source: 'manual' };
-        change({ source: 'manual', manual });
-        return;
-      }
-      const from = latest.current?.position ?? to;
-      const since = gameTimeIn(clock, game.now());
-      setState((s) => ({ ...s, source: 'simulated', walk: { from, to, since, speedKmh: s.walkSpeed } }));
-    },
-    [game, testMode, clock, change],
-  );
+  /** Geht von der Stelle, an der die Figur gerade ist, zum Ziel. */
+  const walkTo = (to: LonLat, speedKmh: number | null): Walk => ({
+    from: position?.position ?? to,
+    to,
+    since: gameTimeIn(clock, game.now()),
+    speedKmh,
+  });
 
   return {
     position,
     source: state.source,
     problem: state.source === 'gps' ? gps.problem : null,
-    useGps: useCallback(() => change({ source: 'gps' }), [change]),
-    setByHand,
+    backToGps: () => change({ source: 'gps' }),
+    setByHand: (to) => {
+      if (testMode) change({ source: 'simulated', walk: walkTo(to, state.walkSpeed) });
+      else {
+        const at = Math.round(game.now());
+        change({ source: 'manual', manual: { at, position: to, accuracyM: null, source: 'manual' } });
+      }
+    },
     walkSpeed: state.walkSpeed,
-    setWalkSpeed: useCallback((walkSpeed: number | null) => change({ walkSpeed }), [change]),
+    setWalkSpeed: (walkSpeed) =>
+      change({ walkSpeed, walk: state.walk && walkTo(state.walk.to, walkSpeed) }),
   };
 }
 
