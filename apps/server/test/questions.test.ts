@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import sharp from 'sharp';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
-import type { Action, Topic } from '@app/spiel';
+import type { Action, GameSummary, Topic } from '@app/spiel';
 import {
   GameServer,
   MINUTE,
@@ -46,8 +46,8 @@ const HERE: [number, number] = [8.03, 49.03];
 
 const ask = (phone: Phone, topic: Topic) =>
   phone.do({ type: 'ask', round: 1, topic, position: HERE });
-const photosStored = () =>
-  (server.db.prepare('SELECT count(*) AS n FROM photos').get() as { n: number }).n;
+const stored = (table: string) =>
+  (server.db.prepare(`SELECT count(*) AS n FROM ${table}`).get() as { n: number }).n;
 
 describe('Fragen über den Server', () => {
   test('kommen auf allen Handys an und überstehen einen Neustart', async () => {
@@ -151,7 +151,7 @@ describe('Fotos', () => {
     expect(await errorOf(keys.anna)).toBe('Antworten kann nur das versteckte Team.');
     expect(await errorOf(keys.cem)).toBe('Diese Antwort passt nicht zur Frage.');
     expect((await server.sendPhoto('falsch', file)).status).toBe(403);
-    expect(photosStored()).toBe(0);
+    expect(stored('photos')).toBe(0);
   });
 
   test('kommt eines nach einem Funkloch doppelt an, zählt es einmal', async () => {
@@ -162,7 +162,7 @@ describe('Fotos', () => {
     for (let i = 0; i < 2; i++) {
       expect((await server.sendPhoto(keys.cem, file, { id })).body).toBe('{"error":null}');
     }
-    expect(photosStored()).toBe(1);
+    expect(stored('photos')).toBe(1);
     expect(anna.questions[0].corrections).toEqual([]);
   });
 
@@ -174,12 +174,23 @@ describe('Fotos', () => {
     await server.sendPhoto(keys.cem, await cameraPhoto(HERE), { type: 'correct' });
     const { photo: second } = anna.questions[0].answer as { photo: string };
     expect(second).not.toBe(first);
-    expect(photosStored()).toBe(1);
+    expect(stored('photos')).toBe(1);
     const status = async (id: string) =>
       (await server.fetch(`/api/play/photos/${id}`, { key: keys.anna })).status;
     expect([await status(first), await status(second)]).toEqual([404, 200]);
     await anna.do({ type: 'abortRound' });
-    expect(photosStored()).toBe(0);
+    expect(stored('photos')).toBe(0);
+  });
+
+  test('löscht der Host das Spiel, ist auch von Fragen und Fotos nichts mehr da', async () => {
+    const { keys, anna } = await searching();
+    await ask(anna, TREE);
+    await server.sendPhoto(keys.cem, await cameraPhoto(HERE));
+    const tables = ['photos', 'game_events', 'game_actions', 'game_keys'];
+    for (const table of tables) expect(stored(table)).toBeGreaterThan(0);
+    const [{ id }] = await server.asHost<GameSummary[]>('/api/games');
+    await server.asHost(`/api/games/${id}`, { method: 'DELETE' });
+    for (const table of tables) expect(stored(table)).toBe(0);
   });
 
   test('was kein Foto ist, wird erklärt', async () => {
