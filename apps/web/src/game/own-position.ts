@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { gameTimeIn, type GameView, type LonLat, type Position } from '@app/spiel';
 import { readJson, windowStorage, writeJson } from '../lib/storage.ts';
 import type { GameConnection } from './connection.ts';
+import TickWorker from './tick-worker.ts?worker&inline';
 import { positionOn, type Walk } from './walk.ts';
 
 /** Der eigene Standort: vom GPS, von Hand gesetzt oder im Testmodus simuliert. */
@@ -30,7 +31,8 @@ export interface OwnPosition {
 export const FRESH_MS = 15_000;
 /** So oft geht der Standort an die anderen. */
 const SEND_EVERY_MS = 10_000;
-const SIMULATE_EVERY_MS = 1_000;
+/** Simulierte Standorte kommen öfter, damit sich im Zeitraffer etwas bewegt. */
+const SEND_SIMULATED_EVERY_MS = 2_000;
 
 interface Stored {
   source: Position['source'];
@@ -178,8 +180,10 @@ function useSimulation(game: GameConnection, walk: Walk | null): Position | null
       });
     };
     update();
-    const timer = setInterval(update, SIMULATE_EVERY_MS);
-    return () => clearInterval(timer);
+    // Am Rechner verdeckt oft ein Fenster das andere. Die Figur darin soll trotzdem weitergehen.
+    const ticks = new TickWorker();
+    ticks.onmessage = update;
+    return () => ticks.terminate();
   }, [game, walk]);
   return walk ? position : null;
 }
@@ -190,7 +194,7 @@ function useSending(game: GameConnection, position: Position | null): void {
   useEffect(() => {
     if (!position) return;
     const last = sent.current;
-    const interval = position.source === 'simulated' ? 2 * SIMULATE_EVERY_MS : SEND_EVERY_MS;
+    const interval = position.source === 'simulated' ? SEND_SIMULATED_EVERY_MS : SEND_EVERY_MS;
     if (last?.source === position.source && position.source !== 'manual') {
       // Etwas Spielraum, sonst fiele jede zweite Ortung knapp durch.
       if (position.at - last.at < interval - 500) return;
