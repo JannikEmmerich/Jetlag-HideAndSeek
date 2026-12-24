@@ -1,18 +1,22 @@
 import type { GameEvent } from './events.ts';
+import type { PushMessage } from './push.ts';
 import { roleOf, type GameState } from './state.ts';
 
 /**
  * Push-Nachrichten. Sie nennen immer nur das Ereignis und nie, was darin steht: Die Texte
  * sind fest und bekommen nichts aus dem Spielstand. Was es genau ist, zeigt die App.
  */
-export interface Notice {
+export interface Notice extends PushMessage {
   /** Personen, die sie bekommen */
   to: string[];
-  title: string;
-  body: string;
 }
 
 type Receiver = 'hiders' | 'seekers' | 'everyone';
+
+/** Was zusammengehört, hat dieselbe Kennung. So widersprechen sich zwei Nachrichten nie. */
+type Tag = 'runde' | 'frage' | 'antwort' | 'fluch' | 'endphase' | 'gefunden' | 'pause';
+
+type Text = [receiver: Receiver, tag: Tag, title: string, body: string];
 
 /**
  * `state`: der Stand vor dem Ereignis. `by`: Wer es ausgelöst hat, weiß schon Bescheid. null:
@@ -20,69 +24,62 @@ type Receiver = 'hiders' | 'seekers' | 'everyone';
  */
 export function noticeFor(event: GameEvent, state: GameState, by: string | null): Notice | null {
   const text = textFor(event, state);
-  if (!text) return null;
-  const [receiver, title, body] = text;
-  return { to: receivers(state, receiver).filter((id) => id !== by), title, body };
+  return text && notice(state, text, by);
 }
 
 /** Der Hinweis auf die Endphase ist kein Ereignis im Spiel. Er kommt aus den Standorten. */
 export function approachNotice(state: GameState): Notice {
-  return {
-    to: receivers(state, 'hiders'),
-    title: 'Endphase möglich',
-    body: 'Die Suchenden sind da. Mehr steht in der App.',
-  };
+  const body = 'Die Suchenden sind da. Mehr steht in der App.';
+  return notice(state, ['hiders', 'endphase', 'Endphase möglich', body], null);
 }
 
-function textFor(
-  event: GameEvent,
-  { round }: GameState,
-): [receiver: Receiver, title: string, body: string] | null {
+function notice(state: GameState, [receiver, tag, title, body]: Text, by: string | null): Notice {
+  const role = receiver === 'hiders' ? 'hider' : 'seeker';
+  const to = state.players
+    .filter((p) => receiver === 'everyone' || roleOf(state, p) === role)
+    .map((p) => p.id);
+  return { to: to.filter((id) => id !== by), title, body, tag };
+}
+
+function textFor(event: GameEvent, { round }: GameState): Text | null {
   switch (event.type) {
     case 'roundStarted':
-      return ['everyone', 'Die Runde beginnt', 'Die Versteckzeit läuft.'];
+      return ['everyone', 'runde', 'Die Runde beginnt', 'Die Versteckzeit läuft.'];
     case 'searchStarted':
       return round?.phase === 'moving'
-        ? ['everyone', 'Der Umzug ist vorbei', 'Die Suche geht weiter.']
-        : ['everyone', 'Die Versteckzeit ist um', 'Die Suche läuft.'];
-    case 'questionAsked':
-      return event.noPlace ? null : ['hiders', 'Neue Frage', 'Die Antwortzeit läuft.'];
-    case 'answerOverdue':
-      return ['hiders', 'Die Antwortzeit ist um', 'Eure Zeit steht, bis ihr antwortet.'];
-    case 'questionAnswered':
-      return ['seekers', 'Neue Antwort', 'Schaut in die App.'];
-    case 'questionRefused':
-      return ['seekers', 'Frage abgelehnt', 'Ihr könnt die nächste stellen.'];
-    case 'questionSwapped':
-      return ['seekers', 'Frage ausgetauscht', 'Schaut in der App, wie es weitergeht.'];
-    case 'curseSent':
-      return ['seekers', 'Neuer Fluch', 'Schaut in die App.'];
+        ? ['everyone', 'runde', 'Der Umzug ist vorbei', 'Die Suche geht weiter.']
+        : ['everyone', 'runde', 'Die Versteckzeit ist um', 'Die Suche läuft.'];
     case 'moveStarted':
-      return ['seekers', 'Das versteckte Team zieht um', 'Bleibt stehen, bis es weitergeht.'];
-    case 'endgameStarted':
-      return ['seekers', 'Die Endphase läuft', 'Das versteckte Team bleibt jetzt an einem Ort.'];
-    case 'endgameCancelled':
-      return ['seekers', 'Doch keine Endphase', 'Die Suche läuft weiter wie vorher.'];
-    case 'foundClaimed':
-      return ['everyone', 'Gefunden?', 'Schaut in die App und klärt, ob das stimmt.'];
-    case 'foundRejected':
-      return ['everyone', 'Doch nicht gefunden', 'Die Zeit läuft weiter.'];
-    case 'foundConfirmed':
-      return ['everyone', 'Gefunden!', 'Die Runde ist vorbei.'];
+      return ['seekers', 'runde', 'Das versteckte Team zieht um', 'Bleibt stehen, bis es weitergeht.'];
     case 'roundAborted':
-      return ['everyone', 'Runde abgebrochen', 'Schaut in die App.'];
+      return ['everyone', 'runde', 'Runde abgebrochen', 'Schaut in die App.'];
+    case 'questionAsked':
+      return event.noPlace ? null : ['hiders', 'frage', 'Neue Frage', 'Die Antwortzeit läuft.'];
+    case 'answerOverdue':
+      return ['hiders', 'frage', 'Die Antwortzeit ist um', 'Eure Zeit steht, bis ihr antwortet.'];
+    case 'questionAnswered':
+      return ['seekers', 'antwort', 'Neue Antwort', 'Schaut in die App.'];
+    case 'questionRefused':
+      return ['seekers', 'antwort', 'Frage abgelehnt', 'Ihr könnt die nächste stellen.'];
+    case 'questionSwapped':
+      return ['seekers', 'antwort', 'Frage ausgetauscht', 'Wie es weitergeht, steht in der App.'];
+    case 'curseSent':
+      return ['seekers', 'fluch', 'Neuer Fluch', 'Schaut in die App.'];
+    case 'endgameStarted':
+      return ['seekers', 'endphase', 'Die Endphase läuft', 'Das versteckte Team bleibt jetzt stehen.'];
+    case 'endgameCancelled':
+      return ['seekers', 'endphase', 'Doch keine Endphase', 'Die Suche läuft weiter wie vorher.'];
+    case 'foundClaimed':
+      return ['everyone', 'gefunden', 'Gefunden?', 'Klärt in der App, ob das stimmt.'];
+    case 'foundRejected':
+      return ['everyone', 'gefunden', 'Doch nicht gefunden', 'Die Zeit läuft weiter.'];
+    case 'foundConfirmed':
+      return ['everyone', 'gefunden', 'Gefunden!', 'Die Runde ist vorbei.'];
     case 'paused':
-      return ['everyone', 'Pause', 'Alle Uhren stehen.'];
+      return ['everyone', 'pause', 'Pause', 'Alle Uhren stehen.'];
     case 'resumed':
-      return ['everyone', 'Weiter geht’s', 'Die Pause ist vorbei.'];
+      return ['everyone', 'pause', 'Weiter geht’s', 'Die Pause ist vorbei.'];
     default:
       return null;
   }
-}
-
-function receivers(state: GameState, receiver: Receiver): string[] {
-  const role = receiver === 'hiders' ? 'hider' : 'seeker';
-  return state.players
-    .filter((p) => receiver === 'everyone' || roleOf(state, p) === role)
-    .map((p) => p.id);
 }

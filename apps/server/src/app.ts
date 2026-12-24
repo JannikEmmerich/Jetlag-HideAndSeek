@@ -30,6 +30,7 @@ import { HttpError, parseInput } from './http-error.ts';
 import { createJob, ImportRunner, listExtracts } from './imports.ts';
 import { addInstallRoutes, lanAddress } from './install.ts';
 import { Nominatim } from './nominatim.ts';
+import { post, PushSender, type Post } from './push.ts';
 import { RegionStore } from './regions.ts';
 import { systemTime, type Time } from './time.ts';
 
@@ -42,9 +43,10 @@ export interface AppOptions {
   /** Gebautes Import-Skript */
   scriptFile?: string;
   logger?: boolean;
-  /** Nur Tests geben Uhr und Zufall selbst vor. */
+  /** Nur Tests geben Uhr, Zufall und den Weg zu den Push-Diensten selbst vor. */
   time?: Time;
   random?: (size: number) => Buffer;
+  sendPush?: Post;
 }
 
 const HOST_COOKIE = 'host';
@@ -69,9 +71,11 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   const nominatim = env.nominatimUrl
     ? new Nominatim({ url: env.nominatimUrl, userAgent: env.userAgent, db })
     : null;
+  const push = new PushSender({ db, time, random, post: options.sendPush ?? post });
   const hub = new GameHub({
     db,
     regions,
+    push,
     sizes: config.sizes,
     time,
     random,
@@ -161,6 +165,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
     host: isHost(request),
     mapStyle: env.mapStyle,
     sizes: config.sizes,
+    pushKey: push.publicKey,
     lanOrigin: lanOrigin(request),
   }));
 

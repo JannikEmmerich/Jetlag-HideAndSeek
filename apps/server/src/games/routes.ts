@@ -4,6 +4,7 @@ import {
   joinRequestSchema,
   newGameSchema,
   photoRequestSchema,
+  pushTargetSchema,
   type AccessInfo,
   type JoinInfo,
   type JoinResult,
@@ -119,6 +120,31 @@ export function addPlayerRoutes(app: FastifyInstance, options: PlayerRouteOption
       return { error: game.actWithPhoto(player, wanted, photo) };
     },
   );
+
+  // Wohin Push-Nachrichten für dieses Gerät gehen. Die App meldet das bei jedem Start.
+  app.post('/api/play/push', (request) => {
+    const target = parseInput(pushTargetSchema, request.body);
+    const { game, player } = accessOf(request);
+    const contact = `https://${request.host}`;
+    if (!URL.canParse(contact)) throw new HttpError(400, 'Die Adresse der App ist ungültig.');
+    hub.notifier.subscribe(game.id, player, { ...target, contact });
+    return { ok: true };
+  });
+
+  const deviceSchema = pushTargetSchema.pick({ endpoint: true });
+
+  app.delete('/api/play/push', (request) => {
+    const { endpoint } = parseInput(deviceSchema, request.body);
+    const { game, player } = accessOf(request);
+    hub.notifier.unsubscribe(game.id, player, endpoint);
+    return { ok: true };
+  });
+
+  app.post('/api/play/push/test', async (request): Promise<{ error: string | null }> => {
+    const { endpoint } = parseInput(deviceSchema, request.body);
+    const { game, player } = accessOf(request);
+    return { error: await hub.notifier.test(game.id, player, endpoint) };
+  });
 
   app.get('/api/play/photos/:photo', (request, reply) => {
     const { photo } = parseInput(z.object({ photo: z.string() }), request.params);

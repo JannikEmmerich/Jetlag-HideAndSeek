@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import {
-  type GameSummary,
+  type GameList,
   type JoinInfo,
   type JoinRequest,
   type JoinResult,
@@ -9,16 +9,17 @@ import {
 } from '@app/spiel';
 import type { Db } from '../db.ts';
 import { HttpError } from '../http-error.ts';
+import type { PushSender } from '../push.ts';
 import type { RegionStore } from '../regions.ts';
 import type { Time } from '../time.ts';
 import { Game, type GameParts } from './game.ts';
+import { Notifier } from './notifier.ts';
 import { GameStore } from './store.ts';
-
-const HOUR_MS = 60 * 60 * 1000;
 
 export interface HubOptions {
   db: Db;
   regions: RegionStore;
+  push: PushSender;
   sizes: SizeDefaults;
   time: Time;
   /** Zufallsbytes für Kennungen, Spielcodes und Schlüssel */
@@ -28,28 +29,39 @@ export interface HubOptions {
 
 /** Alle Spiele auf diesem Server. Sie laufen auch weiter, wenn gerade kein Handy verbunden ist. */
 export class GameHub {
+  readonly notifier: Notifier;
   private readonly options: HubOptions;
   private readonly parts: GameParts;
   private readonly games = new Map<string, Game>();
-  private cancelCleanup = () => {};
 
   constructor(options: HubOptions) {
-    const { db, regions, time, random } = options;
+    const { db, regions, push, time, random, onError } = options;
+    const store = new GameStore(db);
     this.options = options;
-    this.parts = { store: new GameStore(db), regions, time, random };
-    for (const stored of this.parts.store.all()) {
+    this.notifier = new Notifier(store, push, onError);
+    this.parts = {
+      store,
+      regions,
+      time,
+      random,
+      notify: (game, notice) => this.notifier.notify(game, notice),
+      expire: (game) => this.expire(game),
+    };
+    for (const stored of store.all()) {
       try {
-        this.games.set(stored.id, new Game(stored, this.parts));
+        const game = new Game(stored, this.parts);
+        this.games.set(stored.id, game);
+        game.update();
       } catch (error) {
         // Ein beschädigtes Spiel soll die anderen nicht aufhalten.
-        options.onError(`Das Spiel ${stored.id} lässt sich nicht laden: ${String(error)}`);
+        this.games.delete(stored.id);
+        onError(`Das Spiel ${stored.id} lässt sich nicht laden: ${String(error)}`);
       }
     }
-    this.cleanUp();
   }
 
-  list(): GameSummary[] {
-    return [...this.games.values()]
+  list(): GameList {
+    const games = [...this.games.values()]
       .sort((a, b) => b.createdAt - a.createdAt)
       .map(({ id, createdAt, state }) => ({
         id,
@@ -60,7 +72,9 @@ export class GameHub {
         createdAt: new Date(createdAt).toISOString(),
         players: state.players.length,
         phase: state.round?.phase ?? null,
+        ended: state.endedAt !== null,
       }));
+    return { games, finished: this.parts.store.finished() };
   }
 
   /** Legt ein Spiel an und nimmt den Host als erste Person auf. */
@@ -84,11 +98,9 @@ export class GameHub {
     return { code, key };
   }
 
+  /** Löscht ein Spiel auf Wunsch des Hosts, auch wenn davon nur noch die Zeiten da sind. */
   remove(id: string): void {
-    const game = this.games.get(id);
-    this.parts.store.remove(id);
-    this.games.delete(id);
-    game?.close('unknown');
+    this.forget(id, () => this.parts.store.removeFinished(id));
   }
 
   joinInfo(code: string): JoinInfo {
@@ -102,6 +114,7 @@ export class GameHub {
         members: state.players.filter((p) => p.team === team.id).map((p) => p.name),
       })),
       hidingTeam: state.round?.hidingTeam ?? null,
+      ended: state.endedAt !== null,
     };
   }
 
@@ -118,8 +131,39 @@ export class GameHub {
   }
 
   close(): void {
-    this.cancelCleanup();
     for (const game of this.games.values()) game.close();
+    this.options.push.close();
+  }
+
+  /** Einen Tag nach dem Ende bleiben von einem Spiel nur Teamnamen und Zeiten. */
+  private expire({ id, state }: Game): void {
+    const { results, map, endedAt } = state;
+    this.forget(id, () => {
+      if (results.length === 0) return;
+      this.parts.store.addFinished({
+        id,
+        region: map.name,
+        endedAt: new Date(endedAt!).toISOString(),
+        results: results.map(({ round, team, timeMs, bonusMinutes }) => ({
+          round,
+          team,
+          timeMs,
+          bonusMinutes,
+        })),
+      });
+    });
+  }
+
+  private forget(id: string, alongside: () => void): void {
+    const { store } = this.parts;
+    const game = this.games.get(id);
+    store.atomic(() => {
+      store.remove(id);
+      alongside();
+    });
+    store.tidyUp();
+    this.games.delete(id);
+    game?.close('unknown');
   }
 
   private byCode(code: string): Game {
@@ -144,14 +188,6 @@ export class GameHub {
       const code = String(number).padStart(6, '0');
       if (this.parts.store.idByCode(code) === null) return code;
     }
-  }
-
-  /** Löscht jede Stunde Standorte, die zu alt geworden sind. */
-  private cleanUp(): void {
-    this.cancelCleanup = this.options.time.after(HOUR_MS, () => {
-      for (const game of this.games.values()) game.update();
-      this.cleanUp();
-    });
   }
 }
 

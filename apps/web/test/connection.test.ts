@@ -147,7 +147,7 @@ describe('Verbindung', () => {
     await online(ben);
     await server.stop();
     await offline(ben);
-    server = await GameServer.start(directory, time);
+    server = await GameServer.start(directory, server.surroundings);
     await startRound();
     await online(ben);
     expect(ben.getSnapshot().view!.role).toBe('seeker');

@@ -2,7 +2,14 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
-import { elapsed, gameTimeIn, type GameSummary, type JoinInfo, type Region, type RegionEdits } from '@app/spiel';
+import {
+  elapsed,
+  gameTimeIn,
+  type GameList,
+  type JoinInfo,
+  type Region,
+  type RegionEdits,
+} from '@app/spiel';
 import {
   GameServer,
   HOUR,
@@ -25,13 +32,6 @@ afterEach(async () => {
   await server.stop();
   rmSync(directory, { recursive: true });
 });
-
-/** Beendet den Server und startet ihn nach einer Weile auf denselben Daten neu. */
-async function restart(after = 0): Promise<void> {
-  await server.stop();
-  time.advance(after);
-  server = await GameServer.start(directory, time);
-}
 
 interface Setup {
   code: string;
@@ -123,7 +123,8 @@ describe('Beitritt', () => {
     for (const [method, path] of [['GET', '/api/games'], ['POST', '/api/games'], ['DELETE', '/api/games/x']]) {
       expect((await server.fetch(path, { method })).status).toBe(401);
     }
-    const [game] = await server.asHost<GameSummary[]>('/api/games');
+    const { games: [game], finished } = await server.asHost<GameList>('/api/games');
+    expect(finished).toEqual([]);
     expect(game).toEqual({
       id: expect.any(String) as string,
       code,
@@ -133,11 +134,12 @@ describe('Beitritt', () => {
       createdAt: '2026-12-28T09:00:00.000Z',
       players: 4,
       phase: 'hiding',
+      ended: false,
     });
     await server.asHost(`/api/games/${game.id}`, { method: 'DELETE' });
     await cem.closed;
     expect(cem.goodbye).toBe('unknown');
-    expect(await server.asHost('/api/games')).toEqual([]);
+    expect(await server.asHost('/api/games')).toEqual({ games: [], finished: [] });
     expect((await server.fetch(`/api/join/${code}`)).status).toBe(404);
   });
 });
@@ -193,7 +195,7 @@ describe('Aktionen', () => {
     expect(await anna.do({ type: 'resume' })).toBeNull();
     expect(await ben.do({ type: 'pause' }, { id })).toBeNull();
     expect(ben.view.paused).toBeNull();
-    await restart();
+    server = await server.restart();
     const again = await server.connect(keys.ben);
     expect(await again.do({ type: 'pause' }, { id })).toBeNull();
     expect(again.view.paused).toBeNull();
@@ -249,7 +251,7 @@ describe('Runde', () => {
     const started = time.now();
     await cem.choose('n2');
     await server.pass(25 * MINUTE);
-    await restart(20 * MINUTE);
+    server = await server.restart(20 * MINUTE);
     const last = server.db.prepare('SELECT at, event FROM game_events ORDER BY seq DESC').get();
     expect(last).toEqual({ at: started + 30 * MINUTE, event: '{"type":"searchStarted"}' });
     const [anna, dora] = [await server.connect(keys.anna), await server.connect(keys.dora)];
@@ -264,7 +266,7 @@ describe('Runde', () => {
     const { keys, ben } = await round();
     await server.pass(10 * MINUTE);
     await ben.do({ type: 'pause' });
-    await restart(5 * HOUR);
+    server = await server.restart(5 * HOUR);
     const anna = await server.connect(keys.anna);
     expect(anna.view.paused).toEqual({ by: 'p2' });
     await anna.do({ type: 'resume' });
@@ -368,7 +370,7 @@ describe('Standorte', () => {
     const { keys, ben } = await round();
     await ben.moveTo(8.03, 49.03);
     await ben.close();
-    await restart(10 * MINUTE);
+    server = await server.restart(10 * MINUTE);
     const anna = await server.connect(keys.anna);
     expect(time.now() - anna.positions.get('p2')!.at).toBe(10 * MINUTE);
   });
@@ -404,9 +406,9 @@ describe('Standorte', () => {
     await anna.do({ type: 'startRound', team: 't2' });
     await ben.moveTo(8.03, 49.03);
     for (const phone of [...server.phones]) await phone.close();
-    time.advance(23 * HOUR);
+    time.advance(24 * HOUR - 1);
     expect(stored()).toEqual(['p2']);
-    time.advance(2 * HOUR);
+    time.advance(1);
     expect(stored()).toEqual([]);
   });
 });
@@ -467,7 +469,7 @@ describe('Gebietsdaten', () => {
     const refused = await remove();
     expect(refused.status).toBe(409);
     expect(refused.body).toContain(`Dieses Gebiet gehört zum Spiel ${code}.`);
-    const [{ id }] = await server.asHost<GameSummary[]>('/api/games');
+    const { games: [{ id }] } = await server.asHost<GameList>('/api/games');
     await server.asHost(`/api/games/${id}`, { method: 'DELETE' });
     expect((await remove()).status).toBe(200);
   });
