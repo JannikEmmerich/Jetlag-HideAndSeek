@@ -104,6 +104,7 @@ export function rowRegion(): Region {
     return { id, type, name, lon, lat, inside: true };
   };
   const [, border] = kmNorth(5);
+  const [, peak] = kmNorth(8);
   const [, start] = kmNorth(0);
   return tinyRegion({
     area,
@@ -147,7 +148,9 @@ export function rowRegion(): Region {
         coverage: 1,
         areas: [
           { id: 'r1', name: 'Süddorf', area: rectangle(7.5, 48.5, 8.5, border) },
-          { id: 'r2', name: 'Norddorf', area: rectangle(7.5, border, 8.5, 49.5) },
+          { id: 'r2', name: 'Norddorf', area: rectangle(7.5, border, 8.5, peak) },
+          // Die Grenze bei 8 km trennt zwei fremde Gemeinden. Für die Süddorfer zählt sie nicht.
+          { id: 'r5', name: 'Bergdorf', area: rectangle(7.5, peak, 8.5, 49.5) },
         ],
       },
       {
