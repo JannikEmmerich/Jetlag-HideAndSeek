@@ -30,6 +30,13 @@ describe('Nachrichten vom Handy', () => {
     expect(valid({ t: 'position', position: { ...position, at: 0 } })).toBe(false);
   });
 
+  test('zur Wahl stehen OSM-Haltestellen und solche, die der Host abgetrennt hat', () => {
+    const choice = (station: string) =>
+      actionSchema.safeParse({ type: 'chooseStation', round: 1, station }).success;
+    expect(['n1', 'w22', 'r333', 'x1'].map(choice)).toEqual([true, true, true, true]);
+    expect(['', 'x', 'park/w1', 'n1 '].map(choice)).toEqual([false, false, false, false]);
+  });
+
   test('Unbekanntes fällt durch', () => {
     expect(valid({ t: 'do', id: 'abcdefgh', madeAt: 1, action: { type: 'win' } })).toBe(false);
     expect(valid({ t: 'do', id: 'kurz', madeAt: 1, action: { type: 'pause' } })).toBe(false);

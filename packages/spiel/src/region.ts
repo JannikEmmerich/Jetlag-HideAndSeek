@@ -47,7 +47,7 @@ export const areaSchema = multiPolygon.superRefine((area, ctx) => {
 const text = z.string().max(300);
 const osmId = z.string().regex(/^[nwr]\d{1,18}$/, 'ist keine OSM-Kennung');
 /** Haltestellen, die der Host selbst abgetrennt hat, heißen x1, x2 und so weiter. */
-const stationId = z.string().regex(/^[nwrx]\d{1,18}$/, 'ist keine Haltestelle');
+export const stationIdSchema = z.string().regex(/^[nwrx]\d{1,18}$/, 'ist keine Haltestelle');
 
 export const regionNameSchema = z.string().trim().min(1, 'Der Name fehlt').max(80);
 export const stationNameSchema = z.string().trim().min(1, 'Der Name fehlt').max(120);
@@ -150,11 +150,11 @@ export const editsSchema = z.object({
   placesOutside: z.boolean(),
   // Die Felder ab hier fehlen, solange der Host keine Haltestelle nachgebessert hat.
   /** Haltestelle → Name, den der Host vergeben hat */
-  stationNames: z.record(stationId, stationNameSchema).optional(),
+  stationNames: z.record(stationIdSchema, stationNameSchema).optional(),
   /** Bahnsteig → Haltestelle, zu der er gehört, wenn es eine andere ist als beim Import */
-  stopsMoved: z.record(osmId, stationId).optional(),
+  stopsMoved: z.record(osmId, stationIdSchema).optional(),
   /** Auffällige Haltestellen, die der Host angesehen hat und so lassen will */
-  stationsChecked: z.array(stationId).max(50_000).optional(),
+  stationsChecked: z.array(stationIdSchema).max(50_000).optional(),
 });
 
 export type RegionEdits = z.infer<typeof editsSchema>;
