@@ -27,6 +27,9 @@ const MAX_FIELDS = 8_000;
 /** Spielraum für Rundungen, sonst reißt der Rand an der Ecke eines Felds ab. */
 const SLACK_M = 0.5;
 
+/** So genau liegen die gezeichneten Punkte auf dem Rand, als Anteil an der Größe eines Felds */
+const PRECISION = 1 / 50;
+
 /**
  * Zeichnet den Rand einer Fläche dort, wo `margin` null ist. Der Ausschnitt wird in Felder
  * geteilt, und nur wo der Rand verläuft, wird weiter unterteilt. In jedem Feld entsteht ein
@@ -40,7 +43,8 @@ export function drawArea(margin: Margin, window: Bbox): Drawing {
   ];
   const marginAt = (x: number, y: number) => margin(toVec(at(x, y)));
 
-  const { fields, size, diagonalM } = findBorder(marginAt, window);
+  const { fields, size, fieldM } = findBorder(marginAt, window);
+  const toleranceM = fieldM * PRECISION;
   const values = new Map<number, number>();
   const valueOf = (x: number, y: number) => {
     const key = y * (size + 1) + x;
@@ -68,8 +72,12 @@ export function drawArea(margin: Margin, window: Bbox): Drawing {
       const [bx, by] = corners[k];
       const key = 2 * (Math.min(ay, by) * (size + 1) + Math.min(ax, bx)) + (i % 2);
       if (!crossings.has(key)) {
-        const share = heights[i] / (heights[i] - heights[k]);
-        crossings.set(key, [(ax + (bx - ax) * share) / size, (ay + (by - ay) * share) / size]);
+        const pointAt = (share: number): [number, number] => [
+          (ax + (bx - ax) * share) / size,
+          (ay + (by - ay) * share) / size,
+        ];
+        const heightAt = (share: number) => marginAt(...pointAt(share));
+        crossings.set(key, pointAt(findZero(heightAt, heights[i], heights[k], toleranceM)));
       }
       (inside ? leaving : entering).push(key);
     }
@@ -86,7 +94,6 @@ export function drawArea(margin: Margin, window: Bbox): Drawing {
   const { closed, open } = trace(next, targets, crossings);
   const rings = [...closed, ...closeAlongEdge(open)];
   if (open.length === 0 && valueOf(0, 0) >= 0) rings.push([...CORNERS]);
-  const toleranceM = diagonalM / 50;
   const placed = (line: Path) => line.map(([x, y]) => at(x, y));
   return {
     area: polygonsOf(
@@ -98,12 +105,36 @@ export function drawArea(margin: Margin, window: Bbox): Drawing {
   };
 }
 
+/**
+ * Sucht zwischen zwei Ecken die Stelle, an der der Rand liegt, als Anteil am Weg. Meistens
+ * ändert sich der Abstand gleichmäßig, dann stimmt schon der erste Versuch. Verlaufen
+ * mehrere Ränder dicht nebeneinander, wird der Weg so lange halbiert, bis es passt.
+ */
+function findZero(
+  heightAt: (share: number) => number,
+  start: number,
+  end: number,
+  toleranceM: number,
+): number {
+  let share = start / (start - end);
+  let [from, to] = [0, 1];
+  for (let i = 0; i < 10; i++) {
+    const height = heightAt(share);
+    if (Math.abs(height) <= toleranceM) break;
+    if (height >= 0 === start >= 0) from = share;
+    else to = share;
+    share = (from + to) / 2;
+  }
+  return share;
+}
+
 /** Punkte im Ausschnitt, beide Koordinaten von 0 bis 1 */
 type Path = [x: number, y: number][];
 
 /** Ecken des Ausschnitts gegen den Uhrzeigersinn. Ihre Nummer ist ihre Stelle am Rand. */
 const CORNERS: Path = [[0, 0], [1, 0], [1, 1], [0, 1]];
 
+/** Felder, durch die der Rand läuft. `fieldM` ist ihre Diagonale. */
 function findBorder(marginAt: (x: number, y: number) => number, [west, south, east, north]: Bbox) {
   const degree = (EARTH_RADIUS_M * Math.PI) / 180;
   // Dort, wo der Ausschnitt am breitesten ist.
@@ -128,7 +159,7 @@ function findBorder(marginAt: (x: number, y: number) => number, [west, south, ea
     fields = finer;
     if (fields.length === 0) break;
   }
-  return { fields, size, diagonalM: windowM / size };
+  return { fields, size, fieldM: windowM / size };
 }
 
 /** Hängt die Stücke aneinander. Offen bleibt, was am Rand des Ausschnitts endet. */

@@ -185,7 +185,7 @@ describe.each(scales)('Maßstab %s', (scale) => {
         const { area } = random.dice.pick(outcomes);
         const drawing = drawArea(area!.margin, window);
         for (const line of drawing.lines) {
-          for (const p of line) expect(Math.abs(area!.margin(toVec(p)))).toBeLessThan(random.zoneM / 4);
+          for (const p of line) expect(Math.abs(area!.margin(toVec(p)))).toBeLessThan(random.zoneM / 20);
         }
         for (let i = 0; i < 50; i++) {
           const p: LonLat = [
@@ -193,7 +193,9 @@ describe.each(scales)('Maßstab %s', (scale) => {
             random.dice.number(window[1], window[3]),
           ];
           const margin = area!.margin(toVec(p));
-          if (Math.abs(margin) < random.zoneM / 4) continue;
+          // Die Zeichnung besteht aus Feldern, die in diesen Gegenden bis zu eine Zone breit
+          // sind. Weiter als ein halbes Feld kann sie nicht danebenliegen.
+          if (Math.abs(margin) < random.zoneM / 2) continue;
           expect(drawing.area.some((polygon) => pointInPolygon(p, polygon))).toBe(margin > 0);
         }
       }),
