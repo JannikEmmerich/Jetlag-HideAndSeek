@@ -40,8 +40,10 @@ export interface PlacesResult {
 
 /** Weiter weg sucht der Import nicht. */
 export const MAX_BUFFER_KM = 150;
-/** Mitspielende können ein Stück außerhalb des Gebiets stehen, und Zonen ragen hinaus. */
-const MARGIN_KM = 4;
+/** Zonen ragen über den Rand, und Suchende stehen manchmal davor. So weit draußen stimmt alles. */
+export const OUTSIDE_KM = 2;
+/** Doppelt, denn von dort sind die geladenen Orte weiter weg und die nicht geladenen näher. */
+const MARGIN_KM = 2 * OUTSIDE_KM;
 /** Gleichnamige Orte desselben Typs in diesem Abstand sind meist ein Ort in mehreren Teilen. */
 const SAME_PLACE_RADIUS_M = 300;
 /**

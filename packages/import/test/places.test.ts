@@ -15,6 +15,7 @@ import {
   importPlaces,
   matchesFilter,
   MAX_BUFFER_KM,
+  OUTSIDE_KM,
   type OsmSource,
   type PlaceRequest,
   type RawPlace,
@@ -156,15 +157,14 @@ describe('Pufferprüfung', () => {
       fc.integer({ min: -60_000, max: 60_000 }),
       fc.integer({ min: -60_000, max: 60_000 }),
     );
-    // Mitspielende können ein Stück außerhalb des Gebiets stehen.
-    const player = fc.tuple(
-      fc.integer({ min: -6_000, max: 6_000 }),
-      fc.integer({ min: -8_000, max: 8_000 }),
-    );
+    // Mitspielende stehen im Gebiet oder ein Stück davor. Noch weiter draußen gilt es nicht mehr.
+    const player = fc
+      .tuple(fc.integer({ min: -6_000, max: 6_000 }), fc.integer({ min: -8_000, max: 8_000 }))
+      .filter(([x, y]) => area.distanceTo(at(x, y)) <= OUTSIDE_KM * 1000);
     await fc.assert(
       fc.asyncProperty(
         fc.array(spot, { minLength: 1, maxLength: 25 }),
-        fc.array(player, { minLength: 20, maxLength: 20 }),
+        fc.array(player, { minLength: 1, maxLength: 20 }),
         async (spots, players) => {
           const all = spots.map(([x, y]) => place(at(x, y)));
           const { places, placeTypes } = await importPlaces(new World(all), [museum(1)], area);
@@ -179,7 +179,12 @@ describe('Pufferprüfung', () => {
           }
         },
       ),
-      { numRuns: 60 },
+      {
+        numRuns: 60,
+        // Der ungünstigste Fall ist immer dabei: Jemand steht 2 km vor der Ecke im Nordosten,
+        // ein Ort liegt am anderen Ende des Gebiets, einer weit draußen und knapp näher.
+        examples: [[[[0, -5_500], [8_508, 20_279]], [[4_277, 7_459]]]],
+      },
     );
   });
 
