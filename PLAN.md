@@ -196,17 +196,23 @@ Verwaltungsebenen sind je Land und Stadt einstellbar, weil OSM sie uneinheitlich
 
 Ein Import läuft einmal pro Spielgebiet, auf dem Server oder per Skript auf deinem Rechner. Beide Wege nutzen denselben Code und erzeugen dieselbe Datei.
 
-1. **Gebiet:** Ort suchen und dessen Grenze übernehmen oder eine Fläche zeichnen.
+1. **Gebiet:** Ort suchen und dessen Grenze übernehmen oder eine Fläche zeichnen. Mehrere Orte und Flächen fasst die App zu einem Gebiet zusammen, zum Beispiel Stadt und Landkreis Karlsruhe. Was sich überlappt, zählt nur einmal.
 2. **Linien und Haltestellen** laden. Schienenlinien immer, Buslinien nur auf Wunsch. Die Zuordnung zu Verkehrsmitteln steht in `config/verkehrsmittel.yaml`.
-3. **Zusammenfassen:** zuerst alles aus derselben `stop_area`, dann gleiche Namen im Umkreis von 250 m (einstellbar), zuletzt namenlose Halte mit der nächsten Haltestelle derselben Linie im Umkreis von 100 m. Schreibweise, Wortfolge und Zusätze in Klammern spielen beim Vergleich keine Rolle. Der Name kommt von der `stop_area`, damit nicht „Gleis 24“ im Namen landet.
+3. **Zusammenfassen**, vom sichersten Merkmal zum schwächsten. Schreibweise, Wortfolge und Zusätze in Klammern spielen beim Vergleich keine Rolle. Der Name kommt von der `stop_area`, damit nicht „Gleis 24“ im Namen landet.
+   - alles aus derselben `stop_area`. Was dort mehr als 500 m abseits liegt, ist falsch eingetragen und bleibt für sich
+   - gleiche Namen im Umkreis von 250 m (einstellbar)
+   - Halte derselben Fahrt, die höchstens 15 m auseinanderliegen und nur verschieden geschrieben sind
+   - derselbe Name mit und ohne Ort, wenn sie höchstens 80 m trennen: „Werderstraße“ und „Sinsheim Werderstraße“
+   - namenlose Halte mit der nächsten Haltestelle: bis 100 m, wenn dort dieselbe Linie hält, sonst bis 50 m
 4. **Orte mit Puffer** laden, häufige Typen mit 10 km, seltene wie Flughäfen mit 100 km.
 5. **Puffer prüfen:** Der Import bestimmt je Ortstyp den größten Abstand $d_{\max}$ von einem Punkt des Gebiets zum nächsten geladenen Ort. Ist $d_{\max} + 4 \text{ km}$ größer als der Puffer, könnte außerhalb ein näherer Ort fehlen. Dann lädt er mit größerem Puffer nach, höchstens mit 150 km. Die 4 km sind Spielraum für Zonen und Personen knapp außerhalb.
-6. **Prüfen:** Der Host sieht Linien, Haltestellen und Orte als Liste und auf der Karte und entfernt falsche Einträge. Ab Spielstart sind die Daten eingefroren.
+6. **Prüfen:** Der Host sieht Linien, Haltestellen und Orte als Liste und auf der Karte und entfernt falsche Einträge. Haltestellen kann er umbenennen, zusammenlegen und aufteilen. Die App zeigt ihm die auffälligen: ohne Namen, weiter als 600 m ausgedehnt oder näher als 80 m an einer anderen. Die Importdaten bleiben dabei unverändert, jede Änderung lässt sich zurücknehmen. Ab Spielstart sind die Daten eingefroren.
 
 **An Karlsruhe geprüft**, mit einem OSM-Auszug vom 19.12.2026 und über Overpass:
 
-- **Beide Quellen liefern dasselbe:** 350 Haltestellen, 65 Linien mit denselben Fahrten, 27 Stadtteile. Der einzige Unterschied ist ein zusätzlicher Halt in der Ankerstraße, die Daten sind vier Tage auseinander.
-- **Haltestellen:** Die 350 entstehen aus 1.575 einzelnen Halten. 144 davon haben Tram oder Stadtbahn.
+- **Beide Quellen liefern dasselbe:** 349 Haltestellen, 65 Linien, 27 Stadtteile.
+- **Mit dem Landkreis zusammen** sind es 988 Haltestellen und 140 Linien, über Overpass in gut drei Minuten geladen.
+- **Haltestellen:** Die 349 in der Stadt entstehen aus 1.575 einzelnen Halten. 144 davon haben Tram oder Stadtbahn.
 - **Dichte:** Die nächste Haltestelle liegt im Median nur 275 m entfernt, 99 % der Zonen überlappen sich. Die Suchenden grenzen also oft auf eine Gruppe von Nachbarn ein statt auf eine einzelne Haltestelle.
 - **S-Linien:** OSM erfasst sie auf drei Arten: S2 als `tram`, S1, S5 und S11 als `light_rail`, S31 und S32 als `train`. Als S-Bahn zählt deshalb jede Linie mit „S“ und Nummer, als Tram alles mit `tram` oder `light_rail`.
 - **Gleiche Nummer, andere Linie:** Nummer und Verbund reichen nicht, denn im KVV gibt es zwei verschiedene S6. Maßgeblich ist die Relation `route_master`.
@@ -214,7 +220,8 @@ Ein Import läuft einmal pro Spielgebiet, auf dem Server oder per Skript auf dei
 
 **An Baden-Württemberg geprüft**, mit den vier Auszügen um Stuttgart, Freiburg, Mannheim und Karlsruhe, zusammen 400 MB:
 
-- **S-Bahn:** 426 Haltestellen und 41 Linien. Bodensee, Hochrhein und Ulm fehlen in diesen Auszügen noch. Im Median liegt die nächste Haltestelle 969 m entfernt, 65 % der Zonen mit 800 m überlappen sich.
+- **S-Bahn:** 424 Haltestellen und 41 Linien. Bodensee, Hochrhein und Ulm fehlen in diesen Auszügen noch. Im Median liegt die nächste Haltestelle 1.007 m entfernt, 65 % der Zonen mit 800 m überlappen sich.
+- **Fehler in OSM:** In deinem Import war Zizenhausen 23,8 km ausgedehnt, weil in der `stop_area` ein Halt aus Krauchenwies steht. Der Import trennt solche Ausreißer jetzt ab. Mit allen Verkehrsmitteln sind es in den vier Auszügen 9.163 Haltestellen, die größte ist 422 m ausgedehnt. 23 haben in OSM keinen Namen, 213 Paare liegen näher als 80 m beieinander. Die prüft der Host.
 - **Verbünde:** Die Linie „S1“ gibt es viermal. Die App zeigt und vergleicht Linien deshalb immer mit Verbund, zum Beispiel „S1 (KVV)“.
 - **Aufwand:** 52 Sekunden und 380 MB Speicher. Die Gebietsdatei hat 1 MB und öffnet sich in der App in gut einer Sekunde. Die Landesgrenze hat 30.470 Punkte, fürs Handy bleiben rund 2.500.
 
@@ -282,6 +289,7 @@ Bezeichner im Code auf Englisch, Oberfläche und Anleitungen auf Deutsch.
 ### Etappe 1: OSM-Import, Karte, Spielgebiet
 - **Stand:** gebaut am 24.12.2026.
 - **Umfang:** Projektgerüst, Konfigurationsdateien, Import aus Overpass und aus OSM-Auszügen, auf dem Server und als Skript, Upload, Ortssuche, Fläche zeichnen, Prüfansicht für den Host, automatische Tests auf GitHub.
+- **Nach deinem Test ergänzt:** mehrere Orte und Flächen zusammenfassen, Haltestellen umbenennen, zusammenlegen und aufteilen, Suche nach dem Zeichnen repariert.
 - **Tests:** Zusammenfassen von Haltestellen, S-Linien und Stadtteile in Karlsruhe, gleiche Liniennummer in zwei Verbünden, Pufferprüfung, kaputte Uploads. Grundlage ist ein kleiner Ausschnitt echter Karlsruher Daten, damit die Tests ohne Netz laufen.
 - **Ausprobieren:** App starten, „Karlsruhe“ suchen, Bus und Tram wählen, importieren. Stimmen Name und Linien eurer Haltestelle? Einen falschen Ort entfernen. Danach das Skript auf deinem Rechner starten und das Ergebnis hochladen. Schritt für Schritt steht das in [docs/etappe-1.md](docs/etappe-1.md).
 
