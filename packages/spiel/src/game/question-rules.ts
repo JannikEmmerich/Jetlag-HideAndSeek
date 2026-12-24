@@ -6,19 +6,40 @@ import { choicesOf, isOffered, sameTopic } from './catalogue.ts';
 import type { GameEvent } from './events.ts';
 import type { Action, PhotoAction } from './messages.ts';
 import { openQuestion, sameAnswer, timesAsked, type Answer, type Question } from './questions.ts';
+import {
+  requireHider,
+  requireNoClaim,
+  requireNoPause,
+  requireSearch,
+  requireSeeker,
+  requireStation,
+} from './require.ts';
 import { RuleError } from './rule-error.ts';
 import type { ActionContext } from './rules.ts';
 import { roleOf, type GameState, type Player, type Round } from './state.ts';
 
-/** Alle Aktionen rund um Fragen. Sie gelten nur für die Runde, in der jemand getippt hat. */
-export type QuestionAction = Exclude<Extract<Action, { round: number }>, { type: 'chooseStation' }>;
+/** Alle Aktionen rund um Fragen */
+export type QuestionAction = Extract<
+  Action | PhotoAction,
+  {
+    type:
+      | 'startTrip'
+      | 'cancelTrip'
+      | 'ask'
+      | 'answer'
+      | 'refuse'
+      | 'swap'
+      | 'correct'
+      | 'markStations';
+  }
+>;
 
 /** Prüft eine Aktion rund um Fragen und liefert die Ereignisse, die sie auslöst. */
 export function decideQuestion(
   state: GameState,
   round: Round,
   me: Player,
-  action: QuestionAction | PhotoAction,
+  action: QuestionAction,
   context: ActionContext,
 ): GameEvent[] {
   switch (action.type) {
@@ -75,6 +96,9 @@ export function decideQuestion(
       if (question.status !== 'answered' || (question.answer && 'none' in question.answer)) {
         throw new RuleError('An dieser Frage gibt es nichts zu ändern.');
       }
+      if (question.outdated) {
+        throw new RuleError('Seit dem Umzug zählt diese Antwort nicht mehr.');
+      }
       if (sameAnswer(question.answer, answer)) return [];
       if (question.topic.kind === 'photo') {
         requireHider(state, me, 'Ein Foto kann nur das versteckte Team ersetzen.');
@@ -103,10 +127,9 @@ function ask(
   world: World,
 ): GameEvent {
   requireSearch(round);
-  if (state.paused) throw new RuleError('Gerade ist Pause. Fragen könnt ihr erst danach wieder.');
-  if (!round.station) {
-    throw new RuleError('Das versteckte Team muss zuerst seine Haltestelle wählen.');
-  }
+  requireNoPause(state);
+  requireNoClaim(round);
+  requireStation(round);
   const open = openQuestion(round);
   if (open) {
     const name = state.players.find((p) => p.id === open.by)?.name ?? 'Jemand';
@@ -195,18 +218,6 @@ const CLOSED = {
   refused: 'abgelehnt',
   swapped: 'ausgetauscht',
 } as const;
-
-function requireSeeker(state: GameState, player: Player): void {
-  if (roleOf(state, player) !== 'seeker') throw new RuleError('Das können nur die Suchenden.');
-}
-
-function requireHider(state: GameState, player: Player, message: string): void {
-  if (roleOf(state, player) !== 'hider') throw new RuleError(message);
-}
-
-function requireSearch({ phase }: Round): void {
-  if (phase !== 'seeking') throw new RuleError('Fragen gibt es erst, wenn die Suche läuft.');
-}
 
 function notOffered(): RuleError {
   return new RuleError('Diese Frage gibt es in eurem Spiel nicht.');

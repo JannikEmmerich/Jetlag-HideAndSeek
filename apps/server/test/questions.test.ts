@@ -74,9 +74,8 @@ describe('Fragen über den Server', () => {
     time.advance(45 * MINUTE);
     server = await GameServer.start(directory, time);
     const { view } = await server.connect(keys.anna);
-    expect(view).toMatchObject({
-      round: { counted: { done: 5 * MINUTE, since: null }, questions: [{ late: true }] },
-    });
+    const counted = [{ from: 30 * MINUTE, to: 35 * MINUTE }];
+    expect(view).toMatchObject({ round: { counted, questions: [{ late: true }] } });
   });
 
   test('die Meldung bei abgelaufener Zeit kommt von selbst', async () => {

@@ -2,6 +2,7 @@ import {
   decide,
   join,
   nextDue,
+  photoAction,
   reduce,
   replay,
   roleOf,
@@ -112,18 +113,14 @@ export class Game {
     return this.perform(player, request);
   }
 
-  /** Nimmt eine Antwort mit Foto an. Foto und Antwort kommen zusammen an oder gar nicht. */
-  answerWithPhoto(
-    player: string,
-    { id, madeAt, ...action }: PhotoRequest,
-    data: Buffer,
-  ): string | null {
+  /** Nimmt eine Aktion mit Foto an. Beides kommt zusammen an oder gar nicht. */
+  actWithPhoto(player: string, request: PhotoRequest, data: Buffer): string | null {
     const photo = { id: this.parts.random(16).toString('hex'), data };
-    const answer = { photo: photo.id };
-    return this.perform(player, { id, madeAt, action: { ...action, answer } }, photo);
+    const { id, madeAt } = request;
+    return this.perform(player, { id, madeAt, action: photoAction(request, photo.id) }, photo);
   }
 
-  /** Ein Foto, das in dieser Runde als Antwort dient. Sonst bekommt es niemand. */
+  /** Ein Foto, das in dieser Runde als Antwort dient oder zu einem Fluch gehört. */
   photo(player: string, id: string): Buffer | null {
     const me = this.current.players.find((p) => p.id === player);
     const role = me && roleOf(this.current, me);
@@ -278,8 +275,9 @@ export class Game {
   }
 }
 
-/** Alle Fotos, die in der laufenden Runde als Antwort dienen */
+/** Alle Fotos der laufenden Runde: Antworten und Flüche */
 function photosIn({ round }: GameState): Set<string> {
-  const answers = round?.questions.map((q) => q.answer) ?? [];
-  return new Set(answers.flatMap((a) => (a && 'photo' in a && a.photo ? [a.photo] : [])));
+  const answers = round?.questions.map((q) => (q.answer && 'photo' in q.answer ? q.answer.photo : null));
+  const curses = round?.curses.map((c) => c.photo);
+  return new Set([...(answers ?? []), ...(curses ?? [])].filter((photo) => photo !== null));
 }

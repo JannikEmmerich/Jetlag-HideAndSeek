@@ -1,18 +1,13 @@
 import { describe, expect, test } from 'vitest';
-import { elapsed, gameTime, RuleError } from '@app/spiel';
+import { RuleError } from '@app/spiel';
 import {
+  countedMinutes as counted,
   Match,
   MINUTE,
   SETTINGS,
   startedMatch,
   STATIONS,
 } from '../../../../tests/helpers/match.ts';
-
-/** Was gerade für das versteckte Team zählt, in Minuten */
-function counted(match: Match): number {
-  const { round, clock } = match.state;
-  return elapsed(round!.counted, gameTime(clock, match.at)) / MINUTE;
-}
 
 describe('Versteckzeit und Suchzeit', () => {
   test('nach der Versteckzeit beginnt von selbst die Suchzeit', () => {

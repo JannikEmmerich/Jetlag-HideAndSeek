@@ -1,14 +1,18 @@
 import { toVec, vecDistance, type LonLat } from '../geo.ts';
-import { evaluate, type AnswerKey, type Asked, type Evaluation, type Outcome } from './evaluate.ts';
+import { zoneTouchesAll, type Area } from './area.ts';
+import { evaluate, type AnswerKey, type Asked, type Evaluation } from './evaluate.ts';
 import type { World, WorldStation } from './world.ts';
 
 /**
  * Welche Haltestellen kommen nach allen Antworten noch infrage?
  *
- * Weil sich das versteckte Team in seiner Zone bewegt, werden die Flächen der Antworten nie
+ * Weil sich das versteckte Team in seiner Zone bewegt, werden die Flächen der Antworten nicht
  * miteinander geschnitten. Eine Haltestelle bleibt möglich, solange ihre Zone jede einzelne
- * Fläche berührt. Gerechnet wird immer neu aus der ganzen Liste, deshalb braucht eine
- * korrigierte Antwort keine Sonderbehandlung.
+ * Fläche berührt. Nur in der Endphase bleibt das Team an einem Ort. Deshalb muss es in der Zone
+ * einen Punkt geben, an dem alle Antworten aus der Endphase zugleich stimmen.
+ *
+ * Gerechnet wird immer neu aus der ganzen Liste, deshalb braucht eine korrigierte Antwort
+ * keine Sonderbehandlung.
  */
 
 /** Eine beantwortete Frage */
@@ -16,6 +20,8 @@ export interface Clue {
   id: string;
   asked: Asked;
   answer: AnswerKey;
+  /** In der Endphase beantwortet */
+  endgame: boolean;
 }
 
 export interface Remaining {
@@ -24,8 +30,14 @@ export interface Remaining {
   /** Frage → so viele Haltestellen schließt ihre Antwort für sich genommen aus */
   excluded: Record<string, number>;
   /**
-   * Nur wenn keine Haltestelle übrig ist: Fragen, bei denen eine Korrektur wieder welche
-   * möglich machen würde, und wie viele. Die beste Spur steht vorn.
+   * Die Antworten aus der Endphase widersprechen sich: In keiner Zone gibt es einen Punkt, an
+   * dem alle stimmen. Statt alles auszuschließen, zählt dann jede wieder für sich.
+   */
+  contradiction: boolean;
+  /**
+   * Nur bei einem Widerspruch, oder wenn keine Haltestelle übrig ist: Fragen, bei denen eine
+   * Korrektur das ändern würde, und wie viele Haltestellen dann möglich wären. Die beste Spur
+   * steht vorn.
    */
   suspects: { question: string; stations: number }[];
 }
@@ -66,48 +78,88 @@ export class Narrowing {
   remaining(clues: Clue[], crossedOut: Iterable<string> = []): Remaining {
     const removed = new Set(crossedOut);
     const verdicts = clues.map((clue) => this.verdictOf(clue));
-    const stations: string[] = [];
-    const saved = clues.map(() => 0);
+    /** Haltestellen, gegen die höchstens eine Antwort spricht, und welche das ist */
+    const close: { station: WorldStation; against: Clue | null }[] = [];
     this.world.stations.forEach((station, i) => {
       if (removed.has(station.id)) return;
-      const against = verdicts.flatMap((keeps, k) => (keeps[i] ? [] : [k]));
-      if (against.length === 0) stations.push(station.id);
-      else if (against.length === 1) saved[against[0]]++;
+      const against = clues.filter((_, k) => !verdicts[k][i]);
+      if (against.length < 2) close.push({ station, against: against[0] ?? null });
     });
+    const each = close.filter((c) => !c.against).map((c) => c.station);
+    const all = this.touchingAll(this.endgameAreas(clues), each);
+    const contradiction = each.length > 0 && all.length === 0;
+
+    /** So viele Haltestellen wären möglich, wenn diese Antwort nicht zählte. */
+    const without = (clue: Clue): number => {
+      const rest = clues.filter((c) => c !== clue);
+      const possible = close.filter((c) => !c.against || c.against === clue).map((c) => c.station);
+      return this.touchingAll(this.endgameAreas(rest), possible).length;
+    };
     return {
-      stations,
+      stations: (contradiction ? each : all).map((s) => s.id),
       excluded: Object.fromEntries(
         clues.map(({ id }, k) => [id, verdicts[k].filter((keeps) => !keeps).length]),
       ),
+      contradiction,
       suspects:
-        stations.length > 0
+        all.length > 0
           ? []
           : clues
-              .map(({ id }, k) => ({ question: id, stations: saved[k] }))
+              .map((clue) => ({ question: clue.id, stations: without(clue) }))
               .filter((suspect) => suspect.stations > 0)
               .sort((a, b) => b.stations - a.stations),
     };
   }
 
-  /** Was bliebe je nach Antwort übrig? */
-  preview(asked: Asked, clues: Clue[], crossedOut: Iterable<string> = []): Preview {
-    const possible = new Set(this.remaining(clues, crossedOut).stations);
+  /** Was bliebe je nach Antwort übrig? `endgame`: Kommt sie in der Endphase? */
+  preview(
+    asked: Asked,
+    clues: Clue[],
+    crossedOut: Iterable<string> = [],
+    endgame = false,
+  ): Preview {
+    const before = this.remaining(clues, crossedOut);
+    const possible = new Set(before.stations);
     const stations = this.world.stations.filter((s) => possible.has(s.id));
+    // Bei einem Widerspruch zählt jede Antwort für sich, auch die neue.
+    const together = endgame && !before.contradiction ? this.endgameAreas(clues) : [];
     const { own, outcomes } = evaluate(this.world, asked);
     return {
       own,
-      answers: outcomes.map((outcome) => ({
-        answer: outcome.answer,
-        name: outcome.name,
-        stations: this.kept(outcome, stations).map((s) => s.id),
-      })),
+      answers: outcomes.map(({ answer, name, area, keeps }) => {
+        const kept = stations.filter((station) => keeps(station, this.radiusM));
+        const areas = area && together.length > 0 ? [...together, area] : [];
+        return { answer, name, stations: this.touchingAll(areas, kept).map((s) => s.id) };
+      }),
     };
   }
 
-  /** Fragen, deren Antwort diese Haltestelle für sich genommen ausschließt */
+  /**
+   * Fragen, deren Antwort diese Haltestelle für sich genommen ausschließt. Tut das keine, sind
+   * es die Antworten aus der Endphase, die dort nur zusammen nicht passen.
+   */
   against(clues: Clue[], station: string): string[] {
     const i = this.world.stations.findIndex((s) => s.id === station);
-    return clues.filter((clue) => this.verdictOf(clue)[i] === false).map((clue) => clue.id);
+    if (i === -1) return [];
+    const alone = clues.filter((clue) => !this.verdictOf(clue)[i]);
+    if (alone.length > 0) return alone.map((clue) => clue.id);
+    const fits = this.touchingAll(this.endgameAreas(clues), [this.world.stations[i]]).length > 0;
+    return fits ? [] : clues.filter((clue) => clue.endgame).map((clue) => clue.id);
+  }
+
+  /** Die erlaubten Flächen der Endphase. Sie dürfen miteinander geschnitten werden. */
+  endgameAreas(clues: Clue[]): Area[] {
+    return clues.flatMap(({ asked, answer, endgame }) => {
+      const outcome = endgame && this.evaluation(asked).outcomes.find((o) => o.answer === answer);
+      return outcome && outcome.area ? [outcome.area] : [];
+    });
+  }
+
+  /** Haltestellen, in deren Zone alle Flächen zugleich einen Punkt gemeinsam haben */
+  private touchingAll(areas: Area[], stations: WorldStation[]): WorldStation[] {
+    // Ob die Zone eine einzelne Fläche berührt, ist schon geklärt.
+    if (areas.length < 2) return stations;
+    return stations.filter((s) => zoneTouchesAll(areas, s.point, this.radiusM));
   }
 
   evaluation(asked: Asked): Evaluation {
@@ -127,10 +179,6 @@ export class Narrowing {
       this.verdicts.set(key, verdict);
     }
     return verdict;
-  }
-
-  private kept(outcome: Outcome, stations: WorldStation[]): WorldStation[] {
-    return stations.filter((station) => outcome.keeps(station, this.radiusM));
   }
 }
 

@@ -17,9 +17,11 @@ import {
   toVec,
   zoneTouches,
   type Asked,
+  type Clue,
   type LonLat,
   type Topic,
 } from '../../src/index.ts';
+import { zoneTouchesAll } from '../../src/questions/area.ts';
 
 /**
  * Prüft die Eingrenzung in erfundenen Gegenden, im Maßstab einer Stadt und eines Landes.
@@ -49,6 +51,35 @@ function ask(random: RandomWorld, topic: (random: RandomWorld) => Topic): Asked 
   // Oft fragt jemand aus der Nähe einer Haltestelle. Dann geht es knapp zu.
   const at = dice.number() < 0.5 ? dice.near(dice.pick(world.stations).position, 3 * zoneM) : somewhere();
   return { topic: topic(random), at, from: somewhere() };
+}
+
+/** Eine Frage, bei der die Grenze zwischen zwei Antworten oft nah an `target` liegt */
+function askNear(random: RandomWorld, target: LonLat): Asked {
+  const { dice, zoneM } = random;
+  const at = dice.near(target, 6 * zoneM);
+  const kind = dice.whole(1, 3);
+  if (kind === 1) {
+    return { topic: { kind: 'radar', radiusM: Math.max(1, distance(at, target)) }, at, from: null };
+  }
+  if (kind === 2) {
+    // Beide Enden der Fahrt sind von `target` gleich weit weg.
+    const away = zoneM * dice.number(1, 10);
+    const [a, b] = [0, dice.number(1, 5)].map((turn) => shifted(target, turn, away));
+    return { topic: { kind: 'thermometer', distanceM: 1000 }, at: a, from: b };
+  }
+  return ask(random, dice.pick(Object.values(TOPICS)));
+}
+
+/** Antworten, die nicht zusammenpassen müssen, die meisten davon aus der Endphase */
+function guesses(random: RandomWorld, count: number): Clue[] {
+  const { dice, world } = random;
+  const { position } = dice.pick(world.stations);
+  return Array.from({ length: count }, (_, i) => {
+    const asked = askNear(random, dice.near(position, random.zoneM));
+    const { outcomes } = evaluate(world, asked);
+    const answer = outcomes.length > 0 ? dice.pick(outcomes).answer : 'none';
+    return { id: `q${i}`, asked, answer, endgame: dice.number() < 0.7 };
+  });
 }
 
 const seeds = fc.integer({ min: 0, max: 2 ** 31 });
@@ -149,7 +180,7 @@ describe.each(scales)('Maßstab %s', (scale) => {
           // Für jede Antwort steht das Team woanders, gern auch genau am Rand der Zone.
           const here = dice.near(station.position, zoneM);
           const suggestion = suggest(evaluate(world, asked), here, 0, station);
-          return { id: `q${i}`, asked, answer: suggestion?.answer ?? 'none' };
+          return { id: `q${i}`, asked, answer: suggestion?.answer ?? 'none', endgame: false };
         });
         const { stations } = new Narrowing(world, zoneM).remaining(clues);
         expect(stations).toContain(station.id);
@@ -160,23 +191,111 @@ describe.each(scales)('Maßstab %s', (scale) => {
 
   test('die Vorschau sagt genau das voraus, was nach der Antwort übrig bleibt', async () => {
     await fc.assert(
-      fc.property(seeds, (seed) => {
+      fc.property(seeds, fc.boolean(), (seed, endgame) => {
         const random = randomWorld(seed, scale);
         const { world, dice, zoneM } = random;
-        const topics = Object.values(TOPICS);
         const narrowing = new Narrowing(world, zoneM);
-        const first = ask(random, dice.pick(topics));
-        const { outcomes } = evaluate(world, first);
-        const clues = outcomes.length > 0 ? [{ id: 'q1', asked: first, answer: dice.pick(outcomes).answer }] : [];
+        const clues = guesses(random, dice.whole(0, 3));
         const crossedOut = [dice.pick(world.stations).id];
-        const asked = ask(random, dice.pick(topics));
-        for (const { answer, stations } of narrowing.preview(asked, clues, crossedOut).answers) {
-          const after = [...clues, { id: `q2-${answer}`, asked, answer }];
-          expect(narrowing.remaining(after, crossedOut).stations).toEqual(stations);
+        const asked = askNear(random, dice.pick(world.stations).position);
+        const before = narrowing.remaining(clues, crossedOut);
+        const { answers } = narrowing.preview(asked, clues, crossedOut, endgame);
+        for (const { answer, stations } of answers) {
+          const after = narrowing.remaining([...clues, { id: 'neu', asked, answer, endgame }], crossedOut);
+          // Eine Antwort, die nirgends mehr passt, zeigt die Vorschau mit 0 an.
+          const newlyImpossible = after.contradiction && !before.contradiction;
+          expect(stations).toEqual(newlyImpossible ? [] : after.stations);
         }
       }),
       { numRuns: 60 * RUNS },
     );
+  });
+
+  test('bleibt das Team in der Endphase stehen, scheidet seine Haltestelle nie aus', async () => {
+    await fc.assert(
+      fc.property(seeds, (seed) => {
+        const random = randomWorld(seed, scale);
+        const { world, dice, zoneM } = random;
+        const station = dice.pick(world.stations);
+        const spot = dice.near(station.position, zoneM);
+        const clues = Array.from({ length: 10 }, (_, i) => {
+          const endgame = i >= 4;
+          const asked = askNear(random, spot);
+          const here = endgame ? spot : dice.near(station.position, zoneM);
+          const answer = suggest(evaluate(world, asked), here, 0, station)?.answer ?? 'none';
+          return { id: `q${i}`, asked, answer, endgame };
+        });
+        const { stations, contradiction } = new Narrowing(world, zoneM).remaining(clues);
+        expect(contradiction).toBe(false);
+        expect(stations).toContain(station.id);
+      }),
+      { numRuns: 200 * RUNS },
+    );
+  });
+
+  test('eine Zone berührt alle Flächen zugleich genau dann, wenn einer ihrer Punkte zu allen Antworten passt', async () => {
+    const seen = { together: 0, separate: 0 };
+    await fc.assert(
+      fc.property(seeds, (seed) => {
+        const random = randomWorld(seed, scale);
+        const { world, dice, zoneM, region, edits } = random;
+        const centre = random.somewhere();
+        // Die Grenzen laufen mitten durch die Zone. Die Antworten dazu sind geraten.
+        const answers = Array.from({ length: dice.whole(2, 5) }, () => {
+          const asked = askNear(random, dice.near(centre, zoneM));
+          const { outcomes } = evaluate(world, asked);
+          if (outcomes.length === 0) return [];
+          const { answer, area } = dice.pick(outcomes);
+          return [{ answer, area: area!, truth: judge(region, edits, asked) }];
+        }).flat();
+        const areas = answers.map((a) => a.area);
+        if (!areas.every((area) => zoneTouches(area, toVec(centre), zoneM))) return;
+
+        const all = zoneTouchesAll(areas, toVec(centre), zoneM);
+        const samples = samplesOf(centre, zoneM);
+        if (samples.some((p) => answers.every(({ truth, answer }) => truth(p) === answer))) {
+          expect(all).toBe(true);
+          seen.together++;
+        } else if (all) {
+          // Dann liegt der Punkt zwischen den Prüfpunkten, aber nicht weiter weg.
+          const closest = Math.max(
+            ...samples.map((p) => Math.min(...areas.map((a) => a.margin(toVec(p))))),
+          );
+          expect(closest).toBeGreaterThan(-GAP * zoneM - 2);
+        } else seen.separate++;
+      }),
+      { numRuns: 400 * RUNS },
+    );
+    // Beides muss oft genug vorkommen, sonst beweist der Test nichts.
+    expect(seen.together).toBeGreaterThan(50);
+    expect(seen.separate).toBeGreaterThan(10);
+  });
+
+  test('bei einem Widerspruch stimmt, welche Korrektur helfen würde', async () => {
+    let contradictions = 0;
+    await fc.assert(
+      fc.property(seeds, (seed) => {
+        const random = randomWorld(seed, scale);
+        const narrowing = new Narrowing(random.world, random.zoneM);
+        const clues = guesses(random, random.dice.whole(2, 6));
+        const { stations, contradiction, suspects } = narrowing.remaining(clues);
+        if (contradiction) contradictions++;
+        if (stations.length > 0 && !contradiction) {
+          expect(suspects).toEqual([]);
+          return;
+        }
+        const helpful = clues.flatMap((clue) => {
+          const rest = narrowing.remaining(clues.filter((c) => c !== clue));
+          const count = rest.contradiction ? 0 : rest.stations.length;
+          return count > 0 ? [[clue.id, count]] : [];
+        });
+        expect(suspects.map((s) => [s.question, s.stations]).sort()).toEqual(helpful.sort());
+        const counts = suspects.map((s) => s.stations);
+        expect(counts).toEqual([...counts].sort((a, b) => b - a));
+      }),
+      { numRuns: 400 * RUNS },
+    );
+    expect(contradictions).toBeGreaterThan(5);
   });
 
   test('die gezeichnete Fläche passt zu den Antworten', async () => {

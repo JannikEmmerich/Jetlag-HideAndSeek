@@ -1,8 +1,15 @@
 import { describe, expect, test } from 'vitest';
-import { defaultEdits, placeKey, pointInPolygon, type RegionEdits, type Topic } from '@app/spiel';
+import {
+  defaultEdits,
+  placeKey,
+  pointInPolygon,
+  type KnownQuestion,
+  type RegionEdits,
+  type Topic,
+} from '@app/spiel';
 import { config } from '../../../tests/helpers/job.ts';
 import { threeStations } from '../../../tests/helpers/game-server.ts';
-import { Board, type KnownQuestion } from '../src/game/board.ts';
+import { Board } from '../src/game/board.ts';
 
 /** Das Spielbrett, mit dem jedes Handy rechnet, an einem Gebiet mit drei Haltestellen */
 
@@ -19,7 +26,15 @@ const asked = (
   topic: Topic,
   answer: string | null = null,
   at: [number, number] = ANGER,
-): KnownQuestion => ({ id, topic, at, from: null, answer: answer === null ? null : { choice: answer } });
+): KnownQuestion => ({
+  id,
+  topic,
+  at,
+  from: null,
+  answer: answer === null ? null : { choice: answer },
+  endgame: false,
+  outdated: false,
+});
 
 const RADAR = asked('q1', { kind: 'radar', radiusM: 1000 }, 'yes');
 const PARK: Topic = { kind: 'match', place: 'park' };

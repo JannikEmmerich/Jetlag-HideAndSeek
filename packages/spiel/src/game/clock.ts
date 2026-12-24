@@ -39,14 +39,31 @@ export function withSpeed(clock: Clock, at: number, speed: number): Clock {
   return [...clock, { at, game: gameTime(clock, at), speed }];
 }
 
-/** Eine Stoppuhr in Spielzeit */
-export interface Stopwatch {
-  /** Zeit aus abgeschlossenen Abschnitten */
-  done: number;
-  /** Seit wann der laufende Abschnitt zählt. null: Die Stoppuhr steht. */
-  since: number | null;
+/**
+ * Eine Stoppuhr in Spielzeit: alle Abschnitte, in denen sie lief, der Reihe nach. Weil keiner
+ * verloren geht, lässt sie sich auch für einen früheren Zeitpunkt ablesen.
+ */
+export type Stopwatch = readonly Lap[];
+
+export interface Lap {
+  from: number;
+  /** null: Der Abschnitt läuft noch. */
+  to: number | null;
 }
 
+/** Was die Stoppuhr zeigte, als die Spieluhr auf `game` stand */
 export function elapsed(watch: Stopwatch, game: number): number {
-  return watch.done + (watch.since === null ? 0 : Math.max(0, game - watch.since));
+  return watch.reduce((sum, { from, to }) => sum + Math.max(0, Math.min(to ?? game, game) - from), 0);
+}
+
+/** Lässt eine stehende Stoppuhr weiterlaufen, als wäre es gerade `game`. */
+export function startWatch(watch: Stopwatch, game: number): Stopwatch {
+  return watch.at(-1)?.to === null ? watch : [...watch, { from: game, to: null }];
+}
+
+/** Hält sie bei `game` an. Liegt das zurück, fällt weg, was sie danach gezählt hat. */
+export function stopWatch(watch: Stopwatch, game: number): Stopwatch {
+  return watch
+    .filter(({ from }) => from < game)
+    .map(({ from, to }) => ({ from, to: Math.min(to ?? game, game) }));
 }

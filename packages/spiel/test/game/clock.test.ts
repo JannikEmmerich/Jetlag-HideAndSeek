@@ -1,6 +1,14 @@
 import * as fc from 'fast-check';
 import { describe, expect, test } from 'vitest';
-import { elapsed, gameTime, startClock, whenReached, withSpeed } from '@app/spiel';
+import {
+  elapsed,
+  gameTime,
+  startClock,
+  startWatch,
+  stopWatch,
+  whenReached,
+  withSpeed,
+} from '@app/spiel';
 
 const START = 1_000_000;
 
@@ -52,9 +60,28 @@ describe('Spieluhr', () => {
   });
 });
 
-test('Stoppuhr', () => {
-  expect(elapsed({ done: 5, since: null }, 100)).toBe(5);
-  expect(elapsed({ done: 5, since: 60 }, 100)).toBe(45);
-  // Das Handy schätzt die Uhr des Servers und liegt manchmal knapp davor.
-  expect(elapsed({ done: 5, since: 101 }, 100)).toBe(5);
+describe('Stoppuhr', () => {
+  test('zählt nur, solange sie läuft', () => {
+    let watch = startWatch([], 10);
+    expect(elapsed(watch, 15)).toBe(5);
+    watch = stopWatch(watch, 20);
+    expect(elapsed(watch, 60)).toBe(10);
+    watch = startWatch(watch, 60);
+    expect(elapsed(watch, 100)).toBe(50);
+    // Das Handy schätzt die Uhr des Servers und liegt manchmal knapp davor.
+    expect(elapsed(watch, 59)).toBe(10);
+  });
+
+  test('läuft sie schon, ändert ein zweiter Start nichts', () => {
+    const watch = startWatch([], 10);
+    expect(startWatch(watch, 50)).toBe(watch);
+  });
+
+  test('zeigt auch, was sie früher anzeigte, und lässt sich rückwirkend anhalten', () => {
+    const watch = startWatch(stopWatch(startWatch([], 10), 20), 60);
+    expect([5, 15, 40, 70].map((game) => elapsed(watch, game))).toEqual([0, 5, 10, 20]);
+    for (const game of [5, 10, 15, 40, 70]) {
+      expect(elapsed(stopWatch(watch, game), 1000)).toBe(elapsed(watch, game));
+    }
+  });
 });

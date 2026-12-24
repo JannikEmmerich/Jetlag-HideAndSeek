@@ -56,12 +56,22 @@ export const settingsSchema: z.ZodType<GameSettings> = z.object({
   repeat: z.enum(REPEATS),
   refuse: z.boolean(),
   swap: z.boolean(),
+  move: z.boolean(),
+  moveMinutes: whole(LIMITS.moveMinutes),
   questions: questionSettingsSchema,
 });
 
 const sizeSchema = z.enum(GAME_SIZES);
 
 const questionId = z.string().regex(/^q\d{1,4}$/);
+
+const curseId = z.string().regex(/^c\d{1,4}$/);
+const curseText = z
+  .string()
+  .trim()
+  .min(1, 'Der Text fehlt')
+  .max(LIMITS.curseText, `Der Text darf höchstens ${LIMITS.curseText} Zeichen haben`);
+const curseMinutes = whole(LIMITS.curseMinutes).nullable();
 
 /** Antworten als Nachricht. Ein Foto ist dafür zu groß, siehe `photoRequestSchema`. */
 const answerSchema = z.union([
@@ -86,7 +96,24 @@ export const actionSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('changeSettings'), size: sizeSchema, settings: settingsSchema }),
   z.object({ type: z.literal('startRound'), team: teamId }),
   z.object({ type: z.literal('abortRound') }),
+  /** `round`: Nummer der gespielten Runde, zu der die Zeitboni gehören */
+  z.object({ type: z.literal('setBonus'), ...inRound, minutes: whole(LIMITS.bonusMinutes) }),
+  z.object({ type: z.literal('endGame') }),
   z.object({ type: z.literal('chooseStation'), ...inRound, station: stationIdSchema }),
+  z.object({ type: z.literal('startMove'), ...inRound }),
+  z.object({ type: z.literal('startEndgame'), ...inRound }),
+  z.object({ type: z.literal('cancelEndgame'), ...inRound }),
+  z.object({ type: z.literal('claimFound'), ...inRound }),
+  /** Stimmt „Gefunden“? Wer es gemeldet hat, nimmt es mit `accept: false` zurück. */
+  z.object({ type: z.literal('answerClaim'), ...inRound, accept: z.boolean() }),
+  z.object({
+    type: z.literal('sendCurse'),
+    ...inRound,
+    text: curseText,
+    /** null: ohne Zeitlimit */
+    minutes: curseMinutes,
+  }),
+  z.object({ type: z.literal('markCurse'), ...inRound, curse: curseId, done: z.boolean() }),
   z.object({ type: z.literal('startTrip'), ...inRound, position: lonLatSchema }),
   z.object({ type: z.literal('cancelTrip'), ...inRound }),
   z.object({ type: z.literal('ask'), ...inRound, topic: topicSchema, position: lonLatSchema }),
@@ -111,21 +138,38 @@ const timeSchema = z.number().int().positive();
 /** Auf dem Handy ausgedacht. Kommt eine Aktion doppelt an, zählt sie einmal. */
 const actionId = z.string().regex(/^[\w-]{8,64}$/);
 
-/** Angaben zu einem Foto, als Teil der Adresse. Das Foto selbst ist der Inhalt der Anfrage. */
-export const photoRequestSchema = z.object({
+const withPhoto = {
   id: actionId,
   madeAt: z.coerce.number().pipe(timeSchema),
-  type: z.enum(['answer', 'correct']),
   round: z.coerce.number().int(),
-  question: questionId,
-});
+};
+
+/** Angaben zu einem Foto, als Teil der Adresse. Das Foto selbst ist der Inhalt der Anfrage. */
+export const photoRequestSchema = z.discriminatedUnion('type', [
+  z.object({ ...withPhoto, type: z.enum(['answer', 'correct']), question: questionId }),
+  z.object({
+    ...withPhoto,
+    type: z.literal('sendCurse'),
+    text: curseText,
+    /** Fehlt ohne Zeitlimit. */
+    minutes: z.coerce.number().pipe(whole(LIMITS.curseMinutes)).optional(),
+  }),
+]);
 
 export type PhotoRequest = z.infer<typeof photoRequestSchema>;
 
-/** Antwort mit Foto. Dessen Kennung vergibt der Server. */
-export type PhotoAction = Pick<PhotoRequest, 'type' | 'round' | 'question'> & {
-  answer: { photo: string };
-};
+/** Aktion mit Foto. Dessen Kennung vergibt der Server. */
+export type PhotoAction =
+  | { type: 'answer' | 'correct'; round: number; question: string; answer: { photo: string } }
+  | { type: 'sendCurse'; round: number; text: string; minutes: number | null; photo: string };
+
+/** Setzt die Angaben und die Kennung des Fotos zu einer Aktion zusammen. */
+export function photoAction(request: PhotoRequest, photo: string): PhotoAction {
+  const { round } = request;
+  return request.type === 'sendCurse'
+    ? { type: request.type, round, text: request.text, minutes: request.minutes ?? null, photo }
+    : { type: request.type, round, question: request.question, answer: { photo } };
+}
 
 const positionSchema = z.object({
   /** Zeitpunkt der Ortung, umgerechnet auf die Uhr des Servers */

@@ -33,6 +33,19 @@ export function zoneTouches(area: Area, centre: Vec3, radiusM: number): boolean 
   return !area.near || reaches(area.near(centre, radiusM), centre, radiusM);
 }
 
+/** Gibt es im Kreis um `centre` einen Punkt, der in allen Flächen zugleich liegt? */
+export function zoneTouchesAll(areas: Area[], centre: Vec3, radiusM: number): boolean {
+  const margins = areas.map(({ margin, near }) => near?.(centre, radiusM) ?? margin);
+  // Auch der kleinste Abstand ändert sich pro Meter Weg um höchstens einen Meter.
+  return reaches((p) => lowestMargin(margins, p), centre, radiusM);
+}
+
+export function lowestMargin(margins: Margin[], p: Vec3): number {
+  let least = Infinity;
+  for (const margin of margins) least = Math.min(least, margin(p));
+  return least;
+}
+
 /**
  * Sucht im Kreis nach einem Punkt, an dem `margin` nicht negativ ist. Dazu wird das Quadrat
  * um den Kreis immer weiter geviertelt. Weil sich `margin` pro Meter um höchstens einen

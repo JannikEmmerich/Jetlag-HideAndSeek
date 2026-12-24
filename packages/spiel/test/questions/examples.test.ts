@@ -17,9 +17,11 @@ import {
 const world = rowWorld();
 const ZONE_M = 400;
 const kmOf = (stations: string[]) => stations.map((id) => Number(id.slice(1)) - 100);
-const remaining = (...clues: Omit<Clue, 'id'>[]) =>
+const remaining = (...clues: Pick<Clue, 'asked' | 'answer'>[]) =>
   kmOf(
-    new Narrowing(world, ZONE_M).remaining(clues.map((c, i) => ({ ...c, id: `q${i + 1}` }))).stations,
+    new Narrowing(world, ZONE_M).remaining(
+      clues.map((c, i) => ({ ...c, id: `q${i + 1}`, endgame: false })),
+    ).stations,
   );
 const answerAt = (asked: Asked, km: number) =>
   suggest(evaluate(world, asked), kmNorth(km), 5, undefined)?.answer;
@@ -168,7 +170,12 @@ describe('Kein passender Ort', () => {
 
 describe('Eingrenzung über mehrere Fragen', () => {
   const radar = (km: number, atKm = 0) => asked({ kind: 'radar', radiusM: km * 1000 }, atKm);
-  const clue = (id: string, question: Asked, answer: string): Clue => ({ id, asked: question, answer });
+  const clue = (id: string, question: Asked, answer: string): Clue => ({
+    id,
+    asked: question,
+    answer,
+    endgame: false,
+  });
   const narrowing = () => new Narrowing(world, ZONE_M);
 
   test('jede Frage meldet, wie viele Haltestellen sie allein ausschließt', () => {
@@ -212,6 +219,69 @@ describe('Eingrenzung über mehrere Fragen', () => {
       ['yes', [0, 1, 2, 4, 5]],
       ['no', [5, 6, 7, 8]],
     ]);
+  });
+});
+
+describe('Endphase', () => {
+  const radar = (km: number, atKm: number) => asked({ kind: 'radar', radiusM: km * 1000 }, atKm);
+  const clue = (id: string, question: Asked, answer: string, endgame = true): Clue => ({
+    id,
+    asked: question,
+    answer,
+    endgame,
+  });
+  const narrowing = () => new Narrowing(world, ZONE_M);
+  // Beide Antworten berühren die Zone bei 5 km, die eine am Südrand und die andere am Nordrand.
+  const south = [radar(4.7, 0), 'yes'] as const;
+  const north = [radar(0.45, 4.9), 'no'] as const;
+
+  test('eine Haltestelle bleibt nur, wenn alle Antworten an einem Punkt ihrer Zone stimmen', () => {
+    const moving = [clue('q1', ...south, false), clue('q2', ...north, false)];
+    expect(kmOf(narrowing().remaining(moving).stations)).toEqual([0, 1, 2, 3, 4, 5]);
+    const standing = [clue('q1', ...south), clue('q2', ...north)];
+    const result = narrowing().remaining(standing);
+    expect(kmOf(result.stations)).toEqual([0, 1, 2, 3, 4]);
+    expect(result).toMatchObject({ contradiction: false, suspects: [], excluded: { q1: 5, q2: 0 } });
+    expect(narrowing().against(standing, 'n105')).toEqual(['q1', 'q2']);
+    expect(narrowing().against(standing, 'n104')).toEqual([]);
+    expect(narrowing().against(standing, 'n107')).toEqual(['q1']);
+  });
+
+  test('Antworten aus der Zeit davor zählen weiter einzeln', () => {
+    const clues = [clue('q1', ...south, false), clue('q2', ...north)];
+    expect(kmOf(narrowing().remaining(clues).stations)).toEqual([0, 1, 2, 3, 4, 5]);
+  });
+
+  test('passen die Antworten nirgends zusammen, meldet die App das und zählt sie einzeln', () => {
+    const clues = [
+      clue('q1', radar(4.7, 0), 'yes'),
+      clue('q2', radar(5.3, 0), 'no'),
+      clue('q3', radar(9, 0), 'yes', false),
+    ];
+    const result = narrowing().remaining(clues);
+    expect(result.contradiction).toBe(true);
+    expect(kmOf(result.stations)).toEqual([5]);
+    // Ohne q1 blieben 5 bis 9 km, ohne q2 dagegen 0 bis 5 km. q3 hat damit nichts zu tun.
+    expect(result.suspects).toEqual([
+      { question: 'q2', stations: 6 },
+      { question: 'q1', stations: 5 },
+    ]);
+  });
+
+  test('die Vorschau rechnet damit, dass das Team jetzt stehen bleibt', () => {
+    const [question] = north;
+    const preview = (endgame: boolean) =>
+      narrowing()
+        .preview(question, [clue('q1', ...south)], [], endgame)
+        .answers.map((a) => [a.answer, kmOf(a.stations)]);
+    expect(preview(false)).toEqual([['yes', [5]], ['no', [0, 1, 2, 3, 4, 5]]]);
+    expect(preview(true)).toEqual([['yes', [5]], ['no', [0, 1, 2, 3, 4]]]);
+  });
+
+  test('nach einem Widerspruch zählt auch die nächste Antwort für sich', () => {
+    const clues = [clue('q1', radar(4.7, 0), 'yes'), clue('q2', radar(5.3, 0), 'no')];
+    const { answers } = narrowing().preview(radar(5, 0), clues, [], true);
+    expect(answers.map((a) => kmOf(a.stations))).toEqual([[5], [5]]);
   });
 });
 

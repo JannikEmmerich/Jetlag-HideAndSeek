@@ -268,13 +268,13 @@ export class GameConnection {
    * Fotos sind zu groß für den WebSocket: Auf einer langsamen Leitung käme sonst minutenlang
    * kein Lebenszeichen durch. Sie gehen deshalb einzeln an den Server, notfalls mehrmals.
    */
-  private async upload(entry: Waiting, { answer, ...rest }: PhotoAction): Promise<void> {
+  private async upload(entry: Waiting, action: PhotoAction): Promise<void> {
     if (entry.uploading) return;
     entry.uploading = true;
     let error: string | null;
     try {
-      const request = { ...rest, id: entry.id, madeAt: Math.round(entry.madeAt) };
-      error = await this.options.sendPhoto(request, answer.photo);
+      const { request, photo } = photoRequest(entry, action);
+      error = await this.options.sendPhoto(request, photo);
     } catch (failure) {
       const final = failure instanceof ApiError && failure.status >= 400 && failure.status < 500;
       if (!final) {
@@ -403,7 +403,22 @@ function replaces(newer: PhoneAction, older: PhoneAction): boolean {
 }
 
 function isPhoto(action: PhoneAction): action is PhotoAction {
+  if (action.type === 'sendCurse') return 'photo' in action;
   return 'answer' in action && 'photo' in action.answer && action.answer.photo !== null;
+}
+
+/** Trennt die Angaben, die in die Adresse kommen, vom Bild. */
+function photoRequest(
+  entry: Pick<Entry, 'id' | 'madeAt'>,
+  action: PhotoAction,
+): { request: PhotoRequest; photo: string } {
+  const common = { id: entry.id, madeAt: Math.round(entry.madeAt), round: action.round };
+  if (action.type === 'sendCurse') {
+    const { type, text, minutes, photo } = action;
+    return { request: { ...common, type, text, ...(minutes !== null && { minutes }) }, photo };
+  }
+  const { type, question, answer } = action;
+  return { request: { ...common, type, question }, photo: answer.photo };
 }
 
 function unsent(waiting: Waiting[]): Pick<GameSnapshot, 'unsentStation' | 'unsentAnswer'> {

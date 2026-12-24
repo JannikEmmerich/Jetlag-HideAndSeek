@@ -1,8 +1,8 @@
 import type { World } from '../questions/world.ts';
-import { gameTime } from './clock.ts';
 import type { GameEvent } from './events.ts';
 import type { Action, PhotoAction, TeamChoice } from './messages.ts';
 import { decideQuestion } from './question-rules.ts';
+import { decideRound } from './round-rules.ts';
 import { RuleError } from './rule-error.ts';
 import { LIMITS } from './settings.ts';
 import {
@@ -136,8 +136,31 @@ export function decide(
       requireHost(me);
       return round ? [{ type: 'roundAborted' }] : [];
 
+    case 'setBonus': {
+      const result = state.results.find((r) => r.round === action.round);
+      if (!result) throw new RuleError('Zu dieser Runde gibt es kein Ergebnis.');
+      if (me.team !== result.team.id && !me.host) {
+        throw new RuleError(`Die Zeitboni trägt „${result.team.name}“ ein.`);
+      }
+      const { minutes } = action;
+      if (result.bonusMinutes === minutes) return [];
+      return [{ type: 'bonusSet', round: result.round, minutes, by: me.id }];
+    }
+
+    case 'endGame':
+      requireHost(me);
+      if (round) throw new RuleError('Bringt zuerst die Runde zu Ende.');
+      return state.endedAt === null ? [{ type: 'gameEnded' }] : [];
+
     case 'chooseStation':
-      return chooseStation(state, requireRound(state, action.round), me, action, context);
+    case 'startMove':
+    case 'startEndgame':
+    case 'cancelEndgame':
+    case 'claimFound':
+    case 'answerClaim':
+    case 'sendCurse':
+    case 'markCurse':
+      return decideRound(state, requireRound(state, action.round), me, action, context);
 
     case 'startTrip':
     case 'cancelTrip':
@@ -167,6 +190,7 @@ export function join(
   state: GameState,
   request: { name: string; team: TeamChoice; host: boolean },
 ): { player: string; events: GameEvent[] } {
+  if (state.endedAt !== null) throw new RuleError('Dieses Spiel ist schon zu Ende.');
   if (state.players.length >= LIMITS.players) throw new RuleError('Das Spiel ist voll.');
   requireFreeName(state.players, request.name);
   const id = `p${state.playersEver + 1}`;
@@ -187,36 +211,6 @@ export function join(
     player: id,
     events: [{ ...joined, team: hiding ? null : team.id, request: hiding ? team.id : null }],
   };
-}
-
-function chooseStation(
-  state: GameState,
-  round: Round,
-  me: Player,
-  action: Extract<Action, { type: 'chooseStation' }>,
-  context: ActionContext,
-): GameEvent[] {
-  if (roleOf(state, me) !== 'hider') {
-    throw new RuleError('Die Haltestelle wählt das versteckte Team.');
-  }
-  const found = context.world().station(action.station);
-  if (!found) throw new RuleError('Diese Haltestelle spielt nicht mit.');
-  const { id, name, position } = found;
-  const station = { id, name, position };
-  const madeAt = Math.min(context.madeAt, context.at);
-  if (round.station) {
-    // Aus dem Funkloch kommt manchmal eine Wahl an, die längst überholt ist.
-    if (madeAt < round.stationMadeAt || round.station.id === station.id) return [];
-    if (isFixed(state, round, madeAt)) {
-      throw new RuleError('Die Versteckzeit war schon um. Eure Haltestelle steht fest.');
-    }
-  }
-  return [{ type: 'stationChosen', station, madeAt }];
-}
-
-/** Nach der Versteckzeit lässt sich die Haltestelle nicht mehr wechseln. */
-function isFixed(state: GameState, round: Round, madeAt: number): boolean {
-  return round.phase !== 'hiding' && gameTime(state.clock, madeAt) >= round.hidingEndsAt;
 }
 
 /** Was im Funkloch liegen blieb, gilt nicht für eine spätere Runde. */

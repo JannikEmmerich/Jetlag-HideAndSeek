@@ -1,10 +1,20 @@
 import type { LonLat } from '../geo.ts';
 import type { Topic } from '../questions/topic.ts';
-import { elapsed, gameTime, startClock, whenReached, withSpeed, type Stopwatch } from './clock.ts';
+import {
+  elapsed,
+  gameTime,
+  startClock,
+  startWatch,
+  stopWatch,
+  whenReached,
+  withSpeed,
+  type Stopwatch,
+} from './clock.ts';
 import type { RecordedEvent } from './events.ts';
 import { openQuestion, timesAsked, type Question } from './questions.ts';
+import type { Result } from './results.ts';
 import type { GameSettings } from './settings.ts';
-import type { GameState, Player, Round } from './state.ts';
+import type { GameState, Player, Round, Team } from './state.ts';
 
 /** Spielt Ereignisse ab. Gleiche Ereignisse ergeben immer denselben Stand. */
 export function reduce(state: GameState | null, recorded: RecordedEvent): GameState {
@@ -26,6 +36,8 @@ export function reduce(state: GameState | null, recorded: RecordedEvent): GameSt
       round: null,
       roundsEver: 0,
       lastHidingTeam: null,
+      results: [],
+      endedAt: null,
     };
   }
   if (!state) throw new Error('Ein Spiel beginnt mit „gameCreated“.');
@@ -52,13 +64,15 @@ export function reduce(state: GameState | null, recorded: RecordedEvent): GameSt
       return withPlayer(state, event.player, { host: true });
     case 'teamAdded':
       return { ...state, teams: [...state.teams, event.team], teamsEver: state.teamsEver + 1 };
-    case 'teamRenamed':
+    case 'teamRenamed': {
+      const renamed = (team: Team): Team =>
+        team.id === event.team ? { ...team, name: event.name, colour: event.colour } : team;
       return {
         ...state,
-        teams: state.teams.map((t) =>
-          t.id === event.team ? { ...t, name: event.name, colour: event.colour } : t,
-        ),
+        teams: state.teams.map(renamed),
+        results: state.results.map((r) => ({ ...r, team: renamed(r.team) })),
       };
+    }
     case 'teamJoined': {
       const next = withPlayer(state, event.player, { team: event.team, request: null });
       const hides = event.team === state.round?.hidingTeam;
@@ -81,21 +95,21 @@ export function reduce(state: GameState | null, recorded: RecordedEvent): GameSt
           hidingEndsAt: gameTime(state.clock, at) + state.settings.hidingMinutes * 60_000,
           station: null,
           stationMadeAt: 0,
-          counted: { done: 0, since: null },
+          revealed: [],
+          counted: [],
+          endgameAt: null,
+          claim: null,
           questions: [],
           trips: [],
           crossedOut: [],
+          curses: [],
         },
         roundsEver: state.roundsEver + 1,
         lastHidingTeam: event.team,
+        endedAt: null,
       };
     case 'roundAborted':
-      return {
-        ...resumed(state, at),
-        round: null,
-        // Ohne Runde muss niemand mehr bestätigen.
-        players: state.players.map((p) => ({ ...p, team: p.request ?? p.team, request: null })),
-      };
+      return withoutRound(state, at);
     case 'stationChosen':
       return withRound(state, (round) => ({
         station: event.station,
@@ -103,17 +117,63 @@ export function reduce(state: GameState | null, recorded: RecordedEvent): GameSt
         // Kommt die erste Wahl zu spät, zählt die Zeit ab dem Antippen.
         counted:
           round.phase === 'seeking' && round.station === null
-            ? {
-                ...round.counted,
-                since: Math.max(round.hidingEndsAt, gameTime(state.clock, event.madeAt)),
-              }
+            ? startWatch(
+                round.counted,
+                Math.max(round.hidingEndsAt, gameTime(state.clock, event.madeAt)),
+              )
             : round.counted,
       }));
     case 'searchStarted':
       return withRound(state, (round) => ({
         phase: 'seeking',
-        counted: { done: 0, since: round.station ? round.hidingEndsAt : null },
+        counted: round.station ? startWatch(round.counted, round.hidingEndsAt) : round.counted,
       }));
+    case 'moveStarted':
+      return withRound(state, (round) => {
+        const now = gameTime(state.clock, at);
+        return {
+          phase: 'moving',
+          hidingEndsAt: now + state.settings.moveMinutes * 60_000,
+          station: null,
+          // Was davor im Funkloch getippt wurde, meinte noch die alte Haltestelle.
+          stationMadeAt: at,
+          revealed: round.station ? [...round.revealed, round.station] : round.revealed,
+          counted: stopWatch(round.counted, now),
+          questions: round.questions.map((q) => ({ ...q, outdated: true })),
+          trips: [],
+          crossedOut: [],
+        };
+      });
+    case 'endgameStarted':
+      return withRound(state, () => ({ phase: 'endgame', endgameAt: at }));
+    case 'endgameCancelled':
+      return withRound(state, ({ questions }) => ({
+        phase: 'seeking',
+        endgameAt: null,
+        // Das Team stand doch nicht fest an einem Ort. Die Antworten zählen wieder einzeln.
+        questions: questions.map((q) => ({ ...q, endgame: false })),
+      }));
+    case 'foundClaimed':
+      return withRound(state, ({ hidingTeam }) => ({
+        claim: {
+          by: event.by,
+          side: teamOf(state, event.by) === hidingTeam ? 'hider' : 'seeker',
+          at: gameTime(state.clock, event.madeAt),
+        },
+      }));
+    case 'foundRejected':
+      return withRound(state, () => ({ claim: null }));
+    case 'foundConfirmed':
+      return withoutRound({ ...state, results: [...state.results, ...resultOf(state)] }, at);
+    case 'bonusSet':
+      return {
+        ...state,
+        results: state.results.map((r) =>
+          r.round === event.round ? { ...r, bonusMinutes: event.minutes } : r,
+        ),
+      };
+    case 'gameEnded':
+      return { ...withoutRound(state, at), endedAt: at };
     case 'tripStarted':
       return withRound(state, ({ trips }) => ({
         trips: [
@@ -139,7 +199,7 @@ export function reduce(state: GameState | null, recorded: RecordedEvent): GameSt
     case 'answerOverdue':
       return withQuestion(state, event.question, (question, round) => ({
         question: { late: true },
-        counted: { done: elapsed(round.counted, question.answerBy), since: null },
+        counted: stopWatch(round.counted, question.answerBy),
       }));
     case 'questionAnswered':
       return withQuestion(state, event.question, (question, round) => {
@@ -151,16 +211,15 @@ export function reduce(state: GameState | null, recorded: RecordedEvent): GameSt
             answer: event.answer,
             closedBy: event.by,
             late: question.late && !inTime,
+            endgame: round.endgameAt !== null && event.madeAt >= round.endgameAt,
           },
-          counted: inTime
-            ? restarted(round.counted, question.answerBy)
-            : restarted(round.counted, gameTime(state.clock, at)),
+          counted: startWatch(round.counted, inTime ? question.answerBy : gameTime(state.clock, at)),
         };
       });
     case 'questionRefused':
       return withQuestion(state, event.question, (_, round) => ({
         question: { status: 'refused', closedBy: event.by },
-        counted: restarted(round.counted, gameTime(state.clock, at)),
+        counted: startWatch(round.counted, gameTime(state.clock, at)),
       }));
     case 'questionSwapped':
       return swapped(state, event, at);
@@ -179,6 +238,22 @@ export function reduce(state: GameState | null, recorded: RecordedEvent): GameSt
         const rest = crossedOut.filter((id) => !event.stations.includes(id));
         return { crossedOut: event.excluded ? [...rest, ...event.stations] : rest };
       });
+    case 'curseSent': {
+      const { by, text, photo, minutes } = event;
+      const endsAt = minutes === null ? null : gameTime(state.clock, at) + minutes * 60_000;
+      return withRound(state, ({ curses }) => ({
+        curses: [
+          ...curses,
+          { id: `c${curses.length + 1}`, text, photo, by, sentAt: at, endsAt, doneBy: null },
+        ],
+      }));
+    }
+    case 'curseMarked':
+      return withRound(state, ({ curses }) => ({
+        curses: curses.map((c) =>
+          c.id === event.curse ? { ...c, doneBy: event.done ? event.by : null } : c,
+        ),
+      }));
     case 'paused':
       return { ...state, paused: { by: event.by }, clock: withSpeed(state.clock, at, 0) };
     case 'resumed':
@@ -202,7 +277,7 @@ export function replay(events: Iterable<RecordedEvent>): GameState {
 /** Das nächste Ereignis, das von selbst eintritt, und wann. */
 export function nextDue({ round, clock }: GameState): RecordedEvent | null {
   if (!round) return null;
-  if (round.phase === 'hiding') {
+  if (round.phase === 'hiding' || round.phase === 'moving') {
     const at = whenReached(clock, round.hidingEndsAt);
     return at === null ? null : { at, event: { type: 'searchStarted' } };
   }
@@ -212,18 +287,20 @@ export function nextDue({ round, clock }: GameState): RecordedEvent | null {
   return at === null ? null : { at, event: { type: 'answerOverdue', question: question.id } };
 }
 
-/** Spiele aus der Zeit vor den Fragen kennen diese Einstellungen noch nicht. */
+/** Spiele aus früheren Versionen kennen manche Einstellungen noch nicht. */
 function completed(settings: GameSettings): GameSettings {
-  return { ...BEFORE_QUESTIONS, ...settings };
+  return { ...ADDED_LATER, ...settings };
 }
 
-const BEFORE_QUESTIONS = {
+const ADDED_LATER = {
   answerMinutes: 5,
   photoMinutes: 10,
   preview: true,
   repeat: 'more',
   refuse: true,
   swap: true,
+  move: true,
+  moveMinutes: 10,
   questions: {
     match: { on: true, draw: 3, keep: 1, placesOff: [], levelsOff: [], lines: true },
     measure: { on: true, draw: 3, keep: 1, placesOff: [], levelsOff: [] },
@@ -257,6 +334,8 @@ function newQuestion(
     answer: null,
     closedBy: null,
     corrections: [],
+    endgame: false,
+    outdated: false,
   };
 }
 
@@ -267,7 +346,7 @@ function swapped(
 ): GameState {
   const closed = withQuestion(state, event.question, (_, round) => ({
     question: { status: 'swapped', closedBy: event.by },
-    counted: restarted(round.counted, gameTime(state.clock, at)),
+    counted: startWatch(round.counted, gameTime(state.clock, at)),
   }));
   const { topic } = event;
   return withRound(closed, (round) => {
@@ -283,15 +362,36 @@ function swapped(
   });
 }
 
-/** Lässt eine stehende Stoppuhr weiterlaufen, als wäre es gerade `game`. */
-function restarted(watch: Stopwatch, game: number): Stopwatch {
-  return watch.since === null ? { done: watch.done, since: game } : watch;
+/** Was von der Runde bleibt, wenn „Gefunden“ stimmt */
+function resultOf({ round, teams }: GameState): Result[] {
+  const team = teams.find((t) => t.id === round?.hidingTeam);
+  if (!round?.claim || !round.station || !team) return [];
+  return [
+    {
+      round: round.number,
+      team,
+      timeMs: elapsed(round.counted, round.claim.at),
+      bonusMinutes: null,
+      station: round.station.name,
+    },
+  ];
+}
+
+/** Zurück in die Lobby. Eine Pause endet, und ohne Runde muss niemand mehr bestätigen. */
+function withoutRound(state: GameState, at: number): GameState {
+  return {
+    ...resumed(state, at),
+    round: null,
+    players: state.players.map((p) => ({ ...p, team: p.request ?? p.team, request: null })),
+  };
 }
 
 function resumed(state: GameState, at: number): GameState {
   if (!state.paused) return state;
   return { ...state, paused: null, clock: withSpeed(state.clock, at, state.speed) };
 }
+
+const teamOf = ({ players }: GameState, id: string) => players.find((p) => p.id === id)?.team;
 
 function withPlayer(state: GameState, id: string, changes: Partial<Player>): GameState {
   return { ...state, players: state.players.map((p) => (p.id === id ? { ...p, ...changes } : p)) };

@@ -1,5 +1,12 @@
 import { describe, expect, test } from 'vitest';
-import { actionSchema, clientMessageSchema, joinRequestSchema, LIMITS } from '@app/spiel';
+import {
+  actionSchema,
+  clientMessageSchema,
+  joinRequestSchema,
+  LIMITS,
+  photoAction,
+  photoRequestSchema,
+} from '@app/spiel';
 import { SETTINGS } from '../../../../tests/helpers/match.ts';
 
 const valid = (data: unknown) => clientMessageSchema.safeParse(data).success;
@@ -68,6 +75,40 @@ describe('Nachrichten vom Handy', () => {
     expect(answer({ photo: 'a'.repeat(32) })).toBe(false);
     expect(answer({ none: true })).toBe(false);
     expect(answer({ choice: 'yes', text: 'Ja' })).toBe(false);
+  });
+
+  test('Flüche brauchen Text, das Zeitlimit ist freiwillig', () => {
+    const curse = (text: string, minutes: number | null) =>
+      actionSchema.safeParse({ type: 'sendCurse', round: 1, text, minutes }).success;
+    expect(curse('Hüpft', null)).toBe(true);
+    expect(curse('Hüpft', 10)).toBe(true);
+    expect(curse('Hüpft', 0)).toBe(false);
+    expect(curse('  ', null)).toBe(false);
+    expect(curse('x'.repeat(LIMITS.curseText + 1), null)).toBe(false);
+  });
+
+  test('Angaben zu einem Foto kommen als Text in der Adresse an', () => {
+    const read = (query: Record<string, string>) =>
+      photoRequestSchema.safeParse({ id: 'abcdefgh', madeAt: '5', round: '2', ...query }).data;
+    const answer = read({ type: 'answer', question: 'q3' });
+    expect(photoAction(answer!, 'ab')).toEqual({
+      type: 'answer',
+      round: 2,
+      question: 'q3',
+      answer: { photo: 'ab' },
+    });
+    const curse = { type: 'sendCurse', round: 2, text: 'Hüpft', photo: 'ab' };
+    expect(photoAction(read({ type: 'sendCurse', text: ' Hüpft ', minutes: '10' })!, 'ab')).toEqual({
+      ...curse,
+      minutes: 10,
+    });
+    expect(photoAction(read({ type: 'sendCurse', text: 'Hüpft' })!, 'ab')).toEqual({
+      ...curse,
+      minutes: null,
+    });
+    expect(read({ type: 'sendCurse', text: 'Hüpft', minutes: '' })).toBeUndefined();
+    expect(read({ type: 'sendCurse' })).toBeUndefined();
+    expect(read({ type: 'answer' })).toBeUndefined();
   });
 
   test('Unbekanntes fällt durch', () => {

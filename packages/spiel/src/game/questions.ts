@@ -21,6 +21,10 @@ export interface Question extends Asked, Cards {
   /** Wer geantwortet, abgelehnt oder ausgetauscht hat */
   closedBy: string | null;
   corrections: Correction[];
+  /** In der Endphase beantwortet. Da bleibt das versteckte Team an einem Ort. */
+  endgame: boolean;
+  /** Danach ist das versteckte Team umgezogen. Die Antwort zählt nicht mehr. */
+  outdated: boolean;
 }
 
 export type Answer =
@@ -48,16 +52,24 @@ export interface Trip {
   onlyM: number | null;
 }
 
-type Asking = Pick<Question, 'topic' | 'status'>;
-
-export function openQuestion<Q extends Asking>({ questions }: { questions: Q[] }): Q | undefined {
+export function openQuestion<Q extends Pick<Question, 'status'>>(
+  { questions }: { questions: Q[] },
+): Q | undefined {
   return questions.find((q) => q.status === 'open');
 }
 
-/** Wie oft wurde das in dieser Runde schon gefragt? Ausgetauschte Fragen zählen nicht. */
-export function timesAsked({ questions }: { questions: Asking[] }, topic: Topic): number {
+/**
+ * Wie oft wurde das in dieser Runde schon gefragt? Ausgetauschte Fragen zählen nicht, und nach
+ * einem Umzug ist jede Frage wieder neu.
+ */
+export function timesAsked(
+  { questions }: { questions: Pick<Question, 'topic' | 'status' | 'outdated'>[] },
+  topic: Topic,
+): number {
   const key = topicKey(topic);
-  return questions.filter((q) => q.status !== 'swapped' && topicKey(q.topic) === key).length;
+  return questions.filter(
+    (q) => q.status !== 'swapped' && !q.outdated && topicKey(q.topic) === key,
+  ).length;
 }
 
 /** Bringt die Antwort Karten? */
@@ -65,10 +77,18 @@ export function givesCards({ status, late }: Pick<Question, 'status' | 'late'>):
   return status === 'answered' && !late;
 }
 
+/** Was von einer Frage für die Eingrenzung zählt */
+export type KnownQuestion = Pick<
+  Question,
+  'id' | 'topic' | 'at' | 'from' | 'answer' | 'endgame' | 'outdated'
+>;
+
 /** Alle Antworten, aus denen folgt, welche Haltestellen möglich bleiben */
-export function cluesOf(questions: Pick<Question, 'id' | 'topic' | 'at' | 'from' | 'answer'>[]): Clue[] {
-  return questions.flatMap(({ id, topic, at, from, answer }) =>
-    answer && 'choice' in answer ? [{ id, asked: { topic, at, from }, answer: answer.choice }] : [],
+export function cluesOf(questions: KnownQuestion[]): Clue[] {
+  return questions.flatMap(({ id, topic, at, from, answer, endgame, outdated }) =>
+    answer && 'choice' in answer && !outdated
+      ? [{ id, asked: { topic, at, from }, answer: answer.choice, endgame }]
+      : [],
   );
 }
 

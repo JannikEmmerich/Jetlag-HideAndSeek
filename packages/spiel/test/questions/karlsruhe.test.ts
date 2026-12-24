@@ -74,7 +74,8 @@ describe('Fragen mit echten Daten aus Karlsruhe', () => {
   test('nach Radar 5 km um den Marktplatz bleibt genau, was höchstens 5,4 km entfernt ist', () => {
     const asked = { topic: { kind: 'radar', radiusM: 5000 }, at: MARKTPLATZ, from: null } as const;
     const close = world.stations.filter((s) => distance(s.position, MARKTPLATZ) <= 5400);
-    const { stations } = new Narrowing(world, ZONE_M).remaining([{ id: 'q1', asked, answer: 'yes' }]);
+    const clue = { id: 'q1', asked, answer: 'yes', endgame: false };
+    const { stations } = new Narrowing(world, ZONE_M).remaining([clue]);
     expect(stations).toEqual(close.map((s) => s.id));
     expect(close.length).toBeGreaterThan(50);
   });

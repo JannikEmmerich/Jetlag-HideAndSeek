@@ -211,7 +211,10 @@ describe('Aktionen im Funkloch', () => {
     await until(() => expect(stationOf(reloaded)).toBe('Bahnhof'));
     expect(reloaded.getSnapshot().unsentStation).toBeNull();
     // Getippt wurde vor dem Ende der Versteckzeit, also zählt die Zeit ab deren Ende.
-    expect(roundOf(reloaded)).toMatchObject({ phase: 'seeking', counted: { since: 30 * MINUTE } });
+    expect(roundOf(reloaded)).toMatchObject({
+      phase: 'seeking',
+      counted: [{ from: 30 * MINUTE, to: null }],
+    });
   });
 });
 

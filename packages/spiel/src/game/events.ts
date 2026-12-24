@@ -39,7 +39,18 @@ export type GameEvent =
   | { type: 'roundAborted' }
   /** `madeAt`: wann die Person getippt hat. Im Funkloch kommt die Wahl erst später an. */
   | { type: 'stationChosen'; station: ChosenStation; madeAt: number }
+  /** Die Versteckzeit ist um, oder ein Umzug ist vorbei. */
   | { type: 'searchStarted' }
+  | { type: 'moveStarted'; by: string }
+  | { type: 'endgameStarted'; by: string }
+  | { type: 'endgameCancelled'; by: string }
+  /** `madeAt`: Auch wenn die Meldung erst später ankommt, endet die Zeit beim Antippen. */
+  | { type: 'foundClaimed'; by: string; madeAt: number }
+  | { type: 'foundRejected'; by: string }
+  | { type: 'foundConfirmed'; by: string }
+  /** `round`: Nummer einer gespielten Runde */
+  | { type: 'bonusSet'; round: number; minutes: number; by: string }
+  | { type: 'gameEnded' }
   | { type: 'tripStarted'; player: string; position: LonLat }
   | { type: 'tripCancelled'; player: string }
   | {
@@ -61,6 +72,8 @@ export type GameEvent =
   | { type: 'questionSwapped'; question: string; by: string; topic: Topic | null }
   | { type: 'answerCorrected'; question: string; by: string; answer: Answer }
   | { type: 'stationsMarked'; stations: string[]; excluded: boolean }
+  | { type: 'curseSent'; by: string; text: string; photo: string | null; minutes: number | null }
+  | { type: 'curseMarked'; curse: string; by: string; done: boolean }
   | { type: 'paused'; by: string }
   | { type: 'resumed' }
   | { type: 'speedChanged'; speed: number };

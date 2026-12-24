@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { GameSummary } from '@app/spiel';
+import type { GameSummary, Phase } from '@app/spiel';
 import { api } from '../lib/api.ts';
 import { count, formatCode } from '../lib/format.ts';
 import { Link } from '../lib/router.tsx';
@@ -7,7 +7,12 @@ import { useAction, useLoad } from '../lib/use-async.ts';
 import { Button, Loading, Notice } from '../ui/controls.tsx';
 import { Dialog } from '../ui/dialog.tsx';
 
-const PHASES = { hiding: 'Versteckzeit läuft', seeking: 'Suchzeit läuft' };
+const PHASES: Record<Phase, string> = {
+  hiding: 'Versteckzeit läuft',
+  seeking: 'Suchzeit läuft',
+  moving: 'Umzug läuft',
+  endgame: 'Endphase läuft',
+};
 
 /** Alle Spiele auf dem Server, für den Host */
 export function GamesSection() {

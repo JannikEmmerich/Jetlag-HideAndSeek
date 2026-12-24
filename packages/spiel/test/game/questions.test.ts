@@ -1,8 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import {
   cluesOf,
-  elapsed,
-  gameTime,
   givesCards,
   Narrowing,
   replay,
@@ -16,6 +14,7 @@ import {
   type Topic,
 } from '@app/spiel';
 import {
+  countedMinutes as counted,
   MINUTE,
   SETTINGS,
   startedMatch,
@@ -62,9 +61,6 @@ const PARK: Topic = { kind: 'match', place: 'park' };
 const TREE: Topic = { kind: 'photo', text: 'Der höchste Baum' };
 
 const last = (match: Match): Question => match.state.round!.questions.at(-1)!;
-/** Was gerade für das versteckte Team zählt, in Minuten */
-const counted = ({ state, at }: Match) =>
-  elapsed(state.round!.counted, gameTime(state.clock, at)) / MINUTE;
 
 describe('Frage stellen', () => {
   test('beide Seiten sehen die offene Frage mit Standort und Frist', () => {

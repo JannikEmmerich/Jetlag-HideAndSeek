@@ -116,7 +116,7 @@ export function addPlayerRoutes(app: FastifyInstance, options: PlayerRouteOption
       if (!Buffer.isBuffer(request.body)) throw new HttpError(400, 'Das Foto fehlt.');
       const photo = await cleanPhoto(request.body);
       const { game, player } = accessOf(request);
-      return { error: game.answerWithPhoto(player, wanted, photo) };
+      return { error: game.actWithPhoto(player, wanted, photo) };
     },
   );
 

@@ -2,13 +2,14 @@ import { createContext, useContext } from 'react';
 import type {
   ActiveStation,
   HiderView,
+  KnownQuestion,
   Line,
   LonLat,
   PlaceTypeInfo,
   Question,
   SeekerView,
 } from '@app/spiel';
-import type { BoardInfo, KnownQuestion, Overview } from '../../game/board.ts';
+import type { BoardInfo, Overview } from '../../game/board.ts';
 
 /** Was alle Ansichten einer laufenden Runde brauchen, ob Karte oder Bedienfeld */
 
@@ -68,6 +69,7 @@ export const NO_TERRAIN: Terrain = {
 export const NO_OVERVIEW: Overview = { facts: {}, remaining: null };
 
 /** Der Teil einer Frage, mit dem das Spielbrett rechnet */
-export function known({ id, topic, at, from, answer }: Question): KnownQuestion {
-  return { id, topic, at, from, answer };
+export function known(question: Question): KnownQuestion {
+  const { id, topic, at, from, answer, endgame, outdated } = question;
+  return { id, topic, at, from, answer, endgame, outdated };
 }
