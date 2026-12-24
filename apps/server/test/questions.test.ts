@@ -130,13 +130,15 @@ describe('Fotos', () => {
     await server.sendPhoto(keys.dora, await cameraPhoto(HERE));
     const { photo } = anna.questions[0].answer as { photo: string };
     const waiting = await server.join(code, 'Eva', { id: 't2' });
-    const other = await server.createGame({ region: undefined });
+    const { keys: others } = await searching();
     const status = async (key?: string, id = photo) =>
       (await server.fetch(`/api/play/photos/${id}`, { key })).status;
     expect(await status(keys.anna)).toBe(200);
     expect(await status(keys.cem)).toBe(200);
     expect(await status(waiting)).toBe(404);
-    expect(await status(other.key)).toBe(404);
+    // Auch nicht, wer in einem anderen Spiel gerade sucht oder versteckt ist
+    expect(await status(others.anna)).toBe(404);
+    expect(await status(others.cem)).toBe(404);
     expect(await status()).toBe(403);
     expect(await status(keys.anna, 'x')).toBe(404);
   });

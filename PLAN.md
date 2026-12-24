@@ -89,7 +89,7 @@ Geprüft wird direkt mit Entfernungen, nicht mit gezeichneten Polygonen. Das ist
 **Seit Etappe 3** laufen bei jedem Test zufällige Partien im Maßstab Karlsruhe (400 m) und Baden-Württemberg (800 m), mit allen Fragen, die aus Flächen folgen, auch Tentakel und Verwaltungsgrenzen:
 
 - Die richtige Haltestelle scheidet nie aus, auch wenn das versteckte Team bei jeder von zwölf Antworten woanders in seiner Zone steht.
-- Eine Haltestelle bleibt genau dann möglich, wenn ihre Zone die Fläche berührt. Zum Vergleich beantwortet ein zweites, einfaches Verfahren die Frage an 401 Punkten der Zone.
+- Eine Haltestelle bleibt genau dann möglich, wenn ihre Zone die Fläche berührt. Zum Vergleich beantwortet ein zweites, einfaches Verfahren die Frage an 401 Punkten der Zone. Seltene Lagen wie die spitze Ecke einer Zelle sind eigens nachgestellt.
 - Der Antwortvorschlag stimmt an jedem Punkt, und die Vorschau sagt genau voraus, was nach der Antwort übrig bleibt.
 
 Dazu kommen alle Fragen nach Orten und Grenzen mit deiner Gebietsdatei für Karlsruhe, an jeder der 281 Haltestellen. Nur die Endphase ist noch nicht nachgerechnet.
