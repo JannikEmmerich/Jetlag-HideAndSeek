@@ -13,6 +13,7 @@ import {
   known,
   NO_OVERVIEW,
   NO_TERRAIN,
+  revealedIn,
   RoundContext,
   terrainOf,
   type InRound,
@@ -22,6 +23,7 @@ import { RoundHead } from './round-head.tsx';
 import { RoundMap } from './round-map.tsx';
 import { SeekerPanel } from './seeker-panel.tsx';
 import { SelectionCard } from './selection.tsx';
+import { Situation } from './situation.tsx';
 import { Strips } from './strips.tsx';
 import { useBoard } from './use-board.ts';
 
@@ -58,7 +60,10 @@ export default function Round({ view }: { view: InRound }) {
     questions.find((q) => q.id === shown && ['open', 'answered'].includes(q.status))?.id ?? null;
   const crossedOut = view.role === 'seeker' ? view.round.crossedOut : null;
   const overview =
-    useBoard('overview', data && [zoneRadiusM, questions.map(known), crossedOut]) ?? NO_OVERVIEW;
+    useBoard(
+      'overview',
+      data && [zoneRadiusM, questions.map(known), crossedOut, revealedIn(view)],
+    ) ?? NO_OVERVIEW;
 
   const tools = useMemo<RoundTools>(
     () => ({
@@ -113,6 +118,7 @@ export default function Round({ view }: { view: InRound }) {
         >
           <div className="panel__head">
             <RoundHead view={view} />
+            <Situation view={view} />
             <QuestionBar view={view} />
           </div>
           {selection && (

@@ -29,6 +29,10 @@ export interface GameSnapshot {
   unsentStation: string | null;
   /** Antwort, die auf dem Weg zum Server ist oder auf Netz wartet */
   unsentAnswer: { question: string; answer: Answer } | null;
+  /** „Gefunden“ ist getippt, aber noch nicht angekommen. */
+  unsentClaim: boolean;
+  /** Texte der Flüche, die noch nicht angekommen sind */
+  unsentCurses: string[];
   /** Warum die letzte Aktion nicht geklappt hat */
   problem: string | null;
   /** Das Spiel ist weg oder die Oberfläche zu alt. Dann hilft kein neuer Versuch. */
@@ -146,7 +150,6 @@ export class GameConnection {
     new Promise((done) => {
       const entry: Waiting = { id: newId(), madeAt: this.now(), action, done };
       if (isPatient(action)) {
-        // Es zählt nur die letzte Wahl. Eine ältere muss nicht mehr ankommen.
         this.finish((other) => replaces(action, other.action), false);
       } else {
         entry.giveUp = setTimeout(() => {
@@ -389,17 +392,24 @@ export class GameConnection {
   }
 }
 
+const PATIENT = new Set<PhoneAction['type']>(['chooseStation', 'answer', 'claimFound', 'sendCurse']);
+
 /**
  * Das wartet beliebig lange auf Netz. Alles andere würde später nur noch überraschen.
  * Fotos brauchen auf einer langsamen Leitung ihre Zeit, auch wenn sie nur ein anderes ersetzen.
  */
 function isPatient(action: PhoneAction): boolean {
-  return action.type === 'chooseStation' || action.type === 'answer' || isPhoto(action);
+  return PATIENT.has(action.type) || isPhoto(action);
 }
 
+/**
+ * Bei Haltestelle und Antwort zählt nur die letzte Wahl, eine ältere muss nicht mehr ankommen.
+ * Flüche kommen alle an, und bei „Gefunden“ zählt der Moment, in dem jemand zuerst getippt hat.
+ */
 function replaces(newer: PhoneAction, older: PhoneAction): boolean {
   if (newer.type !== older.type) return false;
-  return !('question' in newer && 'question' in older) || newer.question === older.question;
+  if (newer.type === 'chooseStation') return true;
+  return 'question' in newer && 'question' in older && newer.question === older.question;
 }
 
 function isPhoto(action: PhoneAction): action is PhotoAction {
@@ -421,12 +431,19 @@ function photoRequest(
   return { request: { ...common, type, question }, photo: answer.photo };
 }
 
-function unsent(waiting: Waiting[]): Pick<GameSnapshot, 'unsentStation' | 'unsentAnswer'> {
+type Unsent = Pick<
+  GameSnapshot,
+  'unsentStation' | 'unsentAnswer' | 'unsentClaim' | 'unsentCurses'
+>;
+
+function unsent(waiting: Waiting[]): Unsent {
   const actions = waiting.map((entry) => entry.action);
   const [answer] = actions.flatMap((a) => (a.type === 'answer' ? [a] : []));
   return {
     unsentStation: actions.find((a) => a.type === 'chooseStation')?.station ?? null,
     unsentAnswer: answer ? { question: answer.question, answer: answer.answer } : null,
+    unsentClaim: actions.some((a) => a.type === 'claimFound'),
+    unsentCurses: actions.flatMap((a) => (a.type === 'sendCurse' ? [a.text] : [])),
   };
 }
 

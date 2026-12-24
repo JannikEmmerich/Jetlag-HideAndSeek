@@ -6,7 +6,7 @@ import { Loading, Notice } from '../../../ui/controls.tsx';
 import { usePlay } from '../play.tsx';
 
 /** Foto vom Server. Es gibt es nur mit dem persönlichen Schlüssel, nicht über eine Adresse. */
-export function Photo({ id }: { id: string }) {
+export function Photo({ id, alt }: { id: string; alt: string }) {
   const { accessKey } = usePlay();
   const [url, setUrl] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -25,17 +25,20 @@ export function Photo({ id }: { id: string }) {
     };
   }, [id, accessKey]);
   if (error) return <Notice kind="error">{error}</Notice>;
-  return url ? <img className="photo" src={url} alt="Foto als Antwort" /> : <Loading label="Foto wird geladen" />;
+  return url ? <img className="photo" src={url} alt={alt} /> : <Loading label="Foto wird geladen" />;
 }
 
 /** Foto aufnehmen oder aussuchen. Verkleinert wird es schon auf dem Handy. */
 export function PhotoInput({
   value,
   onChange,
+  optional = false,
 }: {
   /** Data-URL */
   value: string | null;
   onChange: (photo: string) => void;
+  /** Es geht auch ohne. Dann drängt sich der Knopf nicht auf. */
+  optional?: boolean;
 }) {
   const { busy, error, run, setError } = useAction();
   const take = ({ target }: ChangeEvent<HTMLInputElement>) => {
@@ -56,7 +59,7 @@ export function PhotoInput({
       {error && <Notice kind="error">{error}</Notice>}
       <div className="actions">
         {/* Ohne `capture` bietet Android nur die Galerie an, mit `capture` nur die Kamera. */}
-        <label className={value ? 'button' : 'button button--main'}>
+        <label className={value || optional ? 'button' : 'button button--main'}>
           <input
             type="file"
             accept="image/*"

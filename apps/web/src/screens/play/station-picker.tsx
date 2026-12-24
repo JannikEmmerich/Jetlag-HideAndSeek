@@ -12,11 +12,14 @@ const MAX_HITS = 30;
 export function StationPicker({
   from,
   label,
+  without,
   onPick,
 }: {
   /** Ohne Standort bleibt nur die Suche. */
   from: LonLat | undefined;
   label: string;
+  /** Haltestellen, die nicht zur Wahl stehen */
+  without?: readonly string[];
   onPick: (station: ActiveStation) => void;
 }) {
   const { terrain } = useRound();
@@ -29,10 +32,11 @@ export function StationPicker({
     }));
     return all.sort((a, b) => a.away - b.away || a.station.name.localeCompare(b.station.name, 'de'));
   }, [terrain, from]);
+  const open = entries.filter(({ station }) => !without?.includes(station.id));
   const hits = query.trim()
-    ? entries.filter(({ text }) => matches(text, query)).slice(0, MAX_HITS)
+    ? open.filter(({ text }) => matches(text, query)).slice(0, MAX_HITS)
     : from
-      ? entries.slice(0, NEAREST)
+      ? open.slice(0, NEAREST)
       : [];
 
   return (

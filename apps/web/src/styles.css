@@ -631,9 +631,13 @@ input[role='switch']:checked::before {
   outline-offset: -3px;
 }
 
+/* Auf kleinen Handys sind Uhr, Hinweis und offene Frage zusammen manchmal höher als das
+   Bedienfeld. Dann lassen sie sich scrollen. */
 .panel__head {
-  flex: none;
+  flex: 0 1 auto;
+  min-height: 0;
   padding: 0 max(0.75rem, env(safe-area-inset-right)) 0 max(1rem, env(safe-area-inset-left));
+  overflow-y: auto;
 }
 
 .panel__body {
@@ -712,6 +716,16 @@ input[role='switch']:checked::before {
   border: 2px solid #a3126f;
   border-radius: 3px;
   background: rgb(163 18 111 / 16%);
+}
+
+/* Wo das versteckte Team in der Endphase stehen kann. Diese Legende hat keinen Knopf. */
+.map__legend--text {
+  padding: 0.5rem 0.75rem;
+}
+
+.map__swatch--endgame {
+  border-color: #0d1f1d;
+  background: rgb(200 242 74 / 50%);
 }
 
 .map__legend .icon-button {
@@ -1272,6 +1286,32 @@ dialog::backdrop {
 .station {
   display: grid;
   gap: 0.3rem;
+}
+
+/* Was gerade eine Entscheidung braucht, zum Beispiel „Gefunden“ */
+.situation {
+  padding-bottom: 0.6rem;
+}
+
+/* Flüche */
+
+.curse__text {
+  overflow-wrap: anywhere;
+  font-weight: 600;
+  /* Die Zeilenumbrüche hat jemand mit Absicht getippt. */
+  white-space: pre-line;
+}
+
+.curse__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem 0.75rem;
+}
+
+.curse .photo {
+  max-height: 40dvh;
 }
 
 /* Fragen */

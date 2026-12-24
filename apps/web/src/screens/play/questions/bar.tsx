@@ -1,9 +1,9 @@
 import { useState, type ReactNode } from 'react';
-import { gameTimeIn, openQuestion, type HiderView, type Question, type SeekerView } from '@app/spiel';
-import { useServerTime } from '../../../game/use-server-time.ts';
-import { count, formatDistance, formatDuration, formatNumber } from '../../../lib/format.ts';
+import { openQuestion, type HiderView, type Question, type SeekerView } from '@app/spiel';
+import { count, formatDistance, formatNumber } from '../../../lib/format.ts';
 import { readJson, windowStorage, writeJson } from '../../../lib/storage.ts';
 import { Button, Notice } from '../../../ui/controls.tsx';
+import { Countdown } from '../countdown.tsx';
 import { ActionDialog, nameOf, usePlay } from '../play.tsx';
 import { useRound, type InRound } from '../round-context.ts';
 import { AnswerDialog } from './answer-dialog.tsx';
@@ -16,7 +16,8 @@ import { cardsText, effectText, kindName, resultText, summaryOf, titleOf } from 
 
 /** Bleibt beim Scrollen stehen: fragen, antworten und was gerade offen ist */
 export function QuestionBar({ view }: { view: InRound }) {
-  if (view.round.phase !== 'seeking') return null;
+  const { phase } = view.round;
+  if (phase !== 'seeking' && phase !== 'endgame') return null;
   return (
     <div className="question-bar">
       {view.role === 'seeker' ? <SeekerBar view={view} /> : <HiderBar view={view} />}
@@ -28,11 +29,12 @@ function SeekerBar({ view }: { view: SeekerView }) {
   const { terrain, overview } = useRound();
   const [dialog, setDialog] = useState<'ask' | 'stations' | null>(null);
   const [opened, setOpened] = useState<string | null>(null);
-  const { questions } = view.round;
+  const { questions, stationMissing, claim } = view.round;
   const last = questions.at(-1);
   const open = openQuestion(view.round);
   const shown = questions.find((q) => q.id === opened);
-  const left = overview.remaining?.stations.length;
+  const { remaining } = overview;
+  const left = remaining?.stations.length;
   return (
     <>
       <div className="question-bar__row">
@@ -43,7 +45,7 @@ function SeekerBar({ view }: { view: SeekerView }) {
         {!open && (
           <Button
             variant="main"
-            disabled={view.paused !== null || view.round.stationMissing}
+            disabled={view.paused !== null || stationMissing || claim !== null}
             onClick={() => setDialog('ask')}
           >
             Frage stellen
@@ -58,15 +60,16 @@ function SeekerBar({ view }: { view: SeekerView }) {
             </small>
             <strong>{titleOf(open.topic, terrain)}</strong>
           </span>
-          <Countdown view={view} question={open} />
+          <Countdown view={view} until={open.answerBy} label="Zeit für die Antwort" />
           <Replaced view={view} question={open} />
           {open.late && <small>Die gezählte Zeit steht, bis die Antwort da ist.</small>}
         </button>
       )}
-      {!open && left === 0 ? (
+      {!open && (left === 0 || remaining?.contradiction) ? (
         <Contradiction view={view} onOpen={setOpened} />
       ) : (
         last &&
+        !last.outdated &&
         !open && (
           <UntilDone view={view} question={last}>
             <button type="button" className="question-card__open" onClick={() => setOpened(last.id)}>
@@ -86,16 +89,26 @@ function SeekerBar({ view }: { view: SeekerView }) {
   );
 }
 
-/** Keine Haltestelle übrig? Dann stimmt etwas nicht, und die App sagt, wo es klemmt. */
+/**
+ * Keine Haltestelle übrig? Oder passen die Antworten aus der Endphase an keinem Ort alle
+ * zugleich? Dann stimmt etwas nicht, und die App sagt, wo es klemmt.
+ */
 function Contradiction({ view, onOpen }: { view: SeekerView; onOpen: (id: string) => void }) {
   const { overview, terrain } = useRound();
   const { questions } = view.round;
-  const { suspects = [], byHand = 0 } = overview.remaining ?? {};
+  const { suspects = [], byHand = 0, contradiction = false } = overview.remaining ?? {};
   const [best] = suspects;
   const index = questions.findIndex((q) => q.id === best?.question);
   return (
     <Notice kind="warning">
-      <strong>Keine Haltestelle passt mehr.</strong>
+      {contradiction ? (
+        <>
+          <strong>Die Antworten aus der Endphase widersprechen sich.</strong>
+          Es gibt keinen Ort, an dem alle stimmen. Bis das geklärt ist, zählt jede für sich.
+        </>
+      ) : (
+        <strong>Keine Haltestelle passt mehr.</strong>
+      )}
       {index >= 0 ? (
         <>
           Vielleicht ist Frage {index + 1} ({titleOf(questions[index].topic, terrain)}) falsch
@@ -105,7 +118,7 @@ function Contradiction({ view, onOpen }: { view: SeekerView; onOpen: (id: string
             Frage {index + 1} ansehen
           </Button>
         </>
-      ) : byHand > 0 ? (
+      ) : byHand > 0 && !contradiction ? (
         `Möglich ${byHand === 1 ? 'wäre' : 'wären'} noch ${count(byHand, 'Haltestelle', 'Haltestellen')}, aber die habt ihr von Hand ausgeschlossen.`
       ) : (
         'Mehrere Antworten passen nicht zusammen. Geht sie noch einmal durch.'
@@ -141,7 +154,7 @@ function HiderBar({ view }: { view: HiderView }) {
   const [dialog, setDialog] = useState<'answer' | 'refuse' | 'swap' | null>(null);
   const { questions, number } = view.round;
   const question = questions.at(-1);
-  if (!question) return null;
+  if (!question || question.outdated) return null;
   const close = () => setDialog(null);
   const facts = overview.facts[question.id];
   const { unsentAnswer } = snapshot;
@@ -168,7 +181,7 @@ function HiderBar({ view }: { view: HiderView }) {
         <small>
           {nameOf(view, question.by)} fragt ({kindName(question.topic.kind)})
         </small>
-        <Countdown view={view} question={question} />
+        <Countdown view={view} until={question.answerBy} label="Zeit für die Antwort" />
         <QuestionText topic={question.topic} facts={facts} role="hider" />
         <Replaced view={view} question={question} />
         {question.late && (
@@ -278,20 +291,5 @@ function UntilDone({
         Erledigt
       </Button>
     </div>
-  );
-}
-
-function Countdown({ view, question }: { view: InRound; question: Question }) {
-  const { game } = usePlay();
-  const now = useServerTime(game, 250);
-  const left = question.answerBy - gameTimeIn(view.clock, now);
-  return (
-    <span
-      className={left <= 0 ? 'countdown countdown--over' : 'countdown'}
-      role="timer"
-      aria-label="Zeit für die Antwort"
-    >
-      {left > 0 ? formatDuration(left, Math.ceil) : 'Zeit um'}
-    </span>
   );
 }

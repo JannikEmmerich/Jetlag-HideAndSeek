@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import {
+  areaTester,
   defaultEdits,
   placeKey,
   pointInPolygon,
@@ -73,6 +74,15 @@ describe('Überblick über die Fragen', () => {
     expect(board.overview(ZONE_M, [{ ...RADAR, answer: null }], []).remaining?.stations).toHaveLength(3);
   });
 
+  test('nach einem Umzug zählt die alte Haltestelle nirgends mehr mit', () => {
+    const { remaining } = board.overview(ZONE_M, [], ['n1', 'n2'], ['n1']);
+    expect(remaining).toMatchObject({ stations: ['n3'], byHand: 1 });
+    expect(board.overview(ZONE_M, [RADAR], ['n1'], ['n1']).remaining).toMatchObject({
+      stations: [],
+      byHand: 0,
+    });
+  });
+
   test('das versteckte Team bekommt keine Eingrenzung, aber die Angaben zur Frage', () => {
     const { facts, remaining } = board.overview(ZONE_M, [asked('q1', PARK)], null);
     expect(remaining).toBeNull();
@@ -104,12 +114,50 @@ describe('Überblick über die Fragen', () => {
 
   test('die Vorschau zeigt je Antwort, was übrig bliebe, und kennt die Orte dazu', () => {
     const topic: Topic = { kind: 'tentacle', place: 'park', radiusM: 5000 };
-    const preview = board.preview(ZONE_M, { topic, at: ANGER, from: null }, [RADAR], []);
+    const preview = board.preview(ZONE_M, { topic, at: ANGER, from: null }, [RADAR], [], false);
     expect(preview.answers).toEqual([
       { answer: 'w1', name: 'Dorfpark', stations: ['n1'] },
       { answer: 'outside', name: null, stations: [] },
     ]);
     expect(preview.places).toEqual([{ id: 'w1', name: 'Dorfpark', position: [8.03, 49.03] }]);
+  });
+});
+
+describe('Endphase', () => {
+  const inEndgame = (question: KnownQuestion): KnownQuestion => ({ ...question, endgame: true });
+  // Beide Kreise berühren die Zone um Anger, aber an entgegengesetzten Enden.
+  const WEST = asked('q1', { kind: 'radar', radiusM: 300 }, 'yes', [8.0045, 49.01]);
+  const EAST = asked('q2', { kind: 'radar', radiusM: 300 }, 'yes', [8.0155, 49.01]);
+
+  test('erst ihre Antworten schließen sich gegenseitig aus', () => {
+    const { remaining } = board.overview(ZONE_M, [WEST, EAST], []);
+    expect(remaining).toMatchObject({ stations: ['n1'], contradiction: false });
+    const both = board.overview(ZONE_M, [WEST, EAST].map(inEndgame), []);
+    expect(both.remaining).toMatchObject({ stations: ['n1'], contradiction: true });
+  });
+
+  test('die Vorschau rechnet mit, ob die neue Antwort zur Endphase gehört', () => {
+    const wanted = { topic: EAST.topic, at: EAST.at, from: null };
+    const yes = (endgame: boolean) =>
+      board.preview(ZONE_M, wanted, [inEndgame(WEST)], [], endgame).answers[0].stations;
+    expect(yes(false)).toEqual(['n1']);
+    expect(yes(true)).toEqual([]);
+  });
+
+  test('auf der Karte steht nur, was in der Zone liegt und zu allen Antworten passt', () => {
+    const area = (questions: KnownQuestion[], excluded: string[] = []) =>
+      board.endgameArea(ZONE_M, questions, excluded);
+    expect(area([])).toBeNull();
+    // Ohne Endphase darf es keine gemeinsame Fläche geben.
+    expect(area([WEST])).toBeNull();
+    const inside = areaTester(area([inEndgame(WEST)])!.area);
+    expect(inside([8.0065, 49.01])).toBe(true);
+    // Im Kreis der Antwort, aber außerhalb der Zone, und umgekehrt
+    expect(inside([8.002, 49.01])).toBe(false);
+    expect(inside([8.013, 49.01])).toBe(false);
+    // Ein Widerspruch oder keine Haltestelle mehr: dann lieber gar nichts zeichnen.
+    expect(area([WEST, EAST].map(inEndgame))).toBeNull();
+    expect(area([inEndgame(WEST)], ['n1'])).toBeNull();
   });
 });
 
