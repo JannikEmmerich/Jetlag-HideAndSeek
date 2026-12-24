@@ -35,6 +35,12 @@ async function fastForward(page: Page, text: string): Promise<void> {
   await button(page, '1×').click();
 }
 
+/** Liest die angehaltene Uhr ab. Bis alle Handys den Endstand zeigen, dauert es einen Moment. */
+async function stoppedTime(page: Page): Promise<string> {
+  await page.waitForTimeout(600);
+  return countedTime(page).innerText();
+}
+
 test('zwei Runden bis zum Sieg: Fluch, Endphase, Gefunden, Zeitboni, Rangliste', async ({ person }) => {
   test.slow();
   const { anna, ben, traffic } = await search(person, { station: 'Anger' });
@@ -125,7 +131,7 @@ test('zwei Runden bis zum Sieg: Fluch, Endphase, Gefunden, Zeitboni, Rangliste',
   await test.step('„Gefunden“ hält die Uhr an, und Ben muss zustimmen', async () => {
     await button(anna, 'Gefunden').click();
     await expect(ben.getByText('Anna meldet „Gefunden“. Stimmt das?')).toBeVisible();
-    const stopped = await countedTime(ben).innerText();
+    const stopped = await stoppedTime(ben);
     await ben.waitForTimeout(1500);
     for (const page of [anna, ben]) await expect(countedTime(page)).toHaveText(stopped);
     await button(ben, 'Stimmt nicht').click();
@@ -136,7 +142,7 @@ test('zwei Runden bis zum Sieg: Fluch, Endphase, Gefunden, Zeitboni, Rangliste',
 
     await button(anna, 'Gefunden').click();
     await expect(ben.getByText('Anna meldet „Gefunden“. Stimmt das?')).toBeVisible();
-    found = seconds(await countedTime(ben).innerText());
+    found = seconds(await stoppedTime(ben));
     expectNoTraceOf('Anger', traffic.anna);
     await button(ben, 'Stimmt').click();
   });
@@ -225,6 +231,6 @@ test('„Gefunden“ aus dem Funkloch zählt ab dem Moment, in dem Anna getippt 
   });
   line.leave();
   await expect(ben.getByText('Anna meldet „Gefunden“. Stimmt das?')).toBeVisible({ timeout: 30_000 });
-  expect(Math.abs(seconds(await countedTime(ben).innerText()) - tapped)).toBeLessThanOrEqual(2);
+  expect(Math.abs(seconds(await stoppedTime(ben)) - tapped)).toBeLessThanOrEqual(2);
   await line.close();
 });

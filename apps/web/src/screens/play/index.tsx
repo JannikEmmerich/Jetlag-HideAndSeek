@@ -82,6 +82,9 @@ function Connection({ accessKey, info }: { accessKey: string; info: AppInfo }) {
   return game && <Connected game={game} accessKey={accessKey} info={info} />;
 }
 
+/** Daran ist zu erkennen, dass jemand die App gerade vor sich hat. */
+const SIGNS_OF_LIFE = ['visibilitychange', 'pointerdown'];
+
 interface ConnectedProps {
   game: GameConnection;
   accessKey: string;
@@ -123,8 +126,11 @@ function Playing({
       if (document.visibilityState === 'visible') clearNotifications().catch(console.error);
     };
     clear();
-    document.addEventListener('visibilitychange', clear);
-    return () => document.removeEventListener('visibilitychange', clear);
+    // Bleibt die App lange offen, sollen auch die Nachrichten von zwischendurch verschwinden.
+    for (const type of SIGNS_OF_LIFE) document.addEventListener(type, clear);
+    return () => {
+      for (const type of SIGNS_OF_LIFE) document.removeEventListener(type, clear);
+    };
   }, []);
   // Karte und Gebiet kommen schon in der Lobby aufs Handy, solange das Netz noch gut ist.
   useEffect(() => void loadRound().catch(() => {}), []);
