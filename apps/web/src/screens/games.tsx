@@ -81,8 +81,8 @@ function RemoveGame({
   return (
     <Dialog title={`Spiel ${formatCode(game.code)} löschen?`} onClose={onClose}>
       <p>
-        Für {count(game.players, 'Person', 'Personen')} endet das Spiel sofort. Standorte und
-        Haltestellen werden gelöscht.
+        Für {count(game.players, 'Person', 'Personen')} endet das Spiel sofort. Standorte,
+        Haltestellen, Fragen und Fotos werden gelöscht.
       </p>
       {error && <Notice kind="error">{error}</Notice>}
       <div className="actions">
