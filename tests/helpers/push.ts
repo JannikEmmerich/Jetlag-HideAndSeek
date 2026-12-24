@@ -1,6 +1,7 @@
 import { createDecipheriv, createECDH, hkdfSync, randomBytes } from 'node:crypto';
 import type { PushMessage, PushTarget } from '@app/spiel';
 import type { Post } from '../../apps/server/src/push.ts';
+import { serve, type FakeService } from './services.ts';
 
 /**
  * Nachgebaute Push-Dienste und Geräte. Entschlüsselt wird hier nach RFC 8291 von Hand, damit
@@ -80,4 +81,14 @@ export class FakePushServices {
     this.delivered.push({ at: this.now(), url, headers, message: device.messages.at(-1)! });
     return this.status;
   };
+
+  /** Nimmt über HTTP an, was push-relay.ts beim gebauten Server abfängt. */
+  serve(): Promise<FakeService> {
+    return serve(async (url, _body, raw) => {
+      const body = new Uint8Array(raw);
+      const { signal } = new AbortController();
+      const status = await this.post(url.searchParams.get('an')!, { headers: {}, body, signal });
+      return new Response(null, { status });
+    });
+  }
 }
