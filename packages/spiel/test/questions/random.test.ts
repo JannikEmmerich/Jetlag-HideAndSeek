@@ -1,6 +1,7 @@
 import * as fc from 'fast-check';
-import { describe, expect, test, vi } from 'vitest';
+import { describe, expect, test } from 'vitest';
 import { judge } from '../../../../tests/helpers/judge.ts';
+import { RUNS } from '../../../../tests/helpers/runs.ts';
 import { randomWorld, SCALES, shifted, type RandomWorld } from '../../../../tests/helpers/world.ts';
 import {
   bboxOfArea,
@@ -27,10 +28,6 @@ import {
  * Prüft die Eingrenzung in erfundenen Gegenden, im Maßstab einer Stadt und eines Landes.
  * Zum Vergleich beantwortet `judge` jede Frage auf dem einfachsten Weg.
  */
-
-/** Mehr Durchläufe zum Suchen nach seltenen Fehlern: `RUNS=50 npx vitest run …` */
-const RUNS = Number(process.env.RUNS ?? 1);
-vi.setConfig({ testTimeout: 20_000 * RUNS });
 
 const TOPICS: Record<string, (random: RandomWorld) => Topic> = {
   Radar: ({ dice, zoneM }) => ({ kind: 'radar', radiusM: zoneM * dice.number(0.5, 20) }),

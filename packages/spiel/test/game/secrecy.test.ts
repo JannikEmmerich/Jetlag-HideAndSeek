@@ -14,6 +14,7 @@ import {
   type Topic,
 } from '@app/spiel';
 import { Match, MINUTE, startedMatch, STATIONS } from '../../../../tests/helpers/match.ts';
+import { RUNS } from '../../../../tests/helpers/runs.ts';
 
 describe('Was Suchende sehen', () => {
   test('nur, ob die Versteckzeit um und noch keine Haltestelle gewählt ist', () => {
@@ -286,7 +287,7 @@ describe('zufällige Spielverläufe', () => {
           counts.set(type, (counts.get(type) ?? 0) + 1);
         }
       }),
-      { numRuns: 600 },
+      { numRuns: 600 * RUNS },
     );
     // Kämen diese Ereignisse kaum vor, würde der Vergleich nichts beweisen.
     const least = {
@@ -314,6 +315,7 @@ describe('zufällige Spielverläufe', () => {
           if (round.station) expect(view.round.revealed).not.toContainEqual(round.station);
         }
       }),
+      { numRuns: 100 * RUNS },
     );
   });
 
@@ -343,6 +345,7 @@ describe('zufällige Spielverläufe', () => {
         if (!station || phase === 'moving' || phase === 'hiding') expect(runs).toBe(false);
         else expect(runs).toBe(!questions.some((q) => q.status === 'open' && q.late));
       }),
+      { numRuns: 100 * RUNS },
     );
   });
 
@@ -352,6 +355,7 @@ describe('zufällige Spielverläufe', () => {
         const { match } = play(steps, (id) => id);
         expect(match.replayed()).toEqual(match.state);
       }),
+      { numRuns: 100 * RUNS },
     );
   });
 
@@ -370,6 +374,7 @@ describe('zufällige Spielverläufe', () => {
           expect(state.players.some((p) => p.team === state.round!.hidingTeam)).toBe(true);
         }
       }),
+      { numRuns: 100 * RUNS },
     );
   });
 });
