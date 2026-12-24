@@ -1,17 +1,24 @@
 import {
   PROTOCOL_VERSION,
   type Action,
+  type Answer,
   type ClientMessage,
   type GameView,
+  type PhotoAction,
+  type PhotoRequest,
   type PlayerPosition,
   type Position,
   type ServerMessage,
 } from '@app/spiel';
+import { ApiError } from '../lib/api.ts';
 
 /**
  * Verbindung eines Handys zu seinem Spiel. Sie hält den letzten Stand auch ohne Netz,
  * verbindet sich von selbst neu und schickt nach, was im Funkloch liegen geblieben ist.
  */
+
+/** Bei einem Foto steht hier das Bild selbst, als Data-URL. */
+export type PhoneAction = Action | PhotoAction;
 
 export interface GameSnapshot {
   /** null, bis zum ersten Mal ein Stand ankommt */
@@ -20,6 +27,8 @@ export interface GameSnapshot {
   online: boolean;
   /** Haltestelle, die gewählt ist, von der der Server aber noch nichts weiß */
   unsentStation: string | null;
+  /** Antwort, die auf dem Weg zum Server ist oder auf Netz wartet */
+  unsentAnswer: { question: string; answer: Answer } | null;
   /** Warum die letzte Aktion nicht geklappt hat */
   problem: string | null;
   /** Das Spiel ist weg oder die Oberfläche zu alt. Dann hilft kein neuer Versuch. */
@@ -34,6 +43,8 @@ interface ConnectionOptions {
   /** Adresse des WebSockets */
   url: string;
   storage: Storage;
+  /** Schickt ein Foto und liefert null oder die Meldung, warum es nicht zählt. */
+  sendPhoto: (request: PhotoRequest, photo: string) => Promise<string | null>;
   timing?: Partial<typeof TIMING>;
 }
 
@@ -46,6 +57,8 @@ const TIMING = {
   checkMs: 4_000,
   /** So lange wartet eine Aktion auf das Netz. */
   actionMs: 20_000,
+  /** Pause, bevor ein Foto noch einmal losgeschickt wird */
+  photoMs: 5_000,
   /** Pausen zwischen den Versuchen, neu zu verbinden */
   retryMs: [500, 1_000, 2_000, 4_000, 8_000, 15_000],
 };
@@ -53,29 +66,31 @@ const TIMING = {
 interface Entry {
   id: string;
   madeAt: number;
-  action: Action;
+  action: PhoneAction;
 }
 
 interface Waiting extends Entry {
   done: (success: boolean) => void;
   giveUp?: ReturnType<typeof setTimeout>;
+  /** Das Foto ist gerade unterwegs. */
+  uploading?: boolean;
 }
 
 /** Was das Handy für ein Neuladen ohne Netz aufhebt */
 interface Stored {
   view: GameView | null;
   offset: number;
-  /** Nur die Wahl der Haltestelle wartet beliebig lange. */
-  station: Entry | null;
 }
 
 const NO_NETWORK = 'Keine Verbindung. Versuch es noch einmal, sobald du wieder Netz hast.';
 
 const storageKey = (key: string) => `spiel-${key.slice(0, 12)}`;
+const waitingKey = (key: string) => `${storageKey(key)}-offen`;
 
 /** Vergisst, was für diesen Zugang auf dem Handy liegt. */
 export function forgetStored(storage: Storage, key: string): void {
   storage.removeItem(storageKey(key));
+  storage.removeItem(waitingKey(key));
 }
 
 export class GameConnection {
@@ -92,7 +107,7 @@ export class GameConnection {
   /** Bis dahin muss irgendetwas vom Server kommen. null: Es ist nichts offen. */
   private answerBy: number | null = null;
   /** Aktionen ohne Antwort, in der Reihenfolge des Antippens */
-  private waiting: Waiting[] = [];
+  private waiting: Waiting[];
   private position: Position | null = null;
   /** Unterschied zwischen der Uhr des Servers und der des Handys */
   private offset: number;
@@ -101,14 +116,15 @@ export class GameConnection {
   constructor(options: ConnectionOptions) {
     this.options = options;
     this.timing = { ...TIMING, ...options.timing };
-    const stored = this.load();
-    this.offset = stored.offset;
-    if (stored.station) this.waiting.push({ ...stored.station, done: () => {} });
+    const { view, offset } = this.read<Stored>(storageKey(options.key)) ?? { view: null, offset: 0 };
+    const waiting = this.read<Entry[]>(waitingKey(options.key)) ?? [];
+    this.offset = offset;
+    this.waiting = waiting.map((entry) => ({ ...entry, done: () => {} }));
     this.snapshot = {
-      view: stored.view,
+      view,
       positions: [],
       online: false,
-      unsentStation: unsentStation(this.waiting),
+      ...unsent(this.waiting),
       problem: null,
       ended: null,
     };
@@ -126,12 +142,12 @@ export class GameConnection {
   readonly now = (): number => Date.now() + this.offset;
 
   /** Führt eine Aktion aus. true: Der Server hat sie angenommen. */
-  readonly do = (action: Action): Promise<boolean> =>
+  readonly do = (action: PhoneAction): Promise<boolean> =>
     new Promise((done) => {
       const entry: Waiting = { id: newId(), madeAt: this.now(), action, done };
-      if (action.type === 'chooseStation') {
+      if (isPatient(action)) {
         // Es zählt nur die letzte Wahl. Eine ältere muss nicht mehr ankommen.
-        this.finish((other) => other.action.type === 'chooseStation', false);
+        this.finish((other) => replaces(action, other.action), false);
       } else {
         entry.giveUp = setTimeout(() => {
           this.finish((other) => other === entry, false);
@@ -139,9 +155,9 @@ export class GameConnection {
         }, this.timing.actionMs);
       }
       this.waiting.push(entry);
-      this.save();
-      this.change({ unsentStation: unsentStation(this.waiting), problem: null });
-      if (this.snapshot.online) this.send({ t: 'do', ...plain(entry) });
+      this.saveWaiting();
+      this.change({ ...unsent(this.waiting), problem: null });
+      if (this.snapshot.online) this.transmit(entry);
       else this.check();
     });
 
@@ -197,7 +213,7 @@ export class GameConnection {
         // Bis zur ersten genauen Messung reicht der Zeitpunkt der Nachricht.
         if (this.samples.length === 0) this.offset = message.now - Date.now();
         this.change({ view: message.view, online: true });
-        this.save();
+        this.saveView();
         if (first) this.resume();
         break;
       }
@@ -208,12 +224,7 @@ export class GameConnection {
         break;
       }
       case 'result':
-        this.finish((entry) => entry.id === message.id, message.error === null);
-        this.save();
-        this.change({
-          unsentStation: unsentStation(this.waiting),
-          ...(message.error !== null && { problem: message.error }),
-        });
+        this.settle(message.id, message.error);
         break;
       case 'pong': {
         const delay = Date.now() - message.sent;
@@ -242,8 +253,47 @@ export class GameConnection {
     this.ping();
     clearInterval(this.pingTimer);
     this.pingTimer = setInterval(() => this.ping(), this.timing.pingMs);
-    for (const entry of this.waiting) this.send({ t: 'do', ...plain(entry) });
+    for (const entry of this.waiting) this.transmit(entry);
     if (this.position) this.sendPosition(this.position);
+  }
+
+  private transmit(entry: Waiting): void {
+    const { id, action } = entry;
+    const madeAt = Math.round(entry.madeAt);
+    if (isPhoto(action)) void this.upload(entry, action);
+    else this.send({ t: 'do', id, madeAt, action });
+  }
+
+  /**
+   * Fotos sind zu groß für den WebSocket: Auf einer langsamen Leitung käme sonst minutenlang
+   * kein Lebenszeichen durch. Sie gehen deshalb einzeln an den Server, notfalls mehrmals.
+   */
+  private async upload(entry: Waiting, { answer, ...rest }: PhotoAction): Promise<void> {
+    if (entry.uploading) return;
+    entry.uploading = true;
+    let error: string | null;
+    try {
+      const request = { ...rest, id: entry.id, madeAt: Math.round(entry.madeAt) };
+      error = await this.options.sendPhoto(request, answer.photo);
+    } catch (failure) {
+      const final = failure instanceof ApiError && failure.status >= 400 && failure.status < 500;
+      if (!final) {
+        // Der Server war nicht zu erreichen, oder es kam keine Antwort an.
+        setTimeout(() => {
+          entry.uploading = false;
+          const wanted = !this.closed && this.waiting.includes(entry);
+          if (wanted && this.snapshot.online) this.transmit(entry);
+        }, this.timing.photoMs);
+        return;
+      }
+      error = failure.message;
+    }
+    if (!this.closed) this.settle(entry.id, error);
+  }
+
+  private settle(id: string, error: string | null): void {
+    this.finish((entry) => entry.id === id, error === null);
+    this.change({ ...unsent(this.waiting), ...(error !== null && { problem: error }) });
   }
 
   private ping(answerMs?: number): void {
@@ -292,7 +342,9 @@ export class GameConnection {
 
   private finish(matches: (entry: Waiting) => boolean, success: boolean): void {
     const finished = this.waiting.filter(matches);
+    if (finished.length === 0) return;
     this.waiting = this.waiting.filter((entry) => !finished.includes(entry));
+    this.saveWaiting();
     for (const entry of finished) {
       clearTimeout(entry.giveUp);
       entry.done(success);
@@ -304,36 +356,63 @@ export class GameConnection {
     for (const listener of this.listeners) listener();
   }
 
-  private load(): Stored {
-    const empty: Stored = { view: null, offset: 0, station: null };
+  private read<T>(key: string): T | null {
     try {
-      const text = this.options.storage.getItem(storageKey(this.options.key));
-      return text ? { ...empty, ...(JSON.parse(text) as Partial<Stored>) } : empty;
+      return JSON.parse(this.options.storage.getItem(key) ?? 'null') as T | null;
     } catch {
-      return empty;
+      return null;
     }
   }
 
-  private save(): void {
-    const station = this.waiting.find((e) => e.action.type === 'chooseStation');
-    const stored: Stored = {
-      view: this.snapshot.view,
-      offset: this.offset,
-      station: station ? plain(station) : null,
-    };
+  private saveView(): void {
+    const stored: Stored = { view: this.snapshot.view, offset: this.offset };
+    this.write(storageKey(this.options.key), stored);
+  }
+
+  private saveWaiting(): void {
+    const key = waitingKey(this.options.key);
+    const patient = this.waiting
+      .filter(({ action }) => isPatient(action))
+      .map(({ id, madeAt, action }): Entry => ({ id, madeAt, action }));
+    // Ist ein Foto zu groß für den Speicher, soll wenigstens der Rest ein Neuladen überstehen.
+    if (!this.write(key, patient)) this.write(key, patient.filter((e) => !isPhoto(e.action)));
+  }
+
+  /** false: Der Speicher ist voll oder gesperrt. Dann geht nur das Neuladen im Funkloch nicht. */
+  private write(key: string, value: unknown): boolean {
     try {
-      this.options.storage.setItem(storageKey(this.options.key), JSON.stringify(stored));
+      this.options.storage.setItem(key, JSON.stringify(value));
+      return true;
     } catch {
-      // Ohne Speicher geht nur das Neuladen im Funkloch nicht.
+      return false;
     }
   }
 }
 
-const plain = ({ id, madeAt, action }: Entry): Entry => ({ id, madeAt: Math.round(madeAt), action });
+/**
+ * Das wartet beliebig lange auf Netz. Alles andere würde später nur noch überraschen.
+ * Fotos brauchen auf einer langsamen Leitung ihre Zeit, auch wenn sie nur ein anderes ersetzen.
+ */
+function isPatient(action: PhoneAction): boolean {
+  return action.type === 'chooseStation' || action.type === 'answer' || isPhoto(action);
+}
 
-function unsentStation(waiting: Waiting[]): string | null {
-  for (const { action } of waiting) if (action.type === 'chooseStation') return action.station;
-  return null;
+function replaces(newer: PhoneAction, older: PhoneAction): boolean {
+  if (newer.type !== older.type) return false;
+  return !('question' in newer && 'question' in older) || newer.question === older.question;
+}
+
+function isPhoto(action: PhoneAction): action is PhotoAction {
+  return 'answer' in action && 'photo' in action.answer && action.answer.photo !== null;
+}
+
+function unsent(waiting: Waiting[]): Pick<GameSnapshot, 'unsentStation' | 'unsentAnswer'> {
+  const actions = waiting.map((entry) => entry.action);
+  const [answer] = actions.flatMap((a) => (a.type === 'answer' ? [a] : []));
+  return {
+    unsentStation: actions.find((a) => a.type === 'chooseStation')?.station ?? null,
+    unsentAnswer: answer ? { question: answer.question, answer: answer.answer } : null,
+  };
 }
 
 /** `crypto.randomUUID` gibt es nur über HTTPS, das hier auch im WLAN ohne. */

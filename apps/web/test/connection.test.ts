@@ -2,19 +2,35 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import type { Position } from '@app/spiel';
+import type { PhotoRequest, Position, Topic } from '@app/spiel';
 import { deadZone, type DeadZone } from '../../../tests/helpers/dead-zone.ts';
 import { GameServer, MINUTE, type ManualTime } from '../../../tests/helpers/game-server.ts';
+import { cameraPhoto } from '../../../tests/helpers/photo.ts';
 import { GameConnection } from '../src/game/connection.ts';
+import { ApiError } from '../src/lib/api.ts';
 
 /** Die Verbindung im Handy gegen den echten Server, dazwischen eine Leitung mit Funkloch. */
 
-const TIMING = { pingMs: 60, answerMs: 120, checkMs: 80, actionMs: 400, retryMs: [20, 40] };
+const TIMING = {
+  pingMs: 60,
+  answerMs: 120,
+  checkMs: 80,
+  actionMs: 400,
+  photoMs: 30,
+  retryMs: [20, 40],
+};
 
 class Storage {
   readonly items = new Map<string, string>();
+  readonly space: number;
+  constructor(space = Infinity) {
+    this.space = space;
+  }
   getItem = (key: string) => this.items.get(key) ?? null;
-  setItem = (key: string, value: string) => void this.items.set(key, value);
+  setItem = (key: string, value: string) => {
+    if (value.length > this.space) throw new Error('Der Speicher ist voll.');
+    this.items.set(key, value);
+  };
   removeItem = (key: string) => void this.items.delete(key);
 }
 
@@ -46,9 +62,29 @@ afterEach(async () => {
 
 function phone(key: string, storage = new Storage()): GameConnection {
   const url = `${zone.url.replace('http', 'ws')}/api/ws`;
-  const connection = new GameConnection({ key, url, storage, timing: TIMING });
+  const connection = new GameConnection({
+    key,
+    url,
+    storage,
+    timing: TIMING,
+    sendPhoto: (request, photo) => sendPhoto(key, request, photo),
+  });
   open.push(connection);
   return connection;
+}
+
+/** Auch Fotos nehmen den Weg durch das Funkloch. */
+async function sendPhoto(key: string, request: PhotoRequest, photo: string): Promise<string | null> {
+  const query = new URLSearchParams(Object.entries(request).map(([k, v]) => [k, String(v)]));
+  const response = await fetch(`${zone.url}/api/play/photos?${query.toString()}`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${key}`, 'content-type': 'application/octet-stream' },
+    body: Buffer.from(photo.split(',')[1], 'base64'),
+    signal: AbortSignal.timeout(500),
+  });
+  const { error, message } = (await response.json()) as { error: string | null; message?: string };
+  if (!response.ok) throw new ApiError(response.status, message ?? '');
+  return error;
 }
 
 const until = (check: () => void) => vi.waitFor(check, { timeout: 3_000, interval: 5 });
@@ -65,7 +101,7 @@ async function startRound(): Promise<void> {
 
 const roundOf = (connection: GameConnection) => {
   const { view } = connection.getSnapshot();
-  if (!view || view.role === 'lobby') throw new Error('Es läuft keine Runde.');
+  if (view?.role !== 'seeker' && view?.role !== 'hider') throw new Error('Es läuft keine Runde.');
   return view.round;
 };
 const stationOf = (connection: GameConnection) => {
@@ -176,6 +212,126 @@ describe('Aktionen im Funkloch', () => {
     expect(reloaded.getSnapshot().unsentStation).toBeNull();
     // Getippt wurde vor dem Ende der Versteckzeit, also zählt die Zeit ab deren Ende.
     expect(roundOf(reloaded)).toMatchObject({ phase: 'seeking', counted: { since: 30 * MINUTE } });
+  });
+});
+
+describe('Antworten', () => {
+  const RADAR: Topic = { kind: 'radar', radiusM: 1000 };
+  const PHOTO: Topic = { kind: 'photo', text: 'Ein Straßenschild' };
+  let photo: string;
+
+  beforeEach(async () => {
+    photo = `data:image/jpeg;base64,${(await cameraPhoto([8.01, 49.01])).toString('base64')}`;
+    await startRound();
+    const cem = await server.connect(keys.cem);
+    expect(await cem.choose('n1')).toBeNull();
+    await cem.close();
+    await server.pass(30 * MINUTE);
+  });
+
+  const ask = async (topic: Topic) => {
+    const [anna] = server.phones;
+    const position: Position['position'] = [8.02, 49.02];
+    expect(await anna.do({ type: 'ask', round: 1, topic, position })).toBeNull();
+  };
+  const answers = (connection: GameConnection) =>
+    roundOf(connection).questions.map((question) => question.answer);
+
+  test('warten, bis wieder Netz da ist, auch über ein Neuladen hinweg', async () => {
+    const storage = new Storage();
+    const cem = phone(keys.cem, storage);
+    await online(cem);
+    await ask(RADAR);
+    await until(() => expect(roundOf(cem).questions).toHaveLength(1));
+    zone.enter();
+    void cem.do({ type: 'answer', round: 1, question: 'q1', answer: { choice: 'yes' } });
+    void cem.do({ type: 'answer', round: 1, question: 'q1', answer: { choice: 'no' } });
+    const unsentAnswer = { question: 'q1', answer: { choice: 'no' } };
+    expect(cem.getSnapshot()).toMatchObject({ unsentAnswer });
+    await offline(cem);
+    cem.close();
+
+    const reloaded = phone(keys.cem, storage);
+    expect(reloaded.getSnapshot()).toMatchObject({ unsentAnswer });
+    // Inzwischen läuft die Antwortzeit ab. Getippt wurde rechtzeitig, und nur das zählt.
+    await server.pass(6 * MINUTE);
+    expect(server.phones[0].questions[0]).toMatchObject({ status: 'open', late: true });
+    zone.leave();
+    await until(() => expect(answers(reloaded)).toEqual([{ choice: 'no' }]));
+    expect(roundOf(reloaded).questions[0].late).toBe(false);
+    expect(reloaded.getSnapshot().unsentAnswer).toBeNull();
+  });
+
+  test('ein Foto geht am WebSocket vorbei und kommt auch nach einem Funkloch an', async () => {
+    const cem = phone(keys.cem);
+    await online(cem);
+    await ask(PHOTO);
+    await until(() => expect(roundOf(cem).questions).toHaveLength(1));
+    const sent = vi.spyOn(WebSocket.prototype, 'send');
+    zone.enter();
+    const done = cem.do({ type: 'answer', round: 1, question: 'q1', answer: { photo } });
+    expect(cem.getSnapshot().unsentAnswer?.answer).toEqual({ photo });
+    await offline(cem);
+    zone.leave();
+    expect(await done).toBe(true);
+    await until(() => expect(answers(cem)).toEqual([{ photo: expect.any(String) as string }]));
+    expect(cem.getSnapshot()).toMatchObject({ unsentAnswer: null, problem: null });
+    expect(Math.max(...sent.mock.calls.map(([data]) => String(data).length))).toBeLessThan(500);
+    sent.mockRestore();
+  });
+
+  test('ersetzte Fotos warten auch, jedes zu seiner Frage', async () => {
+    const cem = phone(keys.cem);
+    await online(cem);
+    for (const question of ['q1', 'q2']) {
+      await ask({ ...PHOTO, text: `Foto zu ${question}` });
+      await until(() => expect(roundOf(cem).questions.at(-1)?.id).toBe(question));
+      expect(await cem.do({ type: 'answer', round: 1, question, answer: { photo } })).toBe(true);
+    }
+    await until(() => expect(answers(cem)).not.toContain(null));
+    const before = answers(cem);
+    zone.enter();
+    const done = ['q1', 'q2'].map((question) =>
+      cem.do({ type: 'correct', round: 1, question, answer: { photo } }),
+    );
+    // Länger, als andere Aktionen auf Netz warten
+    await new Promise((resolve) => setTimeout(resolve, TIMING.actionMs + 100));
+    expect(cem.getSnapshot().problem).toBeNull();
+    zone.leave();
+    expect(await Promise.all(done)).toEqual([true, true]);
+    await until(() => {
+      const after = answers(cem);
+      expect(after[0]).not.toEqual(before[0]);
+      expect(after[1]).not.toEqual(before[1]);
+    });
+  });
+
+  test('lehnt der Server ein Foto ab, sagt die App warum und versucht es nicht weiter', async () => {
+    const cem = phone(keys.cem);
+    await online(cem);
+    await ask(PHOTO);
+    await until(() => expect(roundOf(cem).questions).toHaveLength(1));
+    const broken = `data:image/jpeg;base64,${Buffer.from('kein Bild').toString('base64')}`;
+    const answer = { photo: broken };
+    expect(await cem.do({ type: 'answer', round: 1, question: 'q1', answer })).toBe(false);
+    expect(cem.getSnapshot().problem).toMatch(/Bild|Foto/);
+    expect(cem.getSnapshot().unsentAnswer).toBeNull();
+  });
+
+  test('passt ein Foto nicht in den Speicher, übersteht der Rest trotzdem ein Neuladen', async () => {
+    const storage = new Storage(8_000);
+    const cem = phone(keys.cem, storage);
+    await online(cem);
+    await ask(PHOTO);
+    await until(() => expect(roundOf(cem).questions).toHaveLength(1));
+    zone.enter();
+    void cem.do({ type: 'chooseStation', round: 1, station: 'n2' });
+    void cem.do({ type: 'answer', round: 1, question: 'q1', answer: { photo } });
+    cem.close();
+    expect(phone(keys.cem, storage).getSnapshot()).toMatchObject({
+      unsentStation: 'n2',
+      unsentAnswer: null,
+    });
   });
 });
 

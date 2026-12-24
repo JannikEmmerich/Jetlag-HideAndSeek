@@ -1,13 +1,14 @@
-import { distance, type LonLat, type Position } from '@app/spiel';
+import { distance, type Position } from '@app/spiel';
 import { useServerTime } from '../../game/use-server-time.ts';
 import { formatAge, formatDistance, teamColour } from '../../lib/format.ts';
 import { teamOf, usePlay } from './play.tsx';
-import type { InRound } from './round.tsx';
+import { useRound, type InRound } from './round-context.ts';
 import { OLD_POSITION_MS } from './round-map.tsx';
 
 /** Alle Suchenden mit dem Alter ihres Standorts. Ein Tipp zeigt sie auf der Karte. */
-export function Seekers({ view, onFlyTo }: { view: InRound; onFlyTo: (position: LonLat) => void }) {
+export function Seekers({ view }: { view: InRound }) {
   const { game, snapshot, own } = usePlay();
+  const { flyTo } = useRound();
   const now = useServerTime(game);
   const from = own.position?.position;
   const seekers = view.players.filter((p) => p.team !== null && p.team !== view.round.hidingTeam);
@@ -27,7 +28,7 @@ export function Seekers({ view, onFlyTo }: { view: InRound; onFlyTo: (position: 
                 type="button"
                 className="list__open list__open--inline"
                 disabled={!position}
-                onClick={() => position && onFlyTo(position.position)}
+                onClick={() => position && flyTo(position.position)}
               >
                 <span
                   className="dot"

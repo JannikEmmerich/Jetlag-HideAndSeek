@@ -107,7 +107,8 @@ a {
 
 button,
 input,
-select {
+select,
+textarea {
   font: inherit;
   color: inherit;
 }
@@ -138,6 +139,7 @@ legend {
 /* Knöpfe und Felder */
 
 .button {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -251,9 +253,19 @@ legend {
   gap: 0.5rem;
 }
 
-.input-row .input {
+.input-row > .input,
+.input-row > .field {
   flex: 1;
   min-width: 0;
+}
+
+/* Beschriftungen dürfen verschieden hoch sein, die Felder stehen trotzdem in einer Reihe. */
+.input-row--end {
+  align-items: end;
+}
+
+textarea.input {
+  resize: vertical;
 }
 
 .input::placeholder {
@@ -363,9 +375,27 @@ input[role='switch']:checked::before {
   }
 }
 
-.chip:has(:focus-visible) {
+.chip:has(input:focus-visible),
+.button:has(input:focus-visible) {
   outline: 3px solid var(--main);
   outline-offset: 2px;
+}
+
+/* Trägt statt des Hakens einen Knopf zum Streichen. */
+.chip--removable {
+  gap: 0;
+  padding: 0 0.1rem 0 1rem;
+  cursor: default;
+}
+
+.chip--removable .icon-button {
+  width: 42px;
+  height: 42px;
+}
+
+.chip--removable svg {
+  width: 18px;
+  height: 18px;
 }
 
 .badge {
@@ -653,6 +683,38 @@ input[role='switch']:checked::before {
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;
+}
+
+/* Was die getönte Fläche bedeutet. Rechts daneben liegen die Knöpfe zum Zoomen. */
+.map__legend {
+  position: absolute;
+  z-index: 2;
+  top: 0.6rem;
+  left: 0.6rem;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  max-width: calc(100% - 5rem);
+  padding-left: 0.75rem;
+  border-radius: 10px;
+  background: #ffffff;
+  box-shadow: 0 0 0 2px rgb(0 0 0 / 12%);
+  color: #0d1f1d;
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+.map__swatch {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+  border: 2px solid #a3126f;
+  border-radius: 3px;
+  background: rgb(163 18 111 / 16%);
+}
+
+.map__legend .icon-button {
+  color: inherit;
 }
 
 .map .maplibregl-map {
@@ -951,8 +1013,12 @@ dialog::backdrop {
   gap: 0.5rem;
 }
 
+.dialog__head h2 {
+  flex: 1;
+}
+
 .dialog__head .icon-button {
-  margin: -0.6rem -0.6rem -0.6rem 0;
+  margin: -0.6rem;
 }
 
 .list__line {
@@ -1207,6 +1273,136 @@ dialog::backdrop {
   gap: 0.3rem;
 }
 
+/* Fragen */
+
+.question-bar {
+  display: grid;
+  gap: 0.6rem;
+  padding-bottom: 0.6rem;
+}
+
+.question-bar__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.question-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  width: 100%;
+  padding: 0.65rem 0.8rem;
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--sunken);
+  text-align: left;
+}
+
+.question-card strong {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.question-card > :nth-child(n + 3) {
+  grid-column: 1 / -1;
+}
+
+/* Wartet auf eine Antwort von euch */
+.question-card--open {
+  border: 2.5px solid var(--main);
+  background: var(--surface);
+}
+
+button.question-card {
+  cursor: pointer;
+}
+
+.question-card__open {
+  display: grid;
+  gap: 0.1rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+
+.countdown {
+  font-size: 1.5rem;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+
+.countdown--over {
+  color: var(--danger);
+  font-size: 1.1rem;
+}
+
+.question {
+  display: grid;
+  gap: 0.3rem;
+  overflow-wrap: anywhere;
+}
+
+.question__text {
+  font-size: 1.15rem;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.facts--numbers {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+}
+
+.facts--numbers > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.4rem 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.facts--numbers dt {
+  color: inherit;
+  overflow-wrap: anywhere;
+}
+
+.facts--numbers dd {
+  font-weight: 700;
+}
+
+.facts--numbers + p {
+  margin-top: 0.5rem;
+}
+
+.photo {
+  display: block;
+  width: 100%;
+  max-height: 70dvh;
+  border-radius: 10px;
+  background: var(--sunken);
+  object-fit: contain;
+}
+
+.kind {
+  border-bottom: 1px solid var(--line);
+}
+
+.kind > .stack {
+  padding-bottom: 1rem;
+}
+
+.circle {
+  padding: 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
 .station strong {
   font-size: 1.25rem;
 }
@@ -1218,6 +1414,12 @@ dialog::backdrop {
 
 .list__open:disabled {
   cursor: default;
+}
+
+/* Fragen, die gerade nicht gehen, zum Beispiel weil die Strecke noch zu kurz ist */
+dialog .list__open:disabled .list__name {
+  color: var(--muted);
+  font-weight: 400;
 }
 
 .map--empty {
@@ -1285,6 +1487,15 @@ dialog::backdrop {
   border: 7px solid #0d1f1d;
   background: #c8f24a;
   box-shadow: 0 0 0 3px #c8f24a;
+}
+
+.marker--start .marker__dot {
+  border-radius: 5px;
+  background: #ffffff;
+}
+
+.marker--asked .marker__dot {
+  background: #a3126f;
 }
 
 .marker--target {

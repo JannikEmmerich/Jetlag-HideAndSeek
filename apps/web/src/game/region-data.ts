@@ -1,45 +1,18 @@
-import { useCallback } from 'react';
 import type { MapVersion, Region, RegionEdits } from '@app/spiel';
 import { api } from '../lib/api.ts';
-import { useLoad, type Loadable } from '../lib/use-async.ts';
 
 /** Gebietsdaten fürs Spiel. Einmal geladen, bleiben sie auch im Funkloch verfügbar. */
-export interface PlayedRegion {
-  region: Region;
-  edits: RegionEdits;
-}
 
 const CACHE = 'gebiet';
-const loaded = new Map<string, Promise<unknown>>();
 
-export function usePlayedRegion(
+export async function loadRegion(
   { region, edits }: MapVersion,
   key: string,
-): [Loadable<PlayedRegion>, () => void] {
-  return useLoad(useCallback(() => load(region, edits, key), [region, edits, key]));
-}
-
-/** Holt die Daten schon in der Lobby aufs Handy, solange das Netz noch gut ist. */
-export function preloadRegion(region: string, edits: string, key: string): void {
-  load(region, edits, key).catch(() => {});
-}
-
-async function load(region: string, edits: string, key: string): Promise<PlayedRegion> {
+): Promise<{ region: Region; edits: RegionEdits }> {
   const paths = [`region/${region}`, `edits/${edits}`];
-  const [data, own] = await Promise.all(paths.map((path) => once(path, key)));
+  const [data, own] = await Promise.all(paths.map((path) => fromCacheOrServer(path, key)));
   void dropOthers(paths);
   return { region: data as Region, edits: own as RegionEdits };
-}
-
-function once(path: string, key: string): Promise<unknown> {
-  let data = loaded.get(path);
-  if (!data) {
-    data = fromCacheOrServer(path, key);
-    loaded.set(path, data);
-    // Ein Fehlversuch darf den nächsten nicht verhindern.
-    data.catch(() => loaded.delete(path));
-  }
-  return data;
 }
 
 async function fromCacheOrServer(path: string, key: string): Promise<unknown> {
@@ -54,7 +27,7 @@ async function fromCacheOrServer(path: string, key: string): Promise<unknown> {
 
 async function openCache(): Promise<Cache | undefined> {
   try {
-    return await window.caches?.open(CACHE);
+    return await self.caches?.open(CACHE);
   } catch {
     return undefined;
   }

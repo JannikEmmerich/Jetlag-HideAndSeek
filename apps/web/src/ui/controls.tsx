@@ -1,4 +1,10 @@
-import { useId, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from 'react';
+import {
+  useId,
+  type ButtonHTMLAttributes,
+  type InputHTMLAttributes,
+  type ReactNode,
+  type TextareaHTMLAttributes,
+} from 'react';
 import type { Line, Team } from '@app/spiel';
 import { lineColours, teamColour } from '../lib/format.ts';
 
@@ -111,6 +117,40 @@ export function Field({ label, hint, ...props }: InputHTMLAttributes<HTMLInputEl
   );
 }
 
+/** Zahl mit Grenzen. Während des Tippens darf das Feld auch leer sein. */
+export function NumberField({
+  value,
+  onChange,
+  ...props
+}: Omit<Parameters<typeof Field>[0], 'value' | 'onChange'> & {
+  value: number;
+  onChange: (value: number) => void;
+}) {
+  return (
+    <Field
+      type="number"
+      inputMode="numeric"
+      required
+      step={1}
+      {...props}
+      value={Number.isNaN(value) ? '' : value}
+      onChange={(event) => onChange(event.target.valueAsNumber)}
+    />
+  );
+}
+
+export function TextField({
+  label,
+  ...props
+}: TextareaHTMLAttributes<HTMLTextAreaElement> & { label: string }) {
+  return (
+    <label className="field">
+      <span className="field__label">{label}</span>
+      <textarea className="input" rows={3} {...props} />
+    </label>
+  );
+}
+
 export function Notice({ kind = 'info', children }: { kind?: 'info' | 'warning' | 'error'; children: ReactNode }) {
   return (
     <div className={`notice notice--${kind}`} role={kind === 'error' ? 'alert' : undefined}>
@@ -152,6 +192,7 @@ export function LineBadges({ lines }: { lines: Line[] }) {
 }
 
 const ICONS = {
+  back: 'M15 5l-7 7l7 7',
   close: 'M6 6l12 12M18 6L6 18',
   menu: 'M4 7h16M4 12h16M4 17h16',
   more: 'M6 12h.01M12 12h.01M18 12h.01',

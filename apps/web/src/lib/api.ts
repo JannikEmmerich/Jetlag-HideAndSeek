@@ -10,12 +10,14 @@ import type {
   JoinResult,
   NewGame,
   Outline,
+  PhotoRequest,
   Region,
   RegionEdits,
   RegionSummary,
   SearchHit,
   SetupInfo,
 } from '@app/spiel';
+import { dataUrlToBlob } from './photo.ts';
 
 /** Fehler mit einer Meldung, die so in der Oberfläche stehen kann. */
 export class ApiError extends Error {
@@ -29,6 +31,8 @@ export class ApiError extends Error {
 }
 
 const LOGGED_OUT = 'app:logged-out';
+/** Im Funkloch meldet der Browser sonst nie, dass ein Foto nicht ankommt. */
+const UPLOAD_TIMEOUT_MS = 90_000;
 
 /** Meldet, wenn der Server die Anmeldung nicht mehr anerkennt. */
 export function onLoggedOut(callback: () => void): () => void {
@@ -36,7 +40,13 @@ export function onLoggedOut(callback: () => void): () => void {
   return () => window.removeEventListener(LOGGED_OUT, callback);
 }
 
-async function send(method: string, path: string, body?: unknown, key?: string): Promise<Response> {
+async function send(
+  method: string,
+  path: string,
+  body?: unknown,
+  key?: string,
+  signal?: AbortSignal,
+): Promise<Response> {
   const isFile = body instanceof Blob;
   const headers = new Headers();
   if (body !== undefined) {
@@ -49,12 +59,13 @@ async function send(method: string, path: string, body?: unknown, key?: string):
       method,
       headers,
       body: body === undefined ? undefined : isFile ? body : JSON.stringify(body),
+      signal,
     });
   } catch {
     throw new ApiError(0, 'Der Server ist nicht erreichbar.');
   }
   if (response.ok) return response;
-  if (response.status === 401 && path !== '/api/login') {
+  if (response.status === 401 && !key && path !== '/api/login') {
     window.dispatchEvent(new Event(LOGGED_OUT));
   }
   const message = await response.json().then(
@@ -111,6 +122,20 @@ export const api = {
     (await send('GET', '/api/play/access', undefined, key)).json() as Promise<AccessInfo>,
   /** Gebietsdaten für Mitspielende. Die Adresse steht für genau einen Inhalt. */
   playData: (path: string, key: string) => send('GET', `/api/play/${path}`, undefined, key),
+  /** Antwortet mit einem Foto. Zurück kommt null oder die Meldung, warum es nicht zählt. */
+  sendPhoto: async (request: PhotoRequest, photo: string, key: string) => {
+    const query = new URLSearchParams(Object.entries(request).map(([k, v]) => [k, String(v)]));
+    const response = await send(
+      'POST',
+      `/api/play/photos?${query.toString()}`,
+      dataUrlToBlob(photo),
+      key,
+      AbortSignal.timeout(UPLOAD_TIMEOUT_MS),
+    );
+    return ((await response.json()) as { error: string | null }).error;
+  },
+  photo: async (id: string, key: string) =>
+    (await send('GET', `/api/play/photos/${id}`, undefined, key)).blob(),
 };
 
 export function messageOf(error: unknown): string {

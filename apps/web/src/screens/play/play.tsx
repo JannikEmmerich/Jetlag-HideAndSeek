@@ -1,7 +1,8 @@
 import { createContext, useContext, useState, type FormEvent, type ReactNode } from 'react';
-import type { Action, AppInfo, GameView } from '@app/spiel';
-import type { GameConnection, GameSnapshot } from '../../game/connection.ts';
+import type { AppInfo, GameView } from '@app/spiel';
+import type { GameConnection, GameSnapshot, PhoneAction } from '../../game/connection.ts';
 import type { OwnPosition } from '../../game/own-position.ts';
+import type { RemoteBoard } from '../../game/remote-board.ts';
 import { Button, Notice, type ButtonProps } from '../../ui/controls.tsx';
 import { Dialog } from '../../ui/dialog.tsx';
 
@@ -13,6 +14,8 @@ export interface Play {
   game: GameConnection;
   snapshot: GameSnapshot;
   own: OwnPosition;
+  /** Das Gebiet und alles, was sich daraus ausrechnen lässt */
+  board: RemoteBoard;
 }
 
 export const PlayContext = createContext<Play | null>(null);
@@ -32,7 +35,7 @@ export function nameOf(view: GameView, player: string): string {
 }
 
 /** Knopf, der genau eine Aktion auslöst. Er wartet sichtbar, bis der Server antwortet. */
-export function ActionButton({ action, ...props }: Omit<ButtonProps, 'onClick' | 'busy'> & { action: Action }) {
+export function ActionButton({ action, ...props }: Omit<ButtonProps, 'onClick' | 'busy'> & { action: PhoneAction }) {
   const { game } = usePlay();
   const [busy, setBusy] = useState(false);
   const run = async () => {
@@ -54,7 +57,7 @@ export function ActionDialog({
   children,
 }: {
   title: string;
-  action: () => Action;
+  action: () => PhoneAction;
   /** Beschriftung des Knopfs */
   submit: string;
   danger?: boolean;

@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
-import { bboxOfArea, type MultiPolygonCoords } from '@app/spiel';
-import { collection, outsideOf, polygons, useLayers } from './layers.ts';
+import { bboxOfArea, everythingBut, type MultiPolygonCoords } from '@app/spiel';
+import { collection, polygons, useLayers } from './layers.ts';
 import { FlyTo } from './map-view.tsx';
 
 const EMPTY = collection([]);
@@ -16,7 +16,7 @@ interface OutlineProps {
 /** Umriss des Spielgebiets */
 export function Outline({ area, fit = false, shade = true }: OutlineProps) {
   const outside = useMemo(
-    () => (area && shade ? collection([outsideOf(area)]) : EMPTY),
+    () => (area && shade ? collection([polygons(everythingBut(area))]) : EMPTY),
     [area, shade],
   );
   const border = useMemo(() => (area ? collection([polygons(area)]) : EMPTY), [area]);

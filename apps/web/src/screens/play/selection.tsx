@@ -1,26 +1,24 @@
-import { distance, type ActiveStation } from '@app/spiel';
+import { distance, type SeekerView } from '@app/spiel';
 import { formatDistance } from '../../lib/format.ts';
 import { Button, IconButton, LineBadges } from '../../ui/controls.tsx';
-import { usePlay } from './play.tsx';
-import type { InRound, Network, Selection } from './round.tsx';
+import { ActionButton, usePlay } from './play.tsx';
+import { known, useRound, type InRound } from './round-context.ts';
+import type { Selection } from './round.tsx';
+import { useBoard } from './use-board.ts';
 
 /** Was gerade angetippt ist und was sich damit machen lässt */
 export function SelectionCard({
   view,
   selection,
-  network,
-  chosen,
   onClose,
 }: {
   view: InRound;
   selection: Selection;
-  network: Network;
-  chosen: ActiveStation | null;
   onClose: () => void;
 }) {
   const { game, own } = usePlay();
-  const station =
-    'station' in selection ? network.stations.find((s) => s.id === selection.station) : undefined;
+  const { terrain, chosen } = useRound();
+  const station = 'station' in selection ? terrain.stations.get(selection.station) : undefined;
   const position = 'position' in selection ? selection.position : station?.position;
   if (!position) return null;
   const from = own.position?.position;
@@ -34,8 +32,11 @@ export function SelectionCard({
     <div className="selection">
       <div className="selection__what">
         <strong>{station ? station.name : 'Punkt auf der Karte'}</strong>
-        {station && <LineBadges lines={station.lines.map((id) => network.lines.get(id)!)} />}
+        {station && <LineBadges lines={station.lines.map((id) => terrain.lines.get(id)!)} />}
         {from && <small>{formatDistance(distance(from, position))} von dir entfernt</small>}
+        {station && view.role === 'seeker' && (
+          <WhyExcluded key={station.id} view={view} station={station.id} />
+        )}
       </div>
       <IconButton icon="close" label="Auswahl schließen" onClick={onClose} />
       <div className="actions">
@@ -51,6 +52,7 @@ export function SelectionCard({
             Hier verstecken
           </Button>
         )}
+        {station && view.role === 'seeker' && <CrossOut view={view} station={station.id} />}
         <Button
           onClick={() => {
             own.setByHand(position);
@@ -61,5 +63,30 @@ export function SelectionCard({
         </Button>
       </div>
     </div>
+  );
+}
+
+const andList = new Intl.ListFormat('de', { type: 'conjunction' });
+
+/** Warum eine Haltestelle nicht mehr infrage kommt */
+function WhyExcluded({ view, station }: { view: SeekerView; station: string }) {
+  const { questions, crossedOut } = view.round;
+  const against = useBoard('against', [view.settings.zoneRadiusM, questions.map(known), station]) ?? [];
+  const reasons = [
+    ...(crossedOut.includes(station) ? ['von Hand'] : []),
+    ...against.map((id) => `durch Frage ${questions.findIndex((q) => q.id === id) + 1}`),
+  ];
+  return reasons.length > 0 && <small>Ausgeschlossen {andList.format(reasons)}</small>;
+}
+
+function CrossOut({ view, station }: { view: SeekerView; station: string }) {
+  const { number, crossedOut } = view.round;
+  const excluded = !crossedOut.includes(station);
+  return (
+    <ActionButton
+      action={{ type: 'markStations', round: number, stations: [station], excluded }}
+    >
+      {excluded ? 'Ausschließen' : 'Nicht mehr von Hand ausschließen'}
+    </ActionButton>
   );
 }

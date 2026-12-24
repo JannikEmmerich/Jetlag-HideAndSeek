@@ -1,16 +1,12 @@
-import type { LonLat, SeekerView } from '@app/spiel';
+import type { SeekerView } from '@app/spiel';
 import { Notice } from '../../ui/controls.tsx';
 import { teamOf } from './play.tsx';
+import { History } from './questions/history.tsx';
+import { Trips } from './questions/trip.tsx';
 import { Seekers } from './seekers.tsx';
 
 /** Bedienfeld aller, die suchen */
-export function SeekerPanel({
-  view,
-  onFlyTo,
-}: {
-  view: SeekerView;
-  onFlyTo: (position: LonLat) => void;
-}) {
+export function SeekerPanel({ view }: { view: SeekerView }) {
   return (
     <>
       {view.round.stationMissing && (
@@ -19,7 +15,9 @@ export function SeekerPanel({
           zählt erst danach.
         </Notice>
       )}
-      <Seekers view={view} onFlyTo={onFlyTo} />
+      <Trips view={view} />
+      <History view={view} />
+      <Seekers view={view} />
     </>
   );
 }

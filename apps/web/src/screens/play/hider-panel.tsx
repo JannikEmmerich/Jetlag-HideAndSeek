@@ -3,35 +3,26 @@ import { distance, type ActiveStation, type HiderView, type LonLat } from '@app/
 import { formatDistance } from '../../lib/format.ts';
 import { Button, LineBadges, Notice } from '../../ui/controls.tsx';
 import { ActionButton, nameOf, usePlay } from './play.tsx';
-import type { Network } from './round.tsx';
+import { History } from './questions/history.tsx';
+import { useRound } from './round-context.ts';
 import { Seekers } from './seekers.tsx';
 import { StationPicker } from './station-picker.tsx';
 
 /** Bedienfeld des versteckten Teams */
-export function HiderPanel({
-  view,
-  network,
-  chosen,
-  onShow,
-  onFlyTo,
-}: {
-  view: HiderView;
-  network: Network;
-  chosen: ActiveStation | null;
-  onShow: (station: ActiveStation) => void;
-  onFlyTo: (position: LonLat) => void;
-}) {
+export function HiderPanel({ view }: { view: HiderView }) {
   return (
     <>
       {view.requests.map((player) => (
         <Request key={player} player={player} name={nameOf(view, player)} />
       ))}
-      <OwnStation view={view} network={network} chosen={chosen} onShow={onShow} />
+      <OwnStation view={view} />
+      <History view={view} />
       {view.settings.seekersVisible ? (
-        <Seekers view={view} onFlyTo={onFlyTo} />
+        <Seekers view={view} />
       ) : (
         <p className="muted">
-          Wo die Suchenden sind, seht ihr in diesem Spiel nicht. Das steht so in den Einstellungen.
+          Wo die Suchenden sind, seht ihr in diesem Spiel nur, wenn sie etwas fragen. Das steht so
+          in den Einstellungen.
         </p>
       )}
     </>
@@ -52,35 +43,25 @@ function Request({ player, name }: { player: string; name: string }) {
   );
 }
 
-function OwnStation({
-  view,
-  network,
-  chosen,
-  onShow,
-}: {
-  view: HiderView;
-  network: Network;
-  chosen: ActiveStation | null;
-  onShow: (station: ActiveStation) => void;
-}) {
+function OwnStation({ view }: { view: HiderView }) {
   const { game, own, snapshot } = usePlay();
+  const { terrain, chosen, showStation } = useRound();
   const [changing, setChanging] = useState(false);
   const { round } = view;
   const from = own.position?.position;
   const picker = (
     <StationPicker
-      network={network}
       from={from}
       label="Haltestelle suchen"
       onPick={(station) => {
         setChanging(false);
-        onShow(station);
+        showStation(station);
       }}
     />
   );
 
   if (!chosen && !round.station) {
-    const nearest = from && nearestTo(network.stations, from);
+    const nearest = from && nearestTo(terrain.stations.values(), from);
     return (
       <section className="stack">
         <h2>Wählt eure Haltestelle</h2>
@@ -119,7 +100,7 @@ function OwnStation({
       <h2>Eure Haltestelle</h2>
       <div className="station">
         <strong>{chosen?.name ?? round.station?.name}</strong>
-        {chosen && <LineBadges lines={chosen.lines.map((id) => network.lines.get(id)!)} />}
+        {chosen && <LineBadges lines={chosen.lines.map((id) => terrain.lines.get(id)!)} />}
       </div>
       {snapshot.unsentStation && !snapshot.online && (
         <p role="status">Deine Wahl wird verschickt, sobald du wieder Netz hast.</p>
@@ -148,7 +129,7 @@ function ZoneStatus({ centre, radiusM }: { centre: LonLat; radiusM: number }) {
   );
 }
 
-function nearestTo(stations: ActiveStation[], from: LonLat): ActiveStation | null {
+function nearestTo(stations: Iterable<ActiveStation>, from: LonLat): ActiveStation | null {
   let best: ActiveStation | null = null;
   let bestDistance = Infinity;
   for (const station of stations) {

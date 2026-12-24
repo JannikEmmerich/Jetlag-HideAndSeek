@@ -3,7 +3,7 @@ import { useServerTime } from '../../game/use-server-time.ts';
 import { formatDuration } from '../../lib/format.ts';
 import { Menu } from './menu.tsx';
 import { ActionButton, nameOf, teamOf, usePlay } from './play.tsx';
-import type { InRound } from './round.tsx';
+import type { InRound } from './round-context.ts';
 
 /** Wer gerade was tut, die große Uhr und der Pausenknopf */
 export function RoundHead({ view }: { view: InRound }) {
