@@ -5,9 +5,20 @@ import { FlyTo } from './map-view.tsx';
 
 const EMPTY = collection([]);
 
-/** Umriss des Spielgebiets, die Umgebung ist abgedunkelt. */
-export function Outline({ area, fit = false }: { area: MultiPolygonCoords | null; fit?: boolean }) {
-  const outside = useMemo(() => (area ? collection([outsideOf(area)]) : EMPTY), [area]);
+interface OutlineProps {
+  area: MultiPolygonCoords | null;
+  /** Bewegt die Karte zum Gebiet. */
+  fit?: boolean;
+  /** Dunkelt die Umgebung ab. */
+  shade?: boolean;
+}
+
+/** Umriss des Spielgebiets */
+export function Outline({ area, fit = false, shade = true }: OutlineProps) {
+  const outside = useMemo(
+    () => (area && shade ? collection([outsideOf(area)]) : EMPTY),
+    [area, shade],
+  );
   const border = useMemo(() => (area ? collection([polygons(area)]) : EMPTY), [area]);
   const bbox = useMemo(() => (fit && area ? bboxOfArea(area) : null), [fit, area]);
 

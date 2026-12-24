@@ -1,7 +1,7 @@
 import { createServer, type IncomingMessage, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import type { MultiPolygonCoords } from '@app/spiel';
-import { CENTRE } from './job.ts';
+import { CENTRE, PFORZHEIM } from './job.ts';
 import { answerFromRecording } from './overpass-recording.ts';
 
 /** Nachgebaute fremde Dienste auf diesem Rechner. Die Tests brauchen damit kein Internet. */
@@ -80,6 +80,13 @@ const KNOWN: {
     name: 'Karlsruhe',
     detail: 'Punkt ohne Fläche, Deutschland',
     outline: null,
+  },
+  {
+    osm_type: 'relation',
+    osm_id: 1003,
+    name: 'Pforzheim',
+    detail: 'Baden-Württemberg, Deutschland',
+    outline: PFORZHEIM,
   },
 ];
 

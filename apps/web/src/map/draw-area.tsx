@@ -10,7 +10,8 @@ import {
   type TerraDrawExtend,
 } from 'terra-draw';
 import { TerraDrawMapLibreGLAdapter } from 'terra-draw-maplibre-gl-adapter';
-import type { LonLat, MultiPolygonCoords } from '@app/spiel';
+import { multiPolygonAreaM2, type LonLat, type MultiPolygonCoords } from '@app/spiel';
+import { formatKm } from '../lib/format.ts';
 import { Button } from '../ui/controls.tsx';
 import { isAlive, useMap } from './map-view.tsx';
 
@@ -48,6 +49,7 @@ export function DrawArea({ onChange }: { onChange: (area: MultiPolygonCoords | n
   report.current = onChange;
   const [corners, setCorners] = useState(0);
   const [closed, setClosed] = useState(false);
+  const [km2, setKm2] = useState(0);
   /** Zahl der Ecken beim letzten vergeblichen Versuch, die Fläche zu schließen */
   const [crossedAt, setCrossedAt] = useState<number | null>(null);
 
@@ -126,7 +128,9 @@ export function DrawArea({ onChange }: { onChange: (area: MultiPolygonCoords | n
         instance.selectFeature(id);
         setClosed(true);
       }
-      report.current([ring.map((r) => r.map(([lon, lat]): LonLat => [lon, lat]))]);
+      const area: MultiPolygonCoords = [ring.map((r) => r.map(([lon, lat]): LonLat => [lon, lat]))];
+      setKm2(multiPolygonAreaM2(area) / 1e6);
+      report.current(area);
     });
 
     instance.start();
@@ -147,7 +151,7 @@ export function DrawArea({ onChange }: { onChange: (area: MultiPolygonCoords | n
   };
 
   let hint = 'Weitere Ecken antippen oder mit einem grünen Punkt schließen.';
-  if (closed) hint = 'Zieh an den Punkten, um die Fläche anzupassen.';
+  if (closed) hint = `Zieh an den Punkten, um die Fläche anzupassen. Sie ist ${formatKm(km2, 'km²')} groß.`;
   else if (corners < 3) hint = 'Zoome zu eurem Gebiet und tippe seine Ecken der Reihe nach an.';
   else if (corners === crossedAt) hint = 'So kreuzt sich der Rand selbst. Nimm den letzten Punkt zurück.';
 

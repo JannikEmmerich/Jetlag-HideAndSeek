@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import type { Page } from '@playwright/test';
-import { APP_NAME, multiPolygonAreaM2, type ImportRequest, type Region } from '@app/spiel';
+import { APP_NAME, type Region } from '@app/spiel';
 import { expect, logIn, PASSWORD, test } from '../helpers/app.ts';
 import { EXTRACT } from '../helpers/job.ts';
 import { tinyRegion } from '../helpers/region.ts';
@@ -13,12 +13,17 @@ const button = (page: Page, name: string) => page.getByRole('button', { name, ex
 const tab = (page: Page, name: string) => page.getByRole('tab', { name }).click();
 const saved = (page: Page) => expect(page.getByText('Gespeichert', { exact: true })).toBeVisible();
 
+/** Sucht einen Ort und tippt den ersten passenden Treffer an. */
+async function search(page: Page, query: string, hit: RegExp) {
+  await page.getByLabel('Stadt, Landkreis oder Land').fill(query);
+  await button(page, 'Suchen').click();
+  await page.getByRole('list', { name: 'Treffer' }).getByRole('button', { name: hit }).click();
+}
+
 /** Sucht „Karlsruhe“, nimmt den Treffer mit Fläche und wählt Tram und Bus. */
 async function chooseCentre(page: Page) {
   await page.goto('/gebiete/neu');
-  await page.getByLabel('Stadt, Landkreis oder Land').fill('Karlsruhe');
-  await button(page, 'Suchen').click();
-  await page.getByRole('list', { name: 'Treffer' }).getByRole('button', { name: /Karlsruhe Mitte/ }).click();
+  await search(page, 'Karlsruhe', /Karlsruhe Mitte/);
   await expect(page.getByLabel('Name des Gebiets')).toHaveValue('Karlsruhe Mitte');
   await page.getByText('Tram und Stadtbahn', { exact: true }).click();
   await page.getByText('Bus', { exact: true }).click();
@@ -247,18 +252,58 @@ test('eine falsche Datei wird erklärt', async ({ page }) => {
   await expect(page.getByRole('alert')).toContainText('Das ist keine Gebietsdatei.');
 });
 
+test('mehrere Orte ergeben zusammen ein Gebiet', async ({ page }) => {
+  await logIn(page);
+  await chooseCentre(page);
+  const parts = page.getByRole('list', { name: 'Teile des Gebiets' }).getByRole('listitem');
+  const name = page.getByLabel('Name des Gebiets');
+  await expect(parts).toHaveText(/Karlsruhe Mitte8,1\skm²/);
+
+  await test.step('der Name nennt alle Orte, bis man ihn selbst ändert', async () => {
+    await search(page, 'Pforzheim', /Pforzheim/);
+    await expect(parts).toHaveText([/Karlsruhe Mitte8,1\skm²/, /Pforzheim0,8\skm²/]);
+    await expect(name).toHaveValue('Karlsruhe Mitte und Pforzheim');
+    await expect(page.getByText('Die Fläche auf der Karte ist 8,9 km² groß.')).toBeVisible();
+    await button(page, 'Karlsruhe Mitte entfernen').click();
+    await expect(name).toHaveValue('Pforzheim');
+    await name.fill('Zwei Städte');
+    await search(page, 'Karlsruhe', /Karlsruhe Mitte/);
+    await expect(parts).toHaveCount(2);
+    await expect(name).toHaveValue('Zwei Städte');
+  });
+
+  await test.step('nach dem Neuladen ist alles noch da', async () => {
+    await page.reload();
+    await expect(parts).toHaveCount(2);
+    await expect(name).toHaveValue('Zwei Städte');
+  });
+
+  await importExtract(page);
+  await expect(page.getByRole('heading', { name: 'Zwei Städte' })).toBeVisible();
+  await tab(page, 'Haltestellen');
+  for (const station of ['Kronenplatz', 'Pforzheim Hauptbahnhof']) {
+    await page.getByLabel('Haltestelle suchen').fill(station);
+    await expect(page.getByRole('button', { name: new RegExp(`^${station}`) }).first()).toBeVisible();
+  }
+});
+
 test.describe('Fläche zeichnen', () => {
   const corners: [number, number][] = [[0.3, 0.35], [0.7, 0.35], [0.7, 0.65], [0.3, 0.65]];
+  const start = (page: Page) => page.getByRole('button', { name: /Fläche (selbst )?zeichnen/ });
+  const parts = (page: Page) =>
+    page.getByRole('list', { name: 'Teile des Gebiets' }).getByRole('listitem');
+
   for (const pointer of ['Finger', 'Maus'] as const) {
     test.describe(pointer, () => {
       if (pointer === 'Maus') {
         test.use({ viewport: { width: 1200, height: 800 }, isMobile: false, hasTouch: false });
       }
-      test('Ecken setzen, zurücknehmen, schließen und verschieben', async ({ page }) => {
-        await logIn(page);
-        await page.goto('/gebiete/neu');
-        await button(page, 'Fläche selbst zeichnen').click();
+
+      /** Beginnt eine Zeichnung und liefert, was man dafür braucht. */
+      async function draw(page: Page) {
+        await start(page).click();
         const hint = page.locator('.map__message');
+        await expect(hint).toContainText('tippe seine Ecken der Reihe nach an');
         const box = (await page.locator('.map').boundingBox())!;
         const at = ([x, y]: [number, number]) => [box.x + box.width * x, box.y + box.height * y] as const;
         const press = async (corner: [number, number]) => {
@@ -268,9 +313,19 @@ test.describe('Fläche zeichnen', () => {
           // Zwei schnelle Klicks hintereinander gelten der Karte als Doppelklick.
           await page.waitForTimeout(350);
         };
+        const close = async () => {
+          for (const corner of [...corners, corners[0]]) await press(corner);
+          await expect(hint).toContainText('Zieh an den Punkten');
+        };
+        return { hint, at, press, close };
+      }
+
+      test('Ecken setzen, zurücknehmen, schließen und verschieben', async ({ page }) => {
+        await logIn(page);
+        await page.goto('/gebiete/neu');
+        const { hint, at, press, close } = await draw(page);
 
         // Eine Schleife: Der Rand kreuzt sich selbst.
-        await expect(hint).toContainText('tippe seine Ecken der Reihe nach an');
         for (const i of [0, 1, 3, 2]) await press(corners[i]);
         await expect(hint).toContainText('mit einem grünen Punkt schließen');
         await press(corners[0]);
@@ -281,14 +336,11 @@ test.describe('Fläche zeichnen', () => {
         await button(page, 'Neu zeichnen').click();
         await expect(hint).toContainText('tippe seine Ecken der Reihe nach an');
 
-        for (const corner of corners) await press(corner);
-        await press(corners[0]);
-        await expect(hint).toContainText('Zieh an den Punkten');
-        const area = () =>
-          page.evaluate(
-            () => (JSON.parse(sessionStorage.getItem('neues-gebiet')!) as ImportRequest).area,
-          );
-        const before = multiPolygonAreaM2(await area());
+        await close();
+        const km2 = async () =>
+          Number(/Sie ist ([\d.]+)\skm² groß/.exec((await hint.textContent())!)![1].replaceAll('.', ''));
+        const before = await km2();
+        expect(before).toBeGreaterThan(0);
 
         // Schnell gezogen: Schon die erste Bewegung ist weit von der Ecke entfernt.
         const [from, to] = [at(corners[1]), at([0.9, 0.2])];
@@ -309,13 +361,61 @@ test.describe('Fläche zeichnen', () => {
           for (const { x, y } of steps) await page.mouse.move(x, y);
           await page.mouse.up();
         }
-        await expect.poll(async () => multiPolygonAreaM2(await area())).toBeGreaterThan(before * 1.3);
+        await expect.poll(km2).toBeGreaterThan(before * 1.3);
 
         await button(page, 'Fertig').click();
         await page.getByLabel('Name des Gebiets').fill('Gezeichnet');
         await button(page, 'Import starten').click();
         await expect(page.getByRole('alert')).toHaveText('Wähle mindestens ein Verkehrsmittel.');
       });
+
+      test('danach geht die Suche weiter, und beides zählt zusammen', async ({ page }) => {
+        await logIn(page);
+        await page.goto('/gebiete/neu');
+        const name = page.getByLabel('Name des Gebiets');
+
+        await test.step('Abbrechen führt zurück, ohne etwas zu ändern', async () => {
+          const { press } = await draw(page);
+          await press(corners[0]);
+          await button(page, 'Abbrechen').click();
+          await expect(page.locator('.map__message')).toBeHidden();
+          await expect(parts(page)).toHaveCount(0);
+          await search(page, 'Karlsruhe', /Karlsruhe Mitte/);
+          await expect(name).toHaveValue('Karlsruhe Mitte');
+        });
+
+        await test.step('eine zweite Fläche kommt dazu', async () => {
+          // Die Karte fliegt erst noch zum Treffer.
+          await page.waitForTimeout(1500);
+          const { close } = await draw(page);
+          await close();
+          await button(page, 'Fertig').click();
+          await expect(parts(page)).toHaveText([/^Karlsruhe Mitte/, /^Gezeichnete Fläche/]);
+          await search(page, 'Pforzheim', /Pforzheim/);
+          await expect(parts(page)).toHaveCount(3);
+          await expect(name).toHaveValue('Karlsruhe Mitte und Pforzheim');
+        });
+      });
+
+      if (pointer === 'Maus') {
+        test('auch mitten im Zeichnen führt ein Treffer weiter', async ({ page }) => {
+          await logIn(page);
+          await page.goto('/gebiete/neu');
+          const { press } = await draw(page);
+          await press(corners[0]);
+          await search(page, 'Pforzheim', /Pforzheim/);
+          await expect(page.getByLabel('Name des Gebiets')).toHaveValue('Pforzheim');
+          await expect(page.locator('.map__message')).toBeHidden();
+          await expect(parts(page)).toHaveCount(1);
+
+          // Eine schon geschlossene Fläche bleibt erhalten, auch ohne „Fertig“.
+          await page.waitForTimeout(1500);
+          const { close } = await draw(page);
+          await close();
+          await search(page, 'Karlsruhe', /Karlsruhe Mitte/);
+          await expect(parts(page)).toHaveText([/^Pforzheim/, /^Gezeichnete Fläche/, /^Karlsruhe Mitte/]);
+        });
+      }
     });
   }
 });
