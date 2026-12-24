@@ -1,12 +1,12 @@
 # Etappe 1 ausprobieren
 
-In dieser Etappe legst du Spielgebiete an und prüfst die Daten dafür. Spielen kann man noch nicht.
+Hier legst du Spielgebiete an und prüfst die Daten dafür. Gespielt wird ab [Etappe 2](etappe-2.md).
 
-Die App muss laufen, das steht in der [README](../README.md#starten). Am Handy geht es auch: Im selben WLAN öffnest du `http://` mit der IP-Adresse deines Rechners und `:3000`. HTTPS ist erst für GPS nötig, also ab Etappe 2.
+Die App muss laufen, das steht in der [README](../README.md#starten). Am Handy geht es auch: Im selben WLAN öffnest du `http://` mit der IP-Adresse deines Rechners und `:3000`.
 
 ## 1. Karlsruhe importieren
 
-1. Melde dich mit dem Passwort aus `.env` an und tippe auf „Neues Gebiet“.
+1. Tippe auf „Als Host anmelden“, gib das Passwort aus `.env` ein und wähl „Neues Gebiet“.
 2. Such „Karlsruhe“ und nimm den Treffer in Baden-Württemberg. Die Karte zeigt die Stadtgrenze.
 3. Wähl „Tram und Stadtbahn“ und „Bus“.
 4. Tippe auf „Import starten“. Das dauert ein paar Minuten, du kannst die Seite solange schließen.
