@@ -7,7 +7,7 @@ Web-App fürs Handy, mit der wir das gekaufte Kartenspiel draußen spielen. Sie 
 | 1. OSM-Import, Karte, Spielgebiet | fertig, hier [ausprobieren](docs/etappe-1.md) |
 | 2. Lobby, Teams, Echtzeit, Timer | fertig, hier [ausprobieren](docs/etappe-2.md) |
 | 3. Fragen und Eingrenzung | fertig, hier [ausprobieren](docs/etappe-3.md) |
-| 4. Flüche, Endphase, Umzug, Wertung, Push | offen |
+| 4. Flüche, Endphase, Umzug, Wertung, Push | fertig, hier [ausprobieren](docs/etappe-4.md) |
 | 5. Server mit HTTPS | offen |
 
 Alle Regeln, Entscheidungen und Etappen stehen in [PLAN.md](PLAN.md).

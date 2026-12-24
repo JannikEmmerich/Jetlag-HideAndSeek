@@ -1,6 +1,6 @@
 # Plan: Begleit-App für „Hide and Seek“
 
-**Stand 24.12.2026:** Den Plan hast du am 23.12.2026 ohne Änderungen freigegeben. Etappe 1 bis 3 sind gebaut, Etappe 1 und 2 hast du ausprobiert. Zu jeder gibt es eine Anleitung: [Etappe 1](docs/etappe-1.md), [Etappe 2](docs/etappe-2.md), [Etappe 3](docs/etappe-3.md). Etappe 4 beginnt erst, wenn du es sagst.
+**Stand 24.12.2026:** Den Plan hast du am 23.12.2026 ohne Änderungen freigegeben. Etappe 1 bis 4 sind gebaut, die ersten drei hast du geprüft und übernommen. Zu jeder gibt es eine Anleitung: [Etappe 1](docs/etappe-1.md), [Etappe 2](docs/etappe-2.md), [Etappe 3](docs/etappe-3.md), [Etappe 4](docs/etappe-4.md). Etappe 5 beginnt erst, wenn du es sagst.
 
 Die Datei enthält auch alles, was eine neue Session zum Weitermachen braucht. Wo sich der Auftrag im Anhang und deine Entscheidungen aus Abschnitt 2 widersprechen, gelten die Entscheidungen.
 
@@ -58,7 +58,7 @@ Sei $h$ eine Haltestelle, $r$ der Zonenradius, $d$ die Entfernung auf der Erdkug
 
 $$h \text{ bleibt möglich} \iff Z_h \cap A_i \neq \emptyset \text{ für jedes } i \quad \text{und} \quad Z_h \cap E_1 \cap \dots \cap E_m \neq \emptyset$$
 
-Die Flächen $A_i$ werden nie miteinander geschnitten, auch nicht für die Anzeige. Auf der Karte sind ausgeschlossene Haltestellen grau. Sind höchstens 40 übrig, erscheinen auch deren Zonen. Zu einer Frage zeigt sie nur deren eigene Fläche. Auf Knopfdruck zeigt sie alle Ausschlüsse zusammen: jede Stelle $p$, deren Zone $Z_p$ mindestens eine Fläche $A_i$ verfehlt. Auch dabei wird keine Fläche mit einer anderen geschnitten. Ohne Endphasen-Antworten entfällt die zweite Bedingung.
+Die Flächen $A_i$ werden nie miteinander geschnitten, auch nicht für die Anzeige. Auf der Karte sind ausgeschlossene Haltestellen grau. Sind höchstens 40 übrig, erscheinen auch deren Zonen. Zu einer Frage zeigt sie nur deren eigene Fläche. Auf Knopfdruck zeigt sie alle Ausschlüsse zusammen: jede Stelle $p$, für deren Zone $Z_p$ eine der beiden Bedingungen verletzt ist. Vor der Endphase wird also auch dabei keine Fläche mit einer anderen geschnitten. Ohne Endphasen-Antworten entfällt die zweite Bedingung.
 
 ### 3.2 Die Formeln
 
@@ -93,7 +93,13 @@ Geprüft wird direkt mit Entfernungen, nicht mit gezeichneten Polygonen. Das ist
 - Der Antwortvorschlag stimmt an jedem Punkt, und die Vorschau sagt genau voraus, was nach der Antwort übrig bleibt.
 - Zeigt die Karte alle Ausschlüsse zusammen, ist genau das frei, was noch möglich ist. Nur dicht am gezeichneten Rand darf sie danebenliegen.
 
-Dazu kommen alle Fragen nach Orten und Grenzen mit deiner Gebietsdatei für Karlsruhe, an jeder der 281 Haltestellen. Nur die Endphase ist noch nicht nachgerechnet.
+**Seit Etappe 4** gilt das auch für die Endphase, mit denselben zufälligen Partien:
+
+- Bleibt das versteckte Team stehen, scheidet seine Haltestelle nie aus.
+- Die Antworten passen genau dann zusammen, wenn es in der Zone einen Punkt gibt, an dem alle stimmen. Auch das prüft das zweite Verfahren nach.
+- Bei einem Widerspruch stimmt, welche Antwort man ändern könnte und wie viele Haltestellen dann möglich wären.
+
+Dazu kommen alle Fragen nach Orten und Grenzen mit deiner Gebietsdatei für Karlsruhe, an jeder der 281 Haltestellen.
 
 ### 3.4 Folgen für den Code
 
@@ -101,7 +107,7 @@ Dazu kommen alle Fragen nach Orten und Grenzen mit deiner Gebietsdatei für Karl
 - **Turf.js ist nicht dabei,** obwohl es in deinem Auftrag steht, ebenso wenig `d3-geo-voronoi` aus dem ersten Plan. Allein den Puffer um alle Karlsruher Gewässer zu berechnen dauerte mit Turf 8 bis 14 Sekunden, für Baden-Württemberg habe ich nach 100 Sekunden abgebrochen. Die eigene Rechnung braucht auf demselben Rechner für die ganze Vorschau dieser Frage höchstens 0,05 und 0,12 Sekunden.
 - Die Eingrenzung wird immer neu aus der ganzen Antwortliste berechnet. Korrekturen brauchen deshalb keine Sonderbehandlung.
 - Vorschau und Eingrenzung laufen auf dem Handy in einem Web Worker, damit die Karte flüssig bleibt.
-- Bleibt keine Haltestelle übrig, zeigt die App, bei welcher Antwort eine Korrektur wieder Haltestellen möglich machen würde.
+- Bleibt keine Haltestelle übrig oder widersprechen sich die Antworten aus der Endphase, nennt die App die Antworten, deren Korrektur das beheben würde.
 
 ## 4. Geheimhaltung
 
@@ -149,9 +155,10 @@ Einstellungen lassen sich nur zwischen den Runden ändern.
 - **Foto nicht möglich:** Geht ein Foto in der Endphase vom Versteck aus nicht, ist „geht nicht“ eine gültige Antwort. Karten werden trotzdem gezogen.
 - **Ablehnen:** Keine Antwort, keine Karten, die Frage zählt als gestellt.
 - **Austauschen:** Der Server lost eine noch nicht gestellte Frage derselben Art. Die ursprüngliche zählt nicht als gestellt. Beim Thermometer müssen die Suchenden die neue Distanz erst fahren. Bei Foto und freier Frage lost ihr mit euren Karten.
-- **Umziehen:** Die Suchenden bleiben stehen und stellen keine Fragen, die gezählte Zeit steht still. Die alte Haltestelle wird aufgedeckt und scheidet aus. Frühere Antworten bleiben im Verlauf sichtbar, zählen aber nicht mehr. In der Endphase nicht möglich.
+- **Umziehen:** Die Suchenden bleiben stehen und stellen keine Fragen, die gezählte Zeit steht still. Die alte Haltestelle wird aufgedeckt und scheidet aus. Frühere Antworten bleiben im Verlauf sichtbar, zählen aber nicht mehr, auch nicht als Wiederholung. In der Endphase nicht möglich.
 - **Endphase:** Der Knopf ist in der Suchzeit immer da. Der Hinweis erscheint, wenn alle Suchenden mit aktuellem Standort seit 90 Sekunden in der Zone und langsamer als 9 km/h sind. Vorher zeigt die App zum Beispiel „2 von 3 in deiner Zone“. Ein Fehlgriff lässt sich zurücknehmen.
 - **Flüche:** Freitext, auf Wunsch mit Foto und Timer. Suchende haken sie ab.
+- **Gefunden:** Die Gegenseite bestätigt, siehe Abschnitt 1. Geht dort kein Handy mehr, kann der Host für sie zustimmen.
 - **Korrektur:** Beide Seiten können eine Antwort korrigieren. Alle sehen, wer was geändert hat.
 - **Rundenende:** Haltestelle wird aufgelöst, das versteckte Team trägt die Zeitboni in Minuten ein.
 
@@ -264,7 +271,7 @@ packages/spiel/    Geometrie, Fragen, Spielregeln, Nachrichtentypen
 packages/import/   OSM-Import für Server und Skript
 apps/server/       HTTP, WebSocket, SQLite, Timer, Push
 apps/web/          Oberfläche
-tests/e2e/         Tests im Browser, auch mit mehreren Handys. Ab Etappe 4 eine ganze Runde
+tests/e2e/         Tests im Browser, auch mit mehreren Handys und über ganze Runden
 tests/daten/       kleiner Ausschnitt echter OSM-Daten, damit die Tests ohne Netz laufen
 docs/              Anleitungen
 ```
@@ -275,9 +282,11 @@ Bezeichner im Code auf Englisch, Oberfläche und Anleitungen auf Deutsch.
 
 **Timer:** Gespeichert werden nur Zeitpunkte. Fristen, die während eines Server-Ausfalls ablaufen, trägt der Server danach zum richtigen Zeitpunkt nach.
 
-**Funkloch:** Jede Aktion hat eine eindeutige Kennung, der Server ignoriert Doppelte. Antworten und die Wahl der Haltestelle warten beliebig lange auf Netz und überstehen auch ein Neuladen. Andere Aktionen wie „Pause“ meldet die App nach 20 Sekunden als gescheitert, viel später würden sie nur überraschen. Nach dem Verbinden kommt der komplette aktuelle Stand. Über HTTPS startet die App auch ganz ohne Netz.
+**Funkloch:** Jede Aktion hat eine eindeutige Kennung, der Server ignoriert Doppelte. Antworten, Flüche, „Gefunden“ und die Wahl der Haltestelle warten beliebig lange auf Netz und überstehen auch ein Neuladen. Andere Aktionen wie „Pause“ meldet die App nach 20 Sekunden als gescheitert, viel später würden sie nur überraschen. Nach dem Verbinden kommt der komplette aktuelle Stand. Über HTTPS startet die App auch ganz ohne Netz.
 
 **Standort:** Ortung alle 10 Sekunden bei offener App. Vor Frage und Antwort wird bis zu 15 Sekunden neu geortet, ohne alten Zwischenwert. Bei jeder Person steht das Alter der Position. Von Hand geht es per Tipp auf die Karte oder „Ich bin an Haltestelle …“, das hilft im Tunnel.
+
+**Push:** Nachrichten gibt es bei Fragen, Antworten und Flüchen, außerdem beim Wechsel der Spielphase, bei Umzug, „Gefunden“ und Pausen und wenn die Antwortzeit abläuft. Wer etwas selbst auslöst, bekommt dazu keine. Den Hinweis, dass die Suchenden da sind, schickt der Server höchstens alle fünf Minuten. Er verschlüsselt die Nachrichten und gibt sie an den Dienst des Browsers, also an Google, Apple, Mozilla oder Microsoft. Dafür braucht er selbst Internet.
 
 **iPhone:**
 - Push geht ab iOS 16.4 und nur, wenn die App auf dem Home-Bildschirm liegt. Die Erlaubnis muss durch Antippen angefragt werden.
@@ -285,7 +294,7 @@ Bezeichner im Code auf Englisch, Oberfläche und Anleitungen auf Deutsch.
 - Die installierte App teilt ihren Speicher nicht mit Safari. Ein persönlicher Schlüssel in der Startadresse sorgt dafür, dass sie die Person erkennt. Nach dem Beitritt erklärt die Lobby deshalb den Weg zum Home-Bildschirm. Zusätzlich gibt es einen 6-stelligen Spielcode.
 - Wer einen persönlichen Link auf einem fremden Gerät öffnet, wird gefragt, ob er diese Person ist. So übernimmt niemand aus Versehen den Zugang von jemand anderem.
 
-**Löschen:** Live-Standorte und Fotos verschwinden schon am Ende der Runde, Standorte spätestens nach 24 Stunden. 24 Stunden nach Spielende werden auch Fragen samt dem Ort, an dem sie gestellt wurden, Haltestellen, Flüche und Push-Adressen gelöscht. Es bleiben Teamnamen und Zeiten. Spiele ohne Aktivität enden nach 48 Stunden automatisch. Alles, was das Spielende betrifft, kommt in Etappe 4. Bis dahin löscht der Host ein Spiel samt allen Daten auf der Startseite.
+**Löschen:** Live-Standorte und Fotos verschwinden schon am Ende der Runde, Standorte spätestens nach 24 Stunden. 24 Stunden nach Spielende werden auch Fragen samt dem Ort, an dem sie gestellt wurden, Haltestellen, Flüche und Push-Adressen gelöscht. Es bleiben Teamnamen und Zeiten. Dazu das Datum und der Name des Gebiets, sonst ließen sich die Ergebnisse nicht zuordnen. Spiele ohne Aktivität enden nach 48 Stunden automatisch, vor der ersten Runde erst nach 14 Tagen, damit die Einladungen früh rausgehen können. Der Host kann ein Spiel auf der Startseite auch sofort löschen.
 
 **Testmodus:** Der Host schaltet ihn beim Anlegen ein. Standort per Tipp auf die Karte, Laufwege mit einstellbarem Tempo, Zeitraffer bis 60-fach. Alle sehen ein Banner, damit niemand damit schummelt.
 
@@ -313,9 +322,10 @@ Bezeichner im Code auf Englisch, Oberfläche und Anleitungen auf Deutsch.
 - **Ausprobieren:** Im Testmodus jede Frageart einmal stellen und die Vorschau mit dem Ergebnis vergleichen. Schritt für Schritt steht das in [docs/etappe-3.md](docs/etappe-3.md).
 
 ### Etappe 4: Flüche, Endphase, Umzug, Wertung, Push
+- **Stand:** gebaut am 24.12.2026. Auf deinen Wunsch begonnen, während du Etappe 3 geprüft hast.
 - **Umfang:** Flüche, Hinweis und Knopf für die Endphase, direkter Schnitt der Endphasen-Antworten, Umziehen, „Gefunden“, Zeitboni, Rangliste, nächste Runde, Push, automatisches Löschen.
 - **Tests:** Ganze Runde mit zwei Browsern und simuliertem GPS. Geheimhaltungstest über die ganze Runde samt Endphase und Umzug. Löschen nach 24 Stunden.
-- **Ausprobieren:** Kurze Runde im Testmodus mit echten Handys, dabei Push auf dem iPhone prüfen.
+- **Ausprobieren:** Eine Runde am Rechner, dann eine kurze im Testmodus mit echten Handys, dabei Push auf dem iPhone prüfen. Schritt für Schritt steht das in [docs/etappe-4.md](docs/etappe-4.md).
 
 ### Etappe 5: Server mit HTTPS
 - **Umfang:** Fertiges Image, Compose-Datei mit Caddy, Anleitung vom leeren Mietserver bis zum ersten Spiel, dazu Update und Sicherung. Caddy packt die Dateien der App, der Server selbst schickt sie ungepackt.
@@ -326,9 +336,9 @@ Bezeichner im Code auf Englisch, Oberfläche und Anleitungen auf Deutsch.
 
 | Fertig, wenn | Erfüllt in |
 |---|---|
-| Unit-Tests je Frageart, auch mit Ortswechsel zwischen zwei Antworten | Etappe 3 |
-| Test mit zwei Browsern und simuliertem GPS über eine ganze Runde | Etappe 4 |
-| Test belegt, dass Suchende Haltestelle und Position nie bekommen | ab Etappe 2, vollständig in Etappe 4 |
+| Unit-Tests je Frageart, auch mit Ortswechsel zwischen zwei Antworten | Etappe 3, `packages/spiel/test/questions/` |
+| Test mit zwei Browsern und simuliertem GPS über eine ganze Runde | Etappe 4, `tests/e2e/runde.spec.ts` |
+| Test belegt, dass Suchende Haltestelle und Position nie bekommen | ab Etappe 2, vollständig in Etappe 4, `apps/server/test/secrecy.test.ts` |
 
 ## 10. Noch offen
 
@@ -336,16 +346,15 @@ Bezeichner im Code auf Englisch, Oberfläche und Anleitungen auf Deutsch.
 |---|---|---|
 | Städte außerhalb Deutschlands | Verkehrsmittel und Verwaltungsebenen sind nur für Deutschland geprüft | sobald ihr dort spielen wollt. Beides steht in `config/` |
 | Umzugsdauer und Distanzen in Kilometern | die Regelseiten nennen keine Umzugsdauer und nur Meilen | ihr, mit euren Karten und Schritt 4 der [Anleitung zu Etappe 3](docs/etappe-3.md) |
-| Formeln für die Endphase | noch nicht nachgerechnet | Etappe 4 |
-| iPhone: Beitritt über den Home-Bildschirm, Display wach halten, Foto aufnehmen, Push | geht nur auf einem echten Gerät. Ob ein QR-Code die installierte App oder Safari öffnet, ist nicht belegt | ihr, mit Schritt 5 der [Anleitung zu Etappe 2](docs/etappe-2.md) und Schritt 3 der zu Etappe 3, Push nach Etappe 4 |
+| iPhone: Beitritt über den Home-Bildschirm, Display wach halten, Foto aufnehmen, Push | geht nur auf einem echten Gerät. Ob ein QR-Code die installierte App oder Safari öffnet, ist nicht belegt | ihr, mit Schritt 5 der [Anleitung zu Etappe 2](docs/etappe-2.md) und Schritt 3 der Anleitungen zu [Etappe 3](docs/etappe-3.md) und [Etappe 4](docs/etappe-4.md) |
 | GPS auf echten Handys | im Testbrowser geprüft, draußen noch nicht. Es braucht HTTPS | ihr, mit Schritt 4 der Anleitung zu Etappe 2 oder nach Etappe 5 |
 
 ## 11. Session wechseln
 
-1. Den Pull Request zu Etappe 3 vorher mit „Rebase and merge“ nach `master` übernehmen. Oder die neue Session auf dem Branch `claude/quirky-cray-61nnl1-etappe-3` starten.
+1. Den Pull Request zu Etappe 4 vorher mit „Rebase and merge“ nach `master` übernehmen. Oder die neue Session auf dem Branch `claude/quirky-cray-61nnl1` starten, dort liegt Etappe 4 samt allen Etappen davor.
 2. Dort diesen Text senden:
 
-   > Lies PLAN.md komplett. Etappe 3 habe ich ausprobiert, mit diesem Ergebnis: … (oder: alles in Ordnung). Bau Etappe 4.
+   > Lies PLAN.md komplett. Etappe 4 habe ich ausprobiert, mit diesem Ergebnis: … (oder: alles in Ordnung). Bau Etappe 5.
 
 Die Historie bleibt linear: Branches mit `git rebase` nachziehen, keine Merge-Commits.
 

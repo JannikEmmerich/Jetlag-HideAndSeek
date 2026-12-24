@@ -1,6 +1,6 @@
 # Etappe 3 ausprobieren
 
-Die Suchenden können jetzt Fragen stellen, und die App streicht die Haltestellen, die nicht mehr passen. Flüche, Endphase, „Gefunden“ und die Wertung kommen in Etappe 4. Eine Runde endet deshalb weiter nur über „Runde abbrechen“ im Menü.
+Die Suchenden können jetzt Fragen stellen, und die App streicht die Haltestellen, die nicht mehr passen. Flüche, Endphase, „Gefunden“ und die Wertung probiert ihr in [Etappe 4](etappe-4.md) aus. Bis dahin beendest du eine Runde über „Runde abbrechen“ im Menü.
 
 Starte die App wie in der [README](../README.md#starten) beschrieben. Gebiete und Spiele aus Etappe 2 bleiben erhalten, sogar eine laufende Runde geht weiter. Zurück zu Etappe 2 geht es mit denselben Daten nicht mehr. Kopier vorher den Ordner `daten`, falls du dort noch weitertesten willst.
 
@@ -35,7 +35,7 @@ Bei „Wärmer oder kälter?“ setzt du zuerst einen Startpunkt, gehst mindeste
 - **Von Hand ausschließen:** Tippe auf „… von … möglich“ und such nach einem Namen oder einer Linie. Ausschließen kannst du einzelne oder alle Treffer. Unter „Von Hand raus“ holst du sie zurück.
 - **Fläche auf der Karte:** Tippe unter „Fragen“ eine Antwort an und dann auf „Auf der Karte zeigen“. Rosa ist, was sie ausschließt.
 - **Alle Ausschlüsse auf einmal:** Nach der ersten Antwort steht unten auf der Karte der Knopf „Ausschlüsse“. Rosa ist dann alles, wo nach allen Antworten keine Haltestelle mehr möglich ist. Eine einzelne Antwort schließt hier einen Zonenradius weniger aus als in ihrer eigenen Ansicht, denn das versteckte Team kann ja von seiner Haltestelle dorthin gelaufen sein. Graue Haltestellen im freien Teil sind von Hand ausgeschlossen oder durch eine Frage nach einer Linie.
-- **Falsche Antwort:** Wähl beim Antworten absichtlich das Falsche. Passt irgendwann keine Haltestelle mehr, nennt die App die Antwort, die am ehesten falsch ist. Ändern können sie beide Seiten, und alle sehen es.
+- **Falsche Antwort:** Wähl beim Antworten absichtlich das Falsche. Passt irgendwann keine Haltestelle mehr, nennt die App die Antworten, die falsch sein könnten. Ändern können sie beide Seiten, und alle sehen es.
 - **Ablehnen und Austauschen:** Beide Knöpfe stehen beim versteckten Team unter „Antworten“. Nach dem Austauschen lost die App eine andere Frage derselben Art aus.
 - **Noch einmal dieselbe Frage:** Sie ist in der Liste mit „Schon gefragt“ markiert und bringt beim zweiten Mal zweimal Karten.
 - **Antwortzeit abgelaufen:** Stell bei offener Frage den Zeitraffer auf 60×. Nach fünf Sekunden steht dort „Zeit um“, die gezählte Zeit hält an, und Karten gibt es keine mehr.
@@ -55,7 +55,7 @@ Die Regelseiten nennen nur Meilen, die Kilometer sind gerundete Umrechnungen. Ve
 
 - **Das versteckte Team sieht, von wo ihr fragt,** auch wenn die Suchenden sonst unsichtbar sind. Ohne diesen Ort ließe sich die Frage nicht beantworten.
 - **Welche Haltestellen ausscheiden, rechnet die App genauer, als sie zeichnet.** In Stichproben lag der gezeichnete Rand in Karlsruhe bis zu 70 m daneben, in ganz Baden-Württemberg an verwinkelten Stellen rund 400 m. Auf die Zahl der Haltestellen wirkt sich das nicht aus. Bei „Ausschlüsse“ bleibt im Zweifel eher zu viel frei. In 100 ausgedachten Karlsruher Spielständen lagen 19 von 28.100 Haltestellen auf der falschen Seite des Rands, höchstens 117 m weit. In 80 für ganz Baden-Württemberg waren es 225 von 85.280, manche davon mehrere Kilometer. Sicher sind die Punkte: Grau heißt ausgeschlossen.
-- **Fotos** löscht der Server am Ende der Runde. Fragen bleiben gespeichert, auch der Ort, an dem sie gestellt wurden, bis du das Spiel auf der Startseite löschst. Von selbst geht das ab Etappe 4.
+- **Fotos** löscht der Server am Ende der Runde. Fragen bleiben gespeichert, auch der Ort, an dem sie gestellt wurden, bis 24 Stunden nach dem Ende des Spiels. Auf der Startseite kannst du ein Spiel auch sofort löschen.
 
 ## Wenn etwas nicht klappt
 
