@@ -6,7 +6,7 @@ Web-App fürs Handy, mit der wir das gekaufte Kartenspiel draußen spielen. Sie 
 |---|---|
 | 1. OSM-Import, Karte, Spielgebiet | fertig, hier [ausprobieren](docs/etappe-1.md) |
 | 2. Lobby, Teams, Echtzeit, Timer | fertig, hier [ausprobieren](docs/etappe-2.md) |
-| 3. Fragen und Eingrenzung | offen |
+| 3. Fragen und Eingrenzung | fertig, hier [ausprobieren](docs/etappe-3.md) |
 | 4. Flüche, Endphase, Umzug, Wertung, Push | offen |
 | 5. Server mit HTTPS | offen |
 
@@ -42,7 +42,8 @@ Die App läuft dann auf <http://localhost:3000>. Nach einem Update wiederholst d
 | `config/orte.yaml` | Ortstypen für die Fragen und ihre OSM-Tags |
 | `config/verkehrsmittel.yaml` | welche Linien als U-Bahn, S-Bahn, Tram, Bus oder Regionalzug zählen |
 | `config/verwaltung.yaml` | Verwaltungsgrenzen je Land |
-| `config/startwerte.yaml` | Versteckzeit und Zonenradius je Spielgröße |
+| `config/fragen.yaml` | Fragearten, Karten, Entfernungen, Ablehnen, Austauschen |
+| `config/startwerte.yaml` | Versteckzeit, Zonenradius und Antwortzeit je Spielgröße |
 
 Die Dateien in `config/` sind kommentiert. Änderungen gelten nach einem Neustart für neue Importe und neue Spiele.
 
