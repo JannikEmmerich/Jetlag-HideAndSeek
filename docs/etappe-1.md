@@ -18,17 +18,35 @@ Ist der Overpass-Server überlastet, wartet die App bis zu dreimal und versucht 
 Im Überblick sollten rund 350 Haltestellen und 60 Linien stehen, darunter die Hinweise vom Import.
 
 - **Haltestellen:** Such die, an denen ihr oft seid. Stimmen Name und Linien? Auf der Karte siehst du die einzelnen Bahnsteige als kleine Punkte.
+- **Haltestellen prüfen:** Findet die App Haltestellen, die sehr ausgedehnt sind, keinen Namen haben oder dicht neben einer anderen liegen, steht das im Überblick. Tippe auf den Knopf und geh sie der Reihe nach durch:
+  - „Umbenennen“ gibt ihr einen anderen Namen.
+  - „Zusammenlegen“ macht aus zwei Haltestellen eine. Die andere wählst du aus der Liste oder auf der Karte.
+  - „Aufteilen“ trennt Halte ab. Sie werden eine neue Haltestelle oder kommen zu einer in der Nähe.
+  - „Passt so“ nimmt sie aus der Prüfliste.
+
+  Das geht mit jeder Haltestelle, nicht nur mit den auffälligen. „Änderungen zurücknehmen“ stellt den Stand vom Import wieder her.
 - **Orte:** Öffne zum Beispiel „Museen“ und schalte einen Eintrag aus, den ihr nicht zählen wollt. Auf der Karte verblasst er.
 - **Orte im Umland:** Der Schalter ganz oben unter „Orte“ entscheidet, ob Orte außerhalb der Stadt für Fragen zählen.
 - **Grenzen:** Hier stehen die 27 Stadtteile.
 
 Änderungen sind sofort gespeichert und lassen sich zurücknehmen. Falsche oder fehlende Ortstypen änderst du in `config/orte.yaml`.
 
-## 3. Eine Fläche zeichnen
+## 3. Mehrere Orte zusammenfassen oder selbst zeichnen
 
-1. Tippe unter „Neues Gebiet“ auf „Fläche selbst zeichnen“ und zoome zu eurem Gebiet.
+**Stadt und Landkreis Karlsruhe:**
+
+1. Such unter „Neues Gebiet“ nach „Karlsruhe“ und tippe den Treffer an.
+2. Such danach „Landkreis Karlsruhe“ und tippe auch den an.
+
+Beide stehen jetzt in der Liste und sind auf der Karte eine Fläche. Mit „Entfernen“ nimmst du einen Ort wieder heraus. Der Import mit Tram, S-Bahn und Bus dauert über Overpass einige Minuten, heraus kommen knapp 1.000 Haltestellen.
+
+**Eine Fläche zeichnen:**
+
+1. Tippe auf „Fläche selbst zeichnen“ und zoome zu eurem Gebiet.
 2. Tippe die Ecken der Reihe nach an und schließ die Fläche mit einem grünen Punkt.
 3. Zieh an den Punkten, bis es passt, und tippe auf „Fertig“.
+
+Gezeichnete Flächen und Orte aus der Suche lassen sich mischen. Zwei Gebiete, die du schon importiert hast, kann die App nicht verbinden. Leg dafür ein neues mit beiden Orten an.
 
 ## 4. Auf deinem Rechner importieren
 
@@ -68,5 +86,6 @@ Statt am eigenen Rechner geht das auch auf dem Server: Leg den Auszug in den Ord
 |---|---|
 | „ist überlastet“ oder „antwortet nicht“ | Später noch einmal, auf dem eigenen Rechner oder mit einem [anderen Server](https://wiki.openstreetmap.org/wiki/Overpass_API#Public_Overpass_API_instances). Den trägst du als `OVERPASS_URL` in `.env` ein oder gibst ihn dem Skript mit `--overpass` mit. |
 | Die Ortssuche fehlt | Sie ist ab Werk aus. Entferne in `.env` das `#` vor `NOMINATIM_URL`. |
-| Eine Haltestelle steht doppelt da | Schalte eine davon aus. Der Import weist auf solche Paare hin. |
+| Eine Haltestelle steht doppelt da | Öffne eine davon und tippe auf „Zusammenlegen“. |
+| Eine Haltestelle hat keinen Namen oder reicht viel zu weit | Öffne sie und nimm „Umbenennen“ oder „Aufteilen“. |
 | Eine Linie fehlt | Prüf unter „Linien“, ob das Verkehrsmittel an ist. Bus und Regionalzug werden nur geladen, wenn du sie vorher auswählst. |
