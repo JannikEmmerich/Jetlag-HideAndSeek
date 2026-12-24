@@ -43,6 +43,11 @@ export const MAX_BUFFER_KM = 150;
 const MARGIN_KM = 4;
 /** Gleichnamige Orte desselben Typs in diesem Abstand sind meist ein Ort in mehreren Teilen. */
 const SAME_PLACE_RADIUS_M = 300;
+/**
+ * Was so nah am Rand verläuft, zählt zum Gebiet. Grenzflüsse und Grenzen liegen
+ * selten genau auf dem Umriss.
+ */
+const EDGE_M = 100;
 const GRID_POINTS = 6000;
 
 export async function importPlaces(
@@ -150,11 +155,15 @@ export async function importPlaces(
     });
   }
   if (uncertain.length > 0) {
+    const reach =
+      coveredKm < 2
+        ? 'endet etwa am Rand des Gebiets'
+        : `reicht nur etwa ${Math.floor(coveredKm)} km über das Gebiet hinaus`;
     result.notes.push({
       kind: 'warning',
       text:
         coveredKm < MAX_BUFFER_KM
-          ? `Der OSM-Auszug reicht nur etwa ${Math.floor(coveredKm)} km über das Gebiet hinaus. Bei diesen Ortstypen könnte am Rand ein näherer Ort fehlen: ${uncertain.join(', ')}. Nimm einen größeren Auszug, oder lass unter „Orte“ nur Orte im Gebiet zählen.`
+          ? `Der OSM-Auszug ${reach}. Bei diesen Ortstypen könnte am Rand ein näherer Ort fehlen: ${uncertain.join(', ')}. Nimm einen größeren Auszug, oder lass unter „Orte“ nur Orte im Gebiet zählen.`
           : `Bei diesen Ortstypen liegt der nächste Ort teils weiter als ${MAX_BUFFER_KM - MARGIN_KM} km entfernt, ein näherer könnte fehlen: ${uncertain.join(', ')}.`,
     });
   }
@@ -287,25 +296,60 @@ function cropWays(ways: RawPlace['ways'], area: AreaIndex, limitM: number): RawP
   return result;
 }
 
+const samePoint = (a: LonLat, b: LonLat) => a[0] === b[0] && a[1] === b[1];
+
+/** Teilt eine Linie am Rand des Gebiets. Stücke innen und außen wechseln sich ab. */
+function splitAtBorder(line: LonLat[], area: AreaIndex): { inside: boolean; line: LonLat[] }[] {
+  const edgeM = Math.max(EDGE_M, 5 * area.toleranceM);
+  const isInside = (p: LonLat) => area.contains(p) || area.distanceToBorder(p) <= edgeM;
+  const points = densify(line, 250);
+  let part = { inside: isInside(points[0]), line: [points[0]] };
+  const parts = [part];
+  for (let i = 1; i < points.length; i++) {
+    const inside = isInside(points[i]);
+    if (inside !== part.inside) {
+      let [before, after] = [points[i - 1], points[i]];
+      for (let k = 0; k < 8; k++) {
+        const middle: LonLat = [(before[0] + after[0]) / 2, (before[1] + after[1]) / 2];
+        if (isInside(middle) === inside) after = middle;
+        else before = middle;
+      }
+      part.line.push(after);
+      part = { inside, line: [after] };
+      parts.push(part);
+    }
+    part.line.push(points[i]);
+  }
+  return parts;
+}
+
 function buildCourses(type: string, found: RawPlace[], area: AreaIndex): Course[] {
   const sorted = [...found].sort((a, b) => byOsmId(a.id, b.id));
   // Derselbe Weg gehört oft zu mehreren Objekten, zum Beispiel zur Grenze beider Länder.
   const seen = new Set<string>();
   const items = sorted
     .map((place) => {
-      const lines: LonLat[][] = [];
+      const linesInside: LonLat[][] = [];
+      const linesOutside: LonLat[][] = [];
+      const bbox = emptyBbox();
       for (const { id, line } of place.ways) {
         const key = `${id}/${line[0]}/${line.length}`;
         if (seen.has(key)) continue;
         seen.add(key);
-        const simple = simplifyLine(line, area.toleranceM * 2).map(roundLonLat);
-        if (simple.length >= 2) lines.push(simple);
+        const parts = splitAtBorder(line, area);
+        for (const part of parts) {
+          // Ein kleiner Teich wird hier zu einem Punkt, also zu zwei gleichen Enden. Er
+          // bleibt. Nur leere Schnipsel, die beim Teilen entstehen, fallen weg.
+          const simple = simplifyLine(part.line, area.toleranceM * 2).map(roundLonLat);
+          const isEmpty = simple.length === 2 && samePoint(simple[0], simple[1]);
+          if (simple.length < 2 || (isEmpty && parts.length > 1)) continue;
+          (part.inside ? linesInside : linesOutside).push(simple);
+          for (const p of simple) extendBbox(bbox, p);
+        }
       }
-      const bbox = emptyBbox();
-      for (const line of lines) for (const p of line) extendBbox(bbox, p);
-      return { id: place.id, tags: place.tags, lines, bbox };
+      return { id: place.id, tags: place.tags, linesInside, linesOutside, bbox };
     })
-    .filter((item) => item.lines.length > 0);
+    .filter((item) => item.linesInside.length + item.linesOutside.length > 0);
   const groups = groupByName(items, SAME_PLACE_RADIUS_M, (item) => item.bbox, true);
   return [...groups.values()]
     .map(
@@ -313,7 +357,8 @@ function buildCourses(type: string, found: RawPlace[], area: AreaIndex): Course[
         id: same[0].id,
         type,
         name: same[0].tags.name?.trim() || null,
-        lines: same.flatMap((item) => item.lines),
+        linesInside: same.flatMap((item) => item.linesInside),
+        linesOutside: same.flatMap((item) => item.linesOutside),
       }),
     )
     .sort(

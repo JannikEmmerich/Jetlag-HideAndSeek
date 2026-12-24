@@ -100,11 +100,15 @@ const placeSchema = z.object({
   inside: z.boolean(),
 });
 
+const courseLines = z.array(z.array(lonLat).min(2));
+
+/** Fluss, Grenze oder Strecke, am Rand des Spielgebiets geteilt */
 const courseSchema = z.object({
   id: osmId,
   type: idSchema,
   name: text.nullable(),
-  lines: z.array(z.array(lonLat).min(2)).min(1),
+  linesInside: courseLines,
+  linesOutside: courseLines,
 });
 
 const adminLevelInfoSchema = z.object({

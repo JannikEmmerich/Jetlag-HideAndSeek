@@ -108,13 +108,20 @@ export function RegionLayers({ region, edits, stations, view, onPick }: RegionLa
     return collection(
       region.courses
         .filter((c) => c.type === view.type)
-        .map((c) => {
+        .flatMap((c) => {
           const key = placeKey(c);
           const state: State = key === view.key ? 'focus' : off.has(key) ? 'off' : 'on';
-          return feature({ type: 'MultiLineString', coordinates: c.lines }, { state });
+          const part = (coordinates: LonLat[][], own: State) =>
+            coordinates.length > 0
+              ? [feature({ type: 'MultiLineString', coordinates }, { state: own })]
+              : [];
+          return [
+            ...part(c.linesOutside, edits.placesOutside ? state : 'off'),
+            ...part(c.linesInside, state),
+          ];
         }),
     );
-  }, [region, view, edits.placesOff]);
+  }, [region, view, edits.placesOff, edits.placesOutside]);
 
   const places = useMemo(() => {
     if (view.tab !== 'places') return collection([]);

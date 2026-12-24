@@ -16,13 +16,18 @@ jobs:
   tests:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        # Die älteste Version, die gehen soll, und die aktuelle mit Langzeitpflege
+        node: ['22.18', '26']
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
       - uses: actions/setup-node@v6
         with:
-          node-version: 22
+          node-version: ${{ matrix.node }}
           cache: npm
       - run: npm ci
       - name: Typen prüfen
@@ -30,6 +35,8 @@ jobs:
       - name: Unit-Tests
         run: npm test
       - name: Browser für die Browsertests
+        if: matrix.node == '26'
         run: npx playwright install --with-deps chromium
       - name: Browsertests
+        if: matrix.node == '26'
         run: npm run e2e -- --trace off

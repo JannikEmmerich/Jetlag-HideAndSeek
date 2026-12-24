@@ -1,12 +1,19 @@
 import { useMemo } from 'react';
-import { placeKey, type Course, type Place } from '@app/spiel';
-import { count, formatKm } from '../../lib/format.ts';
+import { placeKey, touchesArea, type Course, type Place, type Region } from '@app/spiel';
+import { formatKm } from '../../lib/format.ts';
 import { Notice, Switch } from '../../ui/controls.tsx';
 import { BackButton, EntryList, type Entry } from './list.tsx';
 import { OsmLink } from './stations.tsx';
 import { withKey, type ReviewProps } from './state.ts';
 
 const nameOf = (place: Place | Course) => place.name ?? 'Ohne Namen';
+
+/** Alle Orte oder Verläufe eines Typs, auf Wunsch ohne die im Umland */
+function entriesOf(region: Region, type: string, outside: boolean): (Place | Course)[] {
+  return [...region.places, ...region.courses].filter(
+    (p) => p.type === type && (outside || touchesArea(p)),
+  );
+}
 
 export function PlaceTypeList({ region, edits, update, go }: ReviewProps) {
   return (
@@ -19,9 +26,8 @@ export function PlaceTypeList({ region, edits, update, go }: ReviewProps) {
       />
       <ul className="list">
         {region.placeTypes.map((type) => {
-          const places = region.places.filter((p) => p.type === type.id);
-          const inside = places.filter((p) => p.inside).length;
-          const courses = region.courses.filter((c) => c.type === type.id).length;
+          const inside = entriesOf(region, type.id, false).length;
+          const outside = entriesOf(region, type.id, true).length - inside;
           const on = !edits.placeTypesOff.includes(type.id);
           return (
             <li key={type.id} className={on ? undefined : 'is-off'}>
@@ -32,9 +38,7 @@ export function PlaceTypeList({ region, edits, update, go }: ReviewProps) {
               >
                 <span className="list__name">{type.plural}</span>
                 <small>
-                  {type.reference === 'course'
-                    ? count(courses, 'Verlauf', 'Verläufe')
-                    : `${inside} im Gebiet, ${places.length - inside} im Umland`}
+                  {inside} im Gebiet{edits.placesOutside && `, ${outside} im Umland`}
                 </small>
               </button>
               <Switch
@@ -55,13 +59,11 @@ export function PlaceTypeList({ region, edits, update, go }: ReviewProps) {
 
 export function PlaceList({ type: typeId, region, edits, update, go }: ReviewProps & { type: string }) {
   const type = region.placeTypes.find((t) => t.id === typeId);
+  const { placesOutside } = edits;
   const entries = useMemo(() => {
     const off = new Set(edits.placesOff);
-    const places = region.places.filter((p) => p.type === typeId);
-    const courses = region.courses.filter((c) => c.type === typeId);
-    return [...places, ...courses].map((place): Entry => {
+    return entriesOf(region, typeId, placesOutside).map((place): Entry => {
       const key = placeKey(place);
-      const outside = 'inside' in place && !place.inside;
       return {
         key,
         name: nameOf(place),
@@ -69,12 +71,12 @@ export function PlaceList({ type: typeId, region, edits, update, go }: ReviewPro
         content: (
           <span className="list__name">
             {nameOf(place)}
-            {outside && <span className="tag">Umland</span>}
+            {!touchesArea(place) && <span className="tag">Umland</span>}
           </span>
         ),
       };
     });
-  }, [region, typeId, edits.placesOff]);
+  }, [region, typeId, edits.placesOff, placesOutside]);
 
   if (!type) return null;
   return (
@@ -83,18 +85,18 @@ export function PlaceList({ type: typeId, region, edits, update, go }: ReviewPro
       <h2>{type.plural}</h2>
       {entries.length === 0 ? (
         <Notice>
-          Im Umkreis von {formatKm(type.bufferKm)} gibt es in OpenStreetMap keinen Eintrag. Fragen
-          nach diesem Ortstyp entfallen.
+          {placesOutside ? `Im Umkreis von ${formatKm(type.bufferKm)}` : 'Im Spielgebiet'} gibt es in
+          OpenStreetMap keinen Eintrag. Fragen nach diesem Ortstyp entfallen.
         </Notice>
       ) : (
         <>
-          {type.maxDistanceKm !== null && (
+          {placesOutside && type.maxDistanceKm !== null && (
             <p className="muted">
               Der nächste Eintrag ist von keinem Punkt im Gebiet weiter als{' '}
               {formatKm(type.maxDistanceKm)} entfernt, mit Umland gerechnet.
             </p>
           )}
-          {!type.complete && (
+          {placesOutside && !type.complete && (
             <Notice kind="warning">
               Außerhalb des geladenen Bereichs könnte ein näherer Ort fehlen. Am Rand des Gebiets
               können Antworten deshalb falsch sein.
@@ -123,13 +125,17 @@ export function PlaceDetail({ placeKey: key, region, edits, update, go }: Review
       <h2>{nameOf(place)}</h2>
       <p className="muted">
         {type.name}
-        {'inside' in place && (place.inside ? ' im Spielgebiet' : ' im Umland')}
+        {touchesArea(place) ? ' im Spielgebiet' : ' im Umland'}
       </p>
-      <Switch
-        label="Spielt mit"
-        checked={!edits.placesOff.includes(key)}
-        onChange={(on) => update({ placesOff: withKey(edits.placesOff, key, !on) })}
-      />
+      {edits.placesOutside || touchesArea(place) ? (
+        <Switch
+          label="Spielt mit"
+          checked={!edits.placesOff.includes(key)}
+          onChange={(on) => update({ placesOff: withKey(edits.placesOff, key, !on) })}
+        />
+      ) : (
+        <Notice>Orte im Umland zählen nicht mit. Das stellst du unter „Orte“ ein.</Notice>
+      )}
       <OsmLink id={place.id} />
     </div>
   );

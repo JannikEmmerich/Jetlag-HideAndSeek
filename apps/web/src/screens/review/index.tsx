@@ -192,7 +192,7 @@ function targetOf(view: View, region: Region, stations: ActiveStation[]): Bbox |
     const place = region.places.find((p) => placeKey(p) === view.key);
     if (place) return bboxOf([[place.lon, place.lat]]);
     const course = region.courses.find((c) => placeKey(c) === view.key);
-    return course ? bboxOf(course.lines.flat()) : null;
+    return course ? bboxOf([...course.linesInside, ...course.linesOutside].flat()) : null;
   }
   if (view.tab === 'borders') {
     const area = region.adminLevels

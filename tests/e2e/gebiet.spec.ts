@@ -31,12 +31,12 @@ async function importExtract(page: Page) {
 }
 
 /** Lädt eine kleine erfundene Gebietsdatei hoch und öffnet sie. */
-async function openTinyRegion(page: Page) {
+async function openTinyRegion(page: Page, changes: Partial<Region> = {}) {
   await page.goto('/');
   await page.getByTestId('gebietsdatei').setInputFiles({
     name: 'gebiet-testdorf.json',
     mimeType: 'application/json',
-    buffer: Buffer.from(JSON.stringify(tinyRegion())),
+    buffer: Buffer.from(JSON.stringify(tinyRegion(changes))),
   });
   await expect(page.getByRole('heading', { name: 'Testdorf' })).toBeVisible();
 }
@@ -198,6 +198,42 @@ test('sichern, umbenennen, löschen und wieder hochladen', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Übungsdorf' })).toBeVisible();
   await tab(page, 'Linien');
   await expect(page.getByRole('switch', { name: /^Bus/ })).toBeChecked();
+});
+
+test('Orte im Umland lassen sich für alle Fragen abschalten', async ({ page }) => {
+  // So sieht ein Auszug aus, der genau am Rand des Gebiets endet.
+  const placeTypes = tinyRegion().placeTypes.map((type) => ({ ...type, complete: false }));
+  await logIn(page);
+  await openTinyRegion(page, { placeTypes });
+  const incomplete = page.getByText('könnte ein näherer Ort fehlen');
+  const entry = (name: string) => page.getByRole('switch', { name: `${name} spielt mit` });
+  const open = async (type: string) => {
+    await tab(page, 'Orte');
+    await page.getByRole('button', { name: new RegExp(`^${type}`) }).click();
+    await expect(page.getByRole('heading', { name: type })).toBeVisible();
+  };
+
+  await tab(page, 'Orte');
+  await expect(page.getByRole('button', { name: 'Parks 1 im Gebiet, 1 im Umland' })).toBeVisible();
+  await open('Parks');
+  await expect(incomplete).toBeVisible();
+  await expect(entry('Waldpark')).toBeVisible();
+  await open('Gewässer');
+  await expect(entry('Fluss')).toBeVisible();
+
+  await tab(page, 'Orte');
+  await page.getByRole('switch', { name: 'Orte im Umland zählen mit' }).click();
+  await saved(page);
+  await expect(page.getByRole('button', { name: 'Parks 1 im Gebiet', exact: true })).toBeVisible();
+  for (const [type, inside, outside] of [
+    ['Parks', 'Dorfpark', 'Waldpark'],
+    ['Gewässer', 'Bach', 'Fluss'],
+  ]) {
+    await open(type);
+    await expect(entry(inside)).toBeVisible();
+    await expect(entry(outside)).toBeHidden();
+    await expect(incomplete).toBeHidden();
+  }
 });
 
 test('eine falsche Datei wird erklärt', async ({ page }) => {
