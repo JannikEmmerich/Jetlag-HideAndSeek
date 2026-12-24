@@ -735,7 +735,12 @@ input[role='switch']:checked::before {
 
 /* Wo das versteckte Team in der Endphase stehen kann. Diese Legende hat keinen Knopf. */
 .map__legend--text {
-  padding: 0.5rem 0.75rem;
+  padding: 0.25rem 0.75rem;
+}
+
+/* Auf sehr schmalen Handys wird der Text dreizeilig und stieße sonst oben und unten an. */
+.map__legend [role='status'] {
+  padding: 0.25rem 0;
 }
 
 .map__swatch--endgame {

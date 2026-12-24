@@ -3,8 +3,10 @@ import { shifted } from '../../../../tests/helpers/world.ts';
 import {
   beyond,
   cellOf,
+  closerTo,
   drawExclusions,
   expandBbox,
+  intersection,
   pointInPolygon,
   toVec,
   within,
@@ -38,12 +40,11 @@ describe('Alle Ausschlüsse zusammen', () => {
 
   describe('vor einer spitzen Ecke', () => {
     // Die Zelle des Orts ist ein schmaler Keil. Er beginnt an der Ecke und geht nach Norden.
-    const tilt = (10 * Math.PI) / 180;
     const place = shifted(CENTRE, NORTH, 1000);
-    const others = [EAST - tilt, WEST + tilt].map((angle) =>
-      toVec(shifted(place, angle, 2000 * Math.sin(tilt))),
-    );
-    const wedge = cellOf(toVec(place), others);
+    const neighbours = (angle: number) =>
+      [EAST - angle, WEST + angle].map((to) => toVec(shifted(place, to, 2000 * Math.sin(angle))));
+    const tilt = (10 * Math.PI) / 180;
+    const wedge = cellOf(toVec(place), neighbours(tilt));
     const spots = Array.from({ length: 41 }, (_, i) => i / 40);
     /** Rund um die Ecke, aber nur dort, wo sie das Nächste an der Zelle ist */
     const ring = (meters: number) => spots.map((x) => shifted(CENTRE, SOUTH + 2.6 * (x - 0.5), meters));
@@ -65,6 +66,14 @@ describe('Alle Ausschlüsse zusammen', () => {
       const excluded = excludedBy([wedge, beyond(toVec(shifted(CENTRE, NORTH, 500)), 1000)]);
       expect(excluded(CENTRE)).toBe(true);
       expect(excluded(shifted(CENTRE, SOUTH, 300))).toBe(false);
+    });
+
+    test('bleibt nicht mehr frei als nötig, auch wenn sie noch so spitz ist', () => {
+      // So sieht es in der Endphase aus, wenn zwei Grenzen fast gleich verlaufen.
+      const sides = neighbours((2 * Math.PI) / 180).map((other) => closerTo(toVec(place), other));
+      const excluded = excludedBy([intersection(sides)]);
+      expect(excluded(shifted(CENTRE, SOUTH, 390))).toBe(false);
+      expect(excluded(shifted(CENTRE, SOUTH, 500))).toBe(true);
     });
 
     test('zählt sie auch, wenn sie knapp außerhalb des Ausschnitts liegt', () => {

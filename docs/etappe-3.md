@@ -54,7 +54,7 @@ Die Regelseiten nennen nur Meilen, die Kilometer sind gerundete Umrechnungen. Ve
 ## Gut zu wissen
 
 - **Das versteckte Team sieht, von wo ihr fragt,** auch wenn die Suchenden sonst unsichtbar sind. Ohne diesen Ort ließe sich die Frage nicht beantworten.
-- **Welche Haltestellen ausscheiden, rechnet die App genauer, als sie zeichnet.** In Stichproben lag der gezeichnete Rand in Karlsruhe bis zu 70 m daneben, in ganz Baden-Württemberg an verwinkelten Stellen rund 400 m. Auf die Zahl der Haltestellen wirkt sich das nicht aus. Bei „Ausschlüsse“ bleibt im Zweifel eher zu viel frei. In 100 ausgedachten Karlsruher Spielständen lagen 27 von 28.100 Haltestellen auf der falschen Seite des Rands, höchstens 255 m weit. In 80 für ganz Baden-Württemberg waren es 260 von 85.280, manche davon mehrere Kilometer. Sicher sind die Punkte: Grau heißt ausgeschlossen.
+- **Welche Haltestellen ausscheiden, rechnet die App genauer, als sie zeichnet.** In Stichproben lag der gezeichnete Rand in Karlsruhe bis zu 70 m daneben, in ganz Baden-Württemberg an verwinkelten Stellen rund 400 m. Auf die Zahl der Haltestellen wirkt sich das nicht aus. Bei „Ausschlüsse“ bleibt im Zweifel eher zu viel frei. In 100 ausgedachten Karlsruher Spielständen lagen 19 von 28.100 Haltestellen auf der falschen Seite des Rands, höchstens 117 m weit. In 80 für ganz Baden-Württemberg waren es 225 von 85.280, manche davon mehrere Kilometer. Sicher sind die Punkte: Grau heißt ausgeschlossen.
 - **Fotos** löscht der Server am Ende der Runde. Fragen bleiben gespeichert, auch der Ort, an dem sie gestellt wurden, bis du das Spiel auf der Startseite löschst. Von selbst geht das ab Etappe 4.
 
 ## Wenn etwas nicht klappt

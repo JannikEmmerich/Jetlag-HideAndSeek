@@ -62,6 +62,7 @@ function AllExclusions({ view, bounds, onCamera }: AreaProps) {
   const drawing = useBoard('excludedByAll', [
     view.settings.zoneRadiusM,
     excludingIn(questions).map(known),
+    excludedIn(view),
   ]);
   useTint(drawing);
 

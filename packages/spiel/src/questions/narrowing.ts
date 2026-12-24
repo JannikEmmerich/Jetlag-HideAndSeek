@@ -1,5 +1,5 @@
 import { toVec, vecDistance, type LonLat } from '../geo.ts';
-import { zoneTouchesAll, type Area } from './area.ts';
+import { intersection, zoneTouches, type Area } from './area.ts';
 import { evaluate, type AnswerKey, type Asked, type Evaluation } from './evaluate.ts';
 import type { World, WorldStation } from './world.ts';
 
@@ -149,9 +149,22 @@ export class Narrowing {
 
   /** Die erlaubten Flächen der Endphase. Sie dürfen miteinander geschnitten werden. */
   endgameAreas(clues: Clue[]): Area[] {
-    return clues.flatMap(({ asked, answer, endgame }) => {
-      const outcome = endgame && this.evaluation(asked).outcomes.find((o) => o.answer === answer);
-      return outcome && outcome.area ? [outcome.area] : [];
+    return this.areasOf(clues.filter((clue) => clue.endgame));
+  }
+
+  /** Flächen, von denen die Zone einer möglichen Haltestelle jede einzelne berührt */
+  areasToTouch(clues: Clue[], crossedOut: Iterable<string> = []): Area[] {
+    const { contradiction } = this.remaining(clues, crossedOut);
+    const together = contradiction ? [] : this.endgameAreas(clues);
+    if (together.length < 2) return this.areasOf(clues);
+    return [...this.areasOf(clues.filter((clue) => !clue.endgame)), intersection(together)];
+  }
+
+  /** Antworten ohne Fläche fehlen darin. */
+  private areasOf(clues: Clue[]): Area[] {
+    return clues.flatMap(({ asked, answer }) => {
+      const area = this.evaluation(asked).outcomes.find((o) => o.answer === answer)?.area;
+      return area ? [area] : [];
     });
   }
 
@@ -159,7 +172,8 @@ export class Narrowing {
   private touchingAll(areas: Area[], stations: WorldStation[]): WorldStation[] {
     // Ob die Zone eine einzelne Fläche berührt, ist schon geklärt.
     if (areas.length < 2) return stations;
-    return stations.filter((s) => zoneTouchesAll(areas, s.point, this.radiusM));
+    const together = intersection(areas);
+    return stations.filter((s) => zoneTouches(together, s.point, this.radiusM));
   }
 
   evaluation(asked: Asked): Evaluation {
