@@ -9,6 +9,7 @@ import {
 } from '../../game/access.ts';
 import { GameConnection, type GameSnapshot } from '../../game/connection.ts';
 import { useOwnPosition } from '../../game/own-position.ts';
+import { clearNotifications, renewPush } from '../../game/push.ts';
 import { RemoteBoard } from '../../game/remote-board.ts';
 import { api } from '../../lib/api.ts';
 import { isInstalled, isIos } from '../../lib/platform.ts';
@@ -112,6 +113,19 @@ function Playing({
   useEffect(() => {
     describeAccess(accessKey, { name: me.name, code, region: regionName });
   }, [accessKey, me.name, code, regionName]);
+  const { online } = snapshot;
+  const { pushKey } = info;
+  useEffect(() => {
+    if (online) renewPush(pushKey, accessKey).catch(console.error);
+  }, [online, pushKey, accessKey]);
+  useEffect(() => {
+    const clear = () => {
+      if (document.visibilityState === 'visible') clearNotifications().catch(console.error);
+    };
+    clear();
+    document.addEventListener('visibilitychange', clear);
+    return () => document.removeEventListener('visibilitychange', clear);
+  }, []);
   // Karte und Gebiet kommen schon in der Lobby aufs Handy, solange das Netz noch gut ist.
   useEffect(() => void loadRound().catch(() => {}), []);
   useEffect(() => void board.ask('info').catch(() => {}), [board]);
@@ -195,7 +209,8 @@ function Ended({ reason, accessKey }: { reason: 'unknown' | 'outdated'; accessKe
       <Header title="Spiel" back="/" />
       {reason === 'unknown' ? (
         <Notice>
-          Du bist in diesem Spiel nicht mehr dabei, oder der Host hat es gelöscht.
+          Dieses Spiel gibt es nicht mehr, oder du bist nicht mehr dabei. Alle Daten löscht der
+          Server 24 Stunden nach dem Ende von selbst.
           <Link href="/" className="button button--main">
             Zur Startseite
           </Link>
