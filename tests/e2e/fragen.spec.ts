@@ -16,6 +16,7 @@ import {
   historyEntry,
   lastResult,
   possible,
+  readPreview,
   search,
 } from '../helpers/round.ts';
 
@@ -45,16 +46,6 @@ async function wander(ben: Page, [x, y]: [number, number]): Promise<void> {
   await map.tap({ position: { x: width / 2 + x, y: height / 2 + y } });
   await button(ben, 'Hierhin gehen').click();
   await expect(ben.getByText(/^Du bist in eurer Zone/)).toBeVisible();
-}
-
-/** Wie viele Haltestellen die Vorschau je Antwort verspricht */
-async function readPreview(anna: Page): Promise<Record<string, string>> {
-  await expect(heading(anna, 'So viele Haltestellen blieben möglich')).toBeVisible();
-  const rows = await dialog(anna).locator('.facts--numbers > div').all();
-  const pairs = rows.map((row) =>
-    Promise.all([row.locator('dt').innerText(), row.locator('dd').innerText()]),
-  );
-  return Object.fromEntries(await Promise.all(pairs));
 }
 
 test('jede Frageart hält, was die Vorschau verspricht, auch wenn Ben zwischendurch umherläuft', async ({ person }) => {
