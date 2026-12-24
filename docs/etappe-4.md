@@ -12,7 +12,7 @@ Das geht mit zwei Fenstern wie in [Etappe 2](etappe-2.md#1-allein-mit-zwei-fenst
 2. Wähl in beiden Fenstern „sofort“ und setz den Standort: das versteckte Team in seine Zone, das suchende ein paar Kilometer weiter weg. Stell den Zeitraffer auf 60×, bis die Suche beginnt, und dann zurück auf 1×.
 3. **Fluch:** Tippe beim versteckten Team auf „Fluch schicken“ und schalte „Mit Zeitlimit“ ein. Bei den Suchenden steht er oben, bis sie ihn unter „Flüche“ abhaken.
 4. **Frage:** Stell eine Frage und beantworte sie. Karte und Zahl ändern sich wie in Etappe 3.
-5. **Endphase:** Geh mit dem suchenden Team in die Zone, am schnellsten über „Ich bin an einer Haltestelle“, und stell den Zeitraffer auf 20×. Nach einigen Sekunden steht beim versteckten Team „Die Suchenden sind da“. Stell zurück auf 1× und tippe auf „Endphase starten“.
+5. **Endphase:** Geh mit dem suchenden Team in die Zone, am schnellsten über „Ich bin an einer Haltestelle“. Die App meldet sich erst, wenn alle seit 90 Sekunden dort sind, denn vorher könnten sie auch nur durchfahren. Stell den Zeitraffer deshalb auf 20×, bis beim versteckten Team „Die Suchenden sind da“ steht. Stell zurück auf 1× und tippe auf „Endphase starten“.
 6. **Fragen in der Endphase:** Stell noch zwei, zum Beispiel „Im Umkreis?“ mit 0,2 km als eigener Entfernung. Hellgrün ist auf der Karte der Suchenden alles, wo sämtliche Antworten seit Beginn der Endphase stimmen.
 7. **Gefunden:** Tippe bei den Suchenden auf „Gefunden“. Die Zeit steht sofort. Das versteckte Team bestätigt mit „Stimmt“.
 8. **Wertung:** Beide sehen jetzt die Haltestelle. Das versteckte Team trägt seine Zeitboni ein, darunter steht die Rangliste.

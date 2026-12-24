@@ -32,8 +32,8 @@ export interface Approach {
 
 /** Älter darf ein Standort nicht sein, damit er noch zählt. */
 export const CURRENT_MS = 60_000;
-/** So lange müssen sie in der Zone sein, in Spielzeit. */
-const SETTLED_MS = 90_000;
+/** So lange müssen sie in der Zone sein, in Spielzeit. Kürzer da ist auch, wer nur durchfährt. */
+export const SETTLED_MS = 90_000;
 /** 9 km/h. So schnell ist zu Fuß kaum jemand unterwegs. */
 const SLOW_MPS = 2.5;
 /** Über kürzere Zeit gemessen täuscht schon die ungenaue Ortung Tempo vor. In Spielzeit. */

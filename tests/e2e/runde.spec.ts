@@ -89,7 +89,9 @@ test('zwei Runden bis zum Sieg: Fluch, Endphase, Gefunden, Zeitboni, Rangliste',
   await test.step('eine aus Versehen gestartete Endphase lässt sich zurücknehmen', async () => {
     await expect(ben.getByText(/^0 von 1 Suchenden sind in eurer Zone\./)).toBeVisible();
     await button(ben, 'Endphase starten').click();
-    await expect(dialog(ben)).toContainText('sind noch nicht alle zu Fuß in eurer Zone');
+    await expect(dialog(ben).locator('.notice--warning')).toHaveText(
+      '0 von 1 Suchenden sind in eurer Zone. Startet nur, wenn ihr sie schon seht.',
+    );
     await dialog(ben).getByRole('button', { name: 'Endphase starten' }).click();
     await expect(heading(anna, 'Ihr seid ganz nah')).toBeVisible();
     await button(ben, 'Doch keine Endphase').click();
@@ -101,6 +103,11 @@ test('zwei Runden bis zum Sieg: Fluch, Endphase, Gefunden, Zeitboni, Rangliste',
     await goTo(anna, 'Anger');
     await expect(ben.getByText(/^1 von 1 Suchenden ist in eurer Zone\./)).toBeVisible();
     await expect(ben.getByText('Die Suchenden sind da')).toBeHidden();
+    // Noch könnte Anna nur durchfahren. Das sagt die App, statt zu warnen.
+    await button(ben, 'Endphase starten').click();
+    await expect(dialog(ben)).toContainText('weiß die App erst nach 90 Sekunden');
+    await expect(dialog(ben).locator('.notice--warning')).toBeHidden();
+    await button(ben, 'Abbrechen').click();
     await fastForward(ben, 'Die Suchenden sind da');
     await button(ben, 'Endphase starten').click();
     await dialog(ben).getByRole('button', { name: 'Endphase starten' }).click();
