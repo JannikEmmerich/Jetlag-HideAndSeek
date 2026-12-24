@@ -1,7 +1,7 @@
 import type {
   AccessInfo,
   AppInfo,
-  GameSummary,
+  GameList,
   ImportRequest,
   ImportStart,
   ImportState,
@@ -112,7 +112,7 @@ export const api = {
     json<RegionSummary>('PATCH', `/api/regions/${id}`, { name }),
   deleteRegion: (id: string) => json('DELETE', `/api/regions/${id}`),
 
-  games: () => json<GameSummary[]>('GET', '/api/games'),
+  games: () => json<GameList>('GET', '/api/games'),
   createGame: (game: NewGame) => json<JoinResult & { code: string }>('POST', '/api/games', game),
   deleteGame: (id: string) => json('DELETE', `/api/games/${id}`),
 

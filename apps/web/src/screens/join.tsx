@@ -26,7 +26,11 @@ export function JoinScreen({ code }: { code: string }) {
       {state.status === 'ready' && (
         <>
           <Known code={code} />
-          <JoinForm info={state.data} />
+          {state.data.ended ? (
+            <Notice>Dieses Spiel ist zu Ende und nimmt niemanden mehr auf.</Notice>
+          ) : (
+            <JoinForm info={state.data} />
+          )}
         </>
       )}
     </Page>
