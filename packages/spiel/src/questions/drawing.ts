@@ -24,6 +24,8 @@ export interface Drawing {
 const FINEST_M = 15;
 /** Ab so vielen Feldern am Rand der Fläche wird nicht weiter unterteilt. */
 const MAX_FIELDS = 8_000;
+/** Spielraum für Rundungen, sonst reißt der Rand an der Ecke eines Felds ab. */
+const SLACK_M = 0.5;
 
 /**
  * Zeichnet den Rand einer Fläche dort, wo `margin` null ist. Der Ausschnitt wird in Felder
@@ -120,7 +122,7 @@ function findBorder(marginAt: (x: number, y: number) => number, [west, south, ea
         const [fx, fy] = [2 * x + dx, 2 * y + dy];
         // Verläuft der Rand durch das Feld, ist er höchstens eine halbe Diagonale entfernt.
         const value = marginAt((fx + 0.5) / size, (fy + 0.5) / size);
-        if (Math.abs(value) <= windowM / size / 2) finer.push([fx, fy]);
+        if (Math.abs(value) <= windowM / size / 2 + SLACK_M) finer.push([fx, fy]);
       }
     }
     fields = finer;

@@ -7,6 +7,7 @@ import {
   distance,
   drawArea,
   evaluate,
+  expandBbox,
   Narrowing,
   pointInPolygon,
   suggest,
@@ -178,7 +179,7 @@ describe.each(scales)('Maßstab %s', (scale) => {
     await fc.assert(
       fc.property(seeds, fc.constantFrom(...Object.values(TOPICS)), (seed, topic) => {
         const random = randomWorld(seed, scale);
-        const window = bboxOfArea(random.region.area);
+        const window = expandBbox(bboxOfArea(random.region.area), random.zoneM);
         const { outcomes } = evaluate(random.world, ask(random, topic));
         if (outcomes.length === 0) return;
         const { area } = random.dice.pick(outcomes);
