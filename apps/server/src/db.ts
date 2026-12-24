@@ -65,6 +65,13 @@ const MIGRATIONS = [
     PRIMARY KEY (game_id, player)
   ) STRICT, WITHOUT ROWID;
   `,
+  `
+  CREATE TABLE photos (
+    id TEXT PRIMARY KEY,
+    game_id TEXT NOT NULL REFERENCES games (id) ON DELETE CASCADE,
+    data BLOB NOT NULL
+  ) STRICT;
+  `,
 ];
 
 export function openDb(path: string): Db {

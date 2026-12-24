@@ -65,6 +65,10 @@ export class World {
     this.adminLevels = new Map(activeAdminLevels(region, edits).map((l) => [l.id, l]));
   }
 
+  station(id: string): WorldStation | undefined {
+    return this.once('stations', () => new Map(this.stations.map((s) => [s.id, s]))).get(id);
+  }
+
   /** Orte eines Typs, die mit ihrem Mittelpunkt zählen */
   sites(type: string): Nearest<Site> {
     return this.once(`sites/${type}`, () => {

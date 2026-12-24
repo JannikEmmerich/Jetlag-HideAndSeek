@@ -4,15 +4,17 @@ import {
   nextDue,
   reduce,
   replay,
+  roleOf,
   RuleError,
   seesPositions,
   sharesPosition,
   viewFor,
   type Action,
-  type ChosenStation,
   type GameEvent,
   type GameState,
   type JoinRequest,
+  type PhotoAction,
+  type PhotoRequest,
   type PlayerPosition,
   type Position,
   type RecordedEvent,
@@ -21,7 +23,7 @@ import {
 } from '@app/spiel';
 import type { RegionStore } from '../regions.ts';
 import type { Time } from '../time.ts';
-import type { ActionResult, GameStore, StoredGame } from './store.ts';
+import type { ActionResult, GameStore, Photo, StoredGame } from './store.ts';
 
 /** Verbindung zu einem Handy. Eine Person kann mehrere haben. */
 export interface Connection {
@@ -36,10 +38,18 @@ interface Sent {
   positions: boolean;
 }
 
+/** Was ein Handy tun möchte. Kommt dieselbe Kennung noch einmal an, zählt es einmal. */
+interface Request<A> {
+  id: string;
+  madeAt: number;
+  action: A;
+}
+
 export interface GameParts {
   store: GameStore;
   regions: RegionStore;
   time: Time;
+  random: (size: number) => Buffer;
 }
 
 /** So lange bleibt ein Standort höchstens gespeichert, wenn kein neuer kommt. */
@@ -56,7 +66,6 @@ export class Game {
   readonly regionId: string;
   private readonly parts: GameParts;
   private edits: RegionEdits;
-  private stations: Map<string, ChosenStation> | null = null;
   private current: GameState;
   private eventCount: number;
   private lastEventAt: number;
@@ -99,8 +108,35 @@ export class Game {
   }
 
   /** Führt eine Aktion aus. Das Ergebnis ist null oder die Meldung für das Handy. */
-  act(player: string, request: { id: string; madeAt: number; action: Action }): string | null {
-    const { store, regions } = this.parts;
+  act(player: string, request: Request<Action>): string | null {
+    return this.perform(player, request);
+  }
+
+  /** Nimmt eine Antwort mit Foto an. Foto und Antwort kommen zusammen an oder gar nicht. */
+  answerWithPhoto(
+    player: string,
+    { id, madeAt, ...action }: PhotoRequest,
+    data: Buffer,
+  ): string | null {
+    const photo = { id: this.parts.random(16).toString('hex'), data };
+    const answer = { photo: photo.id };
+    return this.perform(player, { id, madeAt, action: { ...action, answer } }, photo);
+  }
+
+  /** Ein Foto, das in dieser Runde als Antwort dient. Sonst bekommt es niemand. */
+  photo(player: string, id: string): Buffer | null {
+    const me = this.current.players.find((p) => p.id === player);
+    const role = me && roleOf(this.current, me);
+    if (role !== 'seeker' && role !== 'hider') return null;
+    return photosIn(this.current).has(id) ? this.parts.store.photo(id) : null;
+  }
+
+  private perform(
+    player: string,
+    request: Request<Action | PhotoAction>,
+    photo?: Photo,
+  ): string | null {
+    const { store, regions, random } = this.parts;
     const known = store.result(this.id, player, request.id);
     if (known) return known.error;
 
@@ -114,8 +150,9 @@ export class Game {
         player,
         at,
         madeAt: request.madeAt,
-        station: (id) => this.station(id),
+        world: () => regions.world(this.current.map, this.edits),
         nextMap: next.version,
+        random: (count) => random(4).readUInt32BE() % count,
       });
     } catch (error) {
       if (!(error instanceof RuleError)) throw error;
@@ -125,11 +162,9 @@ export class Game {
     this.record(at, events, () => {
       store.addResult(this.id, result);
       if (newRound) store.setEdits(this.id, next.edits);
+      if (photo && events.length > 0) store.addPhoto(this.id, photo);
     });
-    if (newRound) {
-      this.edits = next.edits;
-      this.stations = null;
-    }
+    if (newRound) this.edits = next.edits;
     this.update();
     return result.error;
   }
@@ -224,9 +259,12 @@ export class Game {
     const { store } = this.parts;
     const recorded: RecordedEvent[] = events.map((event) => ({ at, event }));
     const state = recorded.reduce(reduce, this.current);
+    const photos = photosIn(state);
     store.atomic(() => {
       store.addEvents(this.id, this.eventCount, recorded);
       alongside();
+      // Ersetzt, oder die Runde ist vorbei
+      for (const id of photosIn(this.current)) if (!photos.has(id)) store.removePhoto(id);
     });
     // Erst wenn alles gespeichert ist, gilt der neue Stand.
     this.current = state;
@@ -238,9 +276,10 @@ export class Game {
   private now(): number {
     return Math.max(this.parts.time.now(), this.lastEventAt);
   }
+}
 
-  private station(id: string): ChosenStation | undefined {
-    this.stations ??= this.parts.regions.stations(this.regionId, this.edits);
-    return this.stations.get(id);
-  }
+/** Alle Fotos, die in der laufenden Runde als Antwort dienen */
+function photosIn({ round }: GameState): Set<string> {
+  const answers = round?.questions.map((q) => q.answer) ?? [];
+  return new Set(answers.flatMap((a) => (a && 'photo' in a && a.photo ? [a.photo] : [])));
 }

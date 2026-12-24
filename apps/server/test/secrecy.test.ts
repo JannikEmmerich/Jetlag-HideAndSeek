@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { FastifyInstance } from 'fastify';
 import { afterEach, expect, test } from 'vitest';
+import type { LonLat } from '@app/spiel';
 import {
   GameServer,
   ManualTime,
@@ -11,6 +12,7 @@ import {
   type HttpAnswer,
   type Phone,
 } from '../../../tests/helpers/game-server.ts';
+import { cameraPhoto } from '../../../tests/helpers/photo.ts';
 
 /**
  * Der Beweis zur Geheimhaltung: Zwei Partien laufen mit gleicher Uhr, gleichen Kennungen
@@ -25,6 +27,7 @@ const OPEN_PATHS = [
   '/api/play/access',
   '/api/play/region/:region',
   '/api/play/edits/:edits',
+  '/api/play/photos/:photo',
   '/api/manifest',
   '/api/manifest/:key',
 ];
@@ -44,6 +47,10 @@ interface Hiding {
   minute2?: (cem: Phone, dora: Phone) => Promise<unknown>;
   minute10: (cem: Phone, dora: Phone) => Promise<unknown>;
   minute33?: (cem: Phone, dora: Phone) => Promise<unknown>;
+  /** Die Antwort ist in beiden Partien dieselbe. Davor versucht das Team Verschiedenes. */
+  beforeAnswer?: (cem: Phone, dora: Phone) => Promise<unknown>;
+  /** Wo die Kamera das Foto aufgenommen haben will */
+  photo: Buffer;
   /** Cems Handy verliert zwischen Minute 12 und 14 das Netz. */
   cemOffline?: boolean;
 }
@@ -81,11 +88,11 @@ async function play(hiding: Hiding): Promise<Transcript> {
   const collect = () => {
     for (const { name, phone } of seekers.splice(0)) messages[name].push(...phone.received);
   };
-  const openEverything = async (key: string, map: { region: string; edits: string }) => {
-    const values: Record<string, string> = { code, key, ...map };
+  const openEverything = async (key: string, phone: Phone, photo = 'keines') => {
+    const values: Record<string, string> = { code, key, photo, ...phone.view.map };
     for (const path of OPEN_PATHS) {
       const answer = await server.fetch(path.replace(/:(\w+)/, (_, name) => values[name]), { key });
-      expect(answer.status, path).toBe(200);
+      expect(answer.status, path).toBe(values[/:(\w+)/.exec(path)?.[1] ?? ''] === 'keines' ? 404 : 200);
       http.push(answer);
     }
   };
@@ -100,13 +107,13 @@ async function play(hiding: Hiding): Promise<Transcript> {
   await annaPhone.moveTo(8.03, 49.03);
   await server.pass(2 * MINUTE);
   await server.quietly(async () => hiding.minute2?.(cem, dora));
-  await openEverything(keys.ben, benPhone.view.map);
+  await openEverything(keys.ben, benPhone);
 
   await server.pass(8 * MINUTE);
   await server.quietly(() => hiding.minute10(cem, dora));
   const eva = await server.join(code, 'Eva', { id: 't2' });
   const evaPhone = await watched('Eva', eva);
-  await openEverything(eva, evaPhone.view.map);
+  await openEverything(eva, evaPhone);
   await benPhone.do({ type: 'chooseStation', round: 1, station: 'n1' }, { id: 'ben-schummelt' });
 
   await server.pass(2 * MINUTE);
@@ -131,18 +138,34 @@ async function play(hiding: Hiding): Promise<Transcript> {
   await server.pass(18 * MINUTE);
   await benPhone.moveTo(8.04, 49.04);
   await server.quietly(async () => hiding.minute33?.(cem, dora));
-  await openEverything(keys.anna, annaPhone.view.map);
+
+  // Zwei Fragen: eine nach der Entfernung und eine nach einem Foto
+  const position: LonLat = [8.04, 49.04];
+  const radar = { kind: 'radar', radiusM: 5000 } as const;
+  await benPhone.do({ type: 'ask', round: 1, topic: radar, position }, { id: 'ben-radar' });
+  await server.pass(2 * MINUTE);
+  await server.quietly(async () => hiding.beforeAnswer?.(cem, dora));
+  await cem.do({ type: 'answer', round: 1, question: 'q1', answer: { choice: 'yes' } });
+  const tree = { kind: 'photo', text: 'Ein Baum' } as const;
+  await annaPhone.do({ type: 'ask', round: 1, topic: tree, position }, { id: 'anna-foto' });
+  await server.sendPhoto(keys.cem, hiding.photo, { question: 'q2' });
+  const { answer } = annaPhone.questions[1];
+  await openEverything(keys.anna, annaPhone, (answer as { photo: string }).photo);
+
   await annaPhone.do({ type: 'setSpeed', speed: 20 }, { id: 'anna-raffer' });
   await server.pass(3 * MINUTE);
   await annaPhone.do({ type: 'abortRound' }, { id: 'anna-ende' });
-  await openEverything(keys.anna, annaPhone.view.map);
+  await openEverything(keys.anna, annaPhone);
   collect();
   await server.stop();
   return { messages, http, dora: doraMessages.flatMap((p) => p.received).join('\n') };
 }
 
 test('Suchende bekommen Byte für Byte dasselbe, egal wo sich das Team versteckt und was es tut', async () => {
-  const quiet = await play({ minute10: (cem) => cem.choose('n1') });
+  const quiet = await play({
+    minute10: (cem) => cem.choose('n1'),
+    photo: await cameraPhoto([8.01, 49.01]),
+  });
   const busy = await play({
     minute2: (_cem, dora) => dora.choose('n3'),
     async minute10(cem, dora) {
@@ -156,6 +179,11 @@ test('Suchende bekommen Byte für Byte dasselbe, egal wo sich das Team versteckt
       await cem.moveTo(8.021, 49.021);
       cem.send({ t: 'ping', sent: 1 });
     },
+    async beforeAnswer(cem, dora) {
+      await dora.do({ type: 'answer', round: 1, question: 'q1', answer: { text: 'vielleicht' } });
+      await cem.do({ type: 'correct', round: 1, question: 'q1', answer: { choice: 'no' } });
+    },
+    photo: await cameraPhoto([8.02, 49.02], 'Ein anderes Gerät'),
     cemOffline: true,
   });
 
@@ -166,6 +194,8 @@ test('Suchende bekommen Byte für Byte dasselbe, egal wo sich das Team versteckt
   // Gegenprobe: Die Suchenden haben etwas bekommen, und das versteckte Team sieht den Unterschied.
   expect(quiet.messages.Anna.length).toBeGreaterThan(20);
   expect(quiet.messages.Anna.join()).toContain('"phase":"seeking"');
+  expect(quiet.messages.Anna.join()).toContain('"answer":{"choice":"yes"}');
+  expect(quiet.http.filter((a) => a.headers['content-type'] === 'image/jpeg')).toHaveLength(1);
   expect(quiet.dora).toContain('Anger');
   expect(busy.dora).toContain('Bahnhof');
   // Die Haltestellen des Gebiets stehen nur in den Gebietsdaten, die alle laden.

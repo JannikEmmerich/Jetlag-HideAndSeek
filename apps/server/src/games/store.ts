@@ -1,7 +1,7 @@
 import type { PlayerPosition, RecordedEvent, RegionEdits } from '@app/spiel';
 import type { Db } from '../db.ts';
 
-/** Spiele in der Datenbank: Ereignisse, erledigte Aktionen, Zugänge und Standorte. */
+/** Spiele in der Datenbank: Ereignisse, erledigte Aktionen, Zugänge, Standorte und Fotos. */
 
 export interface StoredGame {
   id: string;
@@ -15,6 +15,11 @@ export interface ActionResult {
   player: string;
   id: string;
   error: string | null;
+}
+
+export interface Photo {
+  id: string;
+  data: Buffer;
 }
 
 interface GameRow {
@@ -129,5 +134,20 @@ export class GameStore {
 
   removePosition(id: string, player: string): void {
     this.db.prepare('DELETE FROM positions WHERE game_id = ? AND player = ?').run(id, player);
+  }
+
+  photo(id: string): Buffer | null {
+    const row = this.db.prepare('SELECT data FROM photos WHERE id = ?').get(id) as
+      | { data: Buffer }
+      | undefined;
+    return row?.data ?? null;
+  }
+
+  addPhoto(game: string, { id, data }: Photo): void {
+    this.db.prepare('INSERT INTO photos (id, game_id, data) VALUES (?, ?, ?)').run(id, game, data);
+  }
+
+  removePhoto(id: string): void {
+    this.db.prepare('DELETE FROM photos WHERE id = ?').run(id);
   }
 }

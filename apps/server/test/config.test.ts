@@ -38,11 +38,42 @@ describe('Konfigurationsdateien', () => {
     expect(config.placeTypes).toHaveLength(17);
     expect(config.countries[0].id).toBe('deutschland');
     expect(config.sameNameRadiusM).toBe(250);
-    expect(config.sizes).toEqual({
-      S: { hidingMinutes: 30, zoneRadiusM: 400, seekersVisible: true },
-      M: { hidingMinutes: 60, zoneRadiusM: 400, seekersVisible: true },
-      L: { hidingMinutes: 180, zoneRadiusM: 800, seekersVisible: true },
+    const { S, M, L } = config.sizes;
+    expect(S).toEqual({
+      hidingMinutes: 30,
+      zoneRadiusM: 400,
+      seekersVisible: true,
+      answerMinutes: 5,
+      photoMinutes: 10,
+      preview: true,
+      repeat: 'more',
+      refuse: true,
+      swap: true,
+      questions: {
+        match: { on: true, draw: 3, keep: 1, placesOff: [], levelsOff: [], lines: true },
+        measure: { on: true, draw: 3, keep: 1, placesOff: [], levelsOff: [] },
+        radar: {
+          on: true,
+          draw: 2,
+          keep: 1,
+          radiiM: [500, 1000, 2000, 5000, 8000, 15_000, 40_000, 80_000, 160_000],
+          anyRadius: true,
+        },
+        thermometer: { on: true, draw: 2, keep: 1, distancesM: [1000, 5000] },
+        tentacle: { on: true, draw: 4, keep: 2, circles: [] },
+        photo: { on: true, draw: 1, keep: 1 },
+        free: { on: true, draw: 3, keep: 1 },
+      },
     });
+    expect([M, L].map((s) => [s.hidingMinutes, s.zoneRadiusM, s.photoMinutes])).toEqual([
+      [60, 400, 10],
+      [180, 800, 20],
+    ]);
+    expect(L.questions.thermometer.distancesM).toEqual([1000, 5000, 15_000, 80_000]);
+    expect(L.questions.tentacle.circles).toEqual([
+      { radiusM: 2000, places: ['museum', 'bibliothek', 'kino', 'krankenhaus'] },
+      { radiusM: 25_000, places: ['zoo', 'aquarium', 'freizeitpark'] },
+    ]);
   });
 
   test('ein falscher Wert wird mit Datei, Eintrag und Feld gemeldet', () => {
@@ -57,6 +88,24 @@ describe('Konfigurationsdateien', () => {
     ['Tippfehler im Schlüssel', 'orte.yaml', (t) => t.replace('puffer_km:', 'pufer_km:'), /pufer_km/],
     ['Spielgröße fehlt', 'startwerte.yaml', (t) => t.replace('  M:', '  XL:'), /spielgroessen, M/],
     ['doppelte Kennung', 'orte.yaml', (t) => t.replace('id: kino', 'id: museum'), /„museum“ kommt doppelt vor/],
+    [
+      'unbekannter Ortstyp in den Fragen',
+      'fragen.yaml',
+      (t) => t.replace('[zoo, aquarium, freizeitpark]', '[zoo, burg]'),
+      /fragen\.yaml enthält Fehler:\n {2}„burg“ steht nicht in orte\.yaml$/,
+    ],
+    [
+      'unbekannte Grenze in den Fragen',
+      'fragen.yaml',
+      (t) => t.replace('ohne_grenzen: []', 'ohne_grenzen: [kanton]'),
+      /„kanton“ steht nicht in verwaltung\.yaml/,
+    ],
+    [
+      'unmögliche Entfernung',
+      'fragen.yaml',
+      (t) => t.replace('radien_km: [0.5,', 'radien_km: [0,'),
+      /im_umkreis, radien_km, Eintrag 1/,
+    ],
     [
       'kaputter regulärer Ausdruck',
       'verkehrsmittel.yaml',

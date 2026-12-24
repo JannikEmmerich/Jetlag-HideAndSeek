@@ -1,5 +1,6 @@
 import type { ClockSegment, Stopwatch } from './clock.ts';
 import type { Position } from './messages.ts';
+import type { Question, Trip } from './questions.ts';
 import type { GameSettings, GameSize } from './settings.ts';
 import {
   roleOf,
@@ -57,14 +58,20 @@ export interface WaitingView extends CommonView {
   round: RoundView;
 }
 
+/** Fragen und Antworten sind für beide Seiten dieselben. */
+interface QuestionsView {
+  questions: Question[];
+  trips: Trip[];
+}
+
 export interface SeekerView extends CommonView {
   role: 'seeker';
-  round: RoundView;
+  round: RoundView & QuestionsView & { crossedOut: string[] };
 }
 
 export interface HiderView extends CommonView {
   role: 'hider';
-  round: RoundView & { station: ChosenStation | null };
+  round: RoundView & QuestionsView & { station: ChosenStation | null };
   /** Personen, die in das versteckte Team möchten */
   requests: string[];
 }
@@ -89,11 +96,16 @@ export function viewFor(state: GameState, player: string, online: ReadonlySet<st
     return {
       ...common,
       role,
-      round: { ...roundView(round), station: round.station },
+      round: { ...roundView(round), ...questionsView(round), station: round.station },
       requests: state.players.filter((p) => p.request === round.hidingTeam).map((p) => p.id),
     };
   }
-  return { ...common, role, round: roundView(round) };
+  if (role === 'waiting') return { ...common, role, round: roundView(round) };
+  return {
+    ...common,
+    role,
+    round: { ...roundView(round), ...questionsView(round), crossedOut: round.crossedOut },
+  };
 }
 
 function commonView(state: GameState, me: Player): CommonView {
@@ -120,6 +132,29 @@ function roundView(round: Round): RoundView {
     hidingEndsAt: round.hidingEndsAt,
     counted: round.counted,
     stationMissing: round.phase === 'seeking' && round.station === null,
+  };
+}
+
+function questionsView({ questions, trips }: Round): QuestionsView {
+  return {
+    questions: questions.map((q) => ({
+      id: q.id,
+      topic: q.topic,
+      by: q.by,
+      at: q.at,
+      from: q.from,
+      askedAt: q.askedAt,
+      answerBy: q.answerBy,
+      status: q.status,
+      draw: q.draw,
+      keep: q.keep,
+      draws: q.draws,
+      late: q.late,
+      answer: q.answer,
+      closedBy: q.closedBy,
+      corrections: q.corrections,
+    })),
+    trips: trips.map(({ player, from, startedAt, onlyM }) => ({ player, from, startedAt, onlyM })),
   };
 }
 

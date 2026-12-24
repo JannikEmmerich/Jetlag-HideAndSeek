@@ -3,6 +3,7 @@ import { z } from 'zod';
 import {
   joinRequestSchema,
   newGameSchema,
+  photoRequestSchema,
   type AccessInfo,
   type JoinInfo,
   type JoinResult,
@@ -10,12 +11,14 @@ import {
 } from '@app/spiel';
 import { FailureLimit } from '../failure-limit.ts';
 import { HttpError, parseInput } from '../http-error.ts';
+import { cleanPhoto } from '../photos.ts';
 import type { RegionStore } from '../regions.ts';
 import type { Time } from '../time.ts';
 import type { GameHub } from './hub.ts';
 
 /** So viele falsche Spielcodes sind je Adresse in zehn Minuten erlaubt. */
 const MAX_WRONG_CODES = 20;
+const MAX_PHOTO_BYTES = 15 * 1024 * 1024;
 
 /** Spiele anlegen und verwalten. Gehört in den Bereich, den nur der Host erreicht. */
 export function addHostRoutes(app: FastifyInstance, hub: GameHub): void {
@@ -99,6 +102,33 @@ export function addPlayerRoutes(app: FastifyInstance, options: PlayerRouteOption
     if (state.map.edits !== edits) throw outdated();
     reply.header('Cache-Control', FOREVER);
     return mapEdits;
+  });
+
+  app.post(
+    '/api/play/photos',
+    {
+      bodyLimit: MAX_PHOTO_BYTES,
+      // Ohne Zugang soll niemand erst eine große Datei schicken können.
+      onRequest: async (request) => void accessOf(request),
+    },
+    async (request): Promise<{ error: string | null }> => {
+      const wanted = parseInput(photoRequestSchema, request.query);
+      if (!Buffer.isBuffer(request.body)) throw new HttpError(400, 'Das Foto fehlt.');
+      const photo = await cleanPhoto(request.body);
+      const { game, player } = accessOf(request);
+      return { error: game.answerWithPhoto(player, wanted, photo) };
+    },
+  );
+
+  app.get('/api/play/photos/:photo', (request, reply) => {
+    const { photo } = parseInput(z.object({ photo: z.string() }), request.params);
+    const { game, player } = accessOf(request);
+    const data = game.photo(player, photo);
+    if (!data) throw new HttpError(404, 'Dieses Foto gibt es nicht mehr.');
+    return reply
+      .type('image/jpeg')
+      .header('Cache-Control', 'private, max-age=86400, immutable')
+      .send(data);
   });
 }
 

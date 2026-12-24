@@ -1,6 +1,12 @@
 import { describe, expect, test } from 'vitest';
 import { elapsed, gameTime, RuleError } from '@app/spiel';
-import { Match, MINUTE, startedMatch, STATIONS } from '../../../../tests/helpers/match.ts';
+import {
+  Match,
+  MINUTE,
+  SETTINGS,
+  startedMatch,
+  STATIONS,
+} from '../../../../tests/helpers/match.ts';
 
 /** Was gerade für das versteckte Team zählt, in Minuten */
 function counted(match: Match): number {
@@ -184,7 +190,7 @@ describe('Runde starten und abbrechen', () => {
     const match = new Match();
     const anna = match.join('Anna', { name: 'Rot' }, true);
     const ben = match.join('Ben', { name: 'Blau' });
-    const settings = { hidingMinutes: 5, zoneRadiusM: 250, seekersVisible: false };
+    const settings = { ...SETTINGS, hidingMinutes: 5 };
     expect(() => match.act(ben, { type: 'changeSettings', size: 'M', settings })).toThrow('Host');
     match.act(anna, { type: 'changeSettings', size: 'M', settings });
     match.act(anna, { type: 'startRound', team: 't1' });

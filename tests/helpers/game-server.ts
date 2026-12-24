@@ -10,10 +10,13 @@ import {
   type GameView,
   type JoinResult,
   type NewGame,
+  type PhotoRequest,
   type PlayerPosition,
   type Position,
+  type Question,
   type Region,
   type RegionSummary,
+  type SeekerView,
   type ServerMessage,
   type TeamChoice,
 } from '@app/spiel';
@@ -76,6 +79,7 @@ export const threeStations = (): Region => tinyRegion({ selectedModes: ['tram', 
 export interface HttpAnswer {
   status: number;
   headers: Record<string, string>;
+  /** Bilder als Base64 */
   body: string;
 }
 
@@ -121,19 +125,44 @@ export class GameServer {
     options: { method?: string; body?: unknown; key?: string; host?: boolean } = {},
   ): Promise<HttpAnswer> {
     const { body, key, host } = options;
+    const isFile = Buffer.isBuffer(body);
     const response = await fetch(this.url + path, {
       method: options.method ?? (body === undefined ? 'GET' : 'POST'),
       headers: {
-        ...(body === undefined ? {} : { 'content-type': 'application/json' }),
+        ...(body === undefined
+          ? {}
+          : { 'content-type': isFile ? 'application/octet-stream' : 'application/json' }),
         ...(key ? { authorization: `Bearer ${key}` } : {}),
         ...(host ? { cookie: this.cookie } : {}),
       },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: body === undefined ? undefined : isFile ? new Uint8Array(body) : JSON.stringify(body),
     });
     const headers = Object.fromEntries(response.headers);
     // Hängen von der echten Uhr und vom zufälligen Port ab, nicht vom Spiel.
     for (const name of ['date', 'content-security-policy']) delete headers[name];
-    return { status: response.status, headers, body: await response.text() };
+    const isImage = headers['content-type']?.startsWith('image/');
+    const bytes = Buffer.from(await response.arrayBuffer());
+    return { status: response.status, headers, body: bytes.toString(isImage ? 'base64' : 'utf8') };
+  }
+
+  /** Schickt eine Antwort mit Foto. */
+  async sendPhoto(
+    key: string,
+    file: Buffer,
+    changes: Partial<PhotoRequest> = {},
+  ): Promise<HttpAnswer> {
+    const request: PhotoRequest = {
+      id: randomUUID(),
+      madeAt: this.time.now(),
+      type: 'answer',
+      round: 1,
+      question: 'q1',
+      ...changes,
+    };
+    const query = new URLSearchParams(Object.entries(request).map(([k, v]) => [k, String(v)]));
+    const answer = await this.fetch(`/api/play/photos?${query.toString()}`, { key, body: file });
+    await this.settle();
+    return answer;
   }
 
   /** Wie `fetch`, aber als Host, mit ausgepackter Antwort und Fehler bei Misserfolg */
@@ -273,6 +302,12 @@ export class Phone {
   async choose(station: string, madeAt?: number): Promise<string | null> {
     const round = this.view.role === 'lobby' ? 0 : this.view.round.number;
     return this.do({ type: 'chooseStation', round, station }, { madeAt });
+  }
+
+  /** Alle Fragen dieser Runde, wie sie auf diesem Handy stehen */
+  get questions(): Question[] {
+    if (!('questions' in (this.view as SeekerView).round)) throw new Error('Keine Fragen zu sehen.');
+    return (this.view as SeekerView).round.questions;
   }
 
   async moveTo(lon: number, lat: number, changes: Partial<Position> = {}): Promise<void> {

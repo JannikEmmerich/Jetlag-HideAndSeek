@@ -10,6 +10,7 @@ import {
   Phone,
   type ManualTime,
 } from '../../../tests/helpers/game-server.ts';
+import { config } from '../../../tests/helpers/job.ts';
 
 let directory: string;
 let server: GameServer;
@@ -354,7 +355,7 @@ describe('Standorte', () => {
 
   test('das versteckte Team sieht sie nur, wenn das eingeschaltet ist', async () => {
     const { anna, ben, cem } = await lobby();
-    const settings = { hidingMinutes: 30, zoneRadiusM: 400, seekersVisible: false };
+    const settings = { ...config.sizes.S, seekersVisible: false };
     await anna.do({ type: 'changeSettings', size: 'S', settings });
     await anna.do({ type: 'startRound', team: 't2' });
     await ben.moveTo(8.03, 49.03);

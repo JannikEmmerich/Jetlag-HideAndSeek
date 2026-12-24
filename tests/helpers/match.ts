@@ -1,10 +1,12 @@
 import {
   decide,
+  defaultEdits,
   join,
   nextDue,
   reduce,
   replay,
   viewFor,
+  World,
   type Action,
   type ChosenStation,
   type GameEvent,
@@ -12,10 +14,13 @@ import {
   type GameState,
   type GameView,
   type HiderView,
+  type PhotoAction,
   type RecordedEvent,
   type SeekerView,
   type TeamChoice,
 } from '@app/spiel';
+import { config } from './job.ts';
+import { tinyRegion } from './region.ts';
 
 /** Ein Spiel ohne Server, dessen Uhr der Test stellt. */
 
@@ -27,14 +32,36 @@ export const STATIONS: Record<string, ChosenStation> = {
   n3: { id: 'n3', name: 'Friedhof', position: [8.05, 49.05] },
 };
 
-const SETTINGS: GameSettings = { hidingMinutes: 30, zoneRadiusM: 400, seekersVisible: true };
+/** Startwerte für ein kleines Spiel aus `tests/daten/config` */
+export const SETTINGS: GameSettings = config.sizes.S;
+
+function worldOf(stations: ChosenStation[]): World {
+  const region = tinyRegion({
+    stations: stations.map(({ id, name, position: [lon, lat] }) => ({
+      id,
+      name,
+      stops: [{ id, lon, lat, lines: ['r1/1'] }],
+    })),
+  });
+  return new World(region, defaultEdits(region));
+}
+
+export interface MatchOptions {
+  testMode?: boolean;
+  settings?: Partial<GameSettings>;
+  world?: World;
+}
 
 export class Match {
   at = Date.UTC(2026, 11, 28, 9);
   readonly log: RecordedEvent[] = [];
+  /** Was der Server beim nächsten Mal auslost */
+  draws: (count: number) => number = () => 0;
+  readonly world: World;
   state: GameState;
 
-  constructor(options: { testMode?: boolean; settings?: Partial<GameSettings> } = {}) {
+  constructor(options: MatchOptions = {}) {
+    this.world = options.world ?? worldOf(Object.values(STATIONS));
     const created: RecordedEvent = {
       at: this.at,
       event: {
@@ -66,13 +93,14 @@ export class Match {
     return player;
   }
 
-  act(player: string, action: Action, madeAt = this.at): GameEvent[] {
+  act(player: string, action: Action | PhotoAction, madeAt = this.at): GameEvent[] {
     const events = decide(this.state, action, {
       player,
       at: this.at,
       madeAt,
-      station: (id) => STATIONS[id],
+      world: () => this.world,
       nextMap: { region: 'a1', edits: 'nachher', name: 'Testdorf' },
+      random: (count) => this.draws(count),
     });
     this.record(this.at, events);
     return events;
@@ -118,7 +146,7 @@ export class Match {
 }
 
 /** Anna (Host) sucht mit Ben, Cem und Dora verstecken sich. Die Runde läuft schon. */
-export function startedMatch(options: ConstructorParameters<typeof Match>[0] = {}) {
+export function startedMatch(options: MatchOptions = {}) {
   const match = new Match(options);
   const anna = match.join('Anna', { name: 'Rot' }, true);
   const ben = match.join('Ben', { id: 't1' });
