@@ -1,6 +1,6 @@
 # Plan: Begleit-App für „Hide and Seek“
 
-**Stand 24.12.2026:** Den Plan hast du am 23.12.2026 ohne Änderungen freigegeben. Etappe 1 und 2 sind gebaut. Was dir an Etappe 1 aufgefallen ist, ist eingearbeitet. Zu beiden gibt es eine Anleitung zum Ausprobieren: [Etappe 1](docs/etappe-1.md), [Etappe 2](docs/etappe-2.md). Etappe 3 beginnt erst, wenn du es sagst.
+**Stand 24.12.2026:** Den Plan hast du am 23.12.2026 ohne Änderungen freigegeben. Etappe 1 bis 3 sind gebaut, Etappe 1 und 2 hast du ausprobiert. Zu jeder gibt es eine Anleitung: [Etappe 1](docs/etappe-1.md), [Etappe 2](docs/etappe-2.md), [Etappe 3](docs/etappe-3.md). Etappe 4 beginnt erst, wenn du es sagst.
 
 Die Datei enthält auch alles, was eine neue Session zum Weitermachen braucht. Wo sich der Auftrag im Anhang und deine Entscheidungen aus Abschnitt 2 widersprechen, gelten die Entscheidungen.
 
@@ -58,7 +58,7 @@ Sei $h$ eine Haltestelle, $r$ der Zonenradius, $d$ die Entfernung auf der Erdkug
 
 $$h \text{ bleibt möglich} \iff Z_h \cap A_i \neq \emptyset \text{ für jedes } i \quad \text{und} \quad Z_h \cap E_1 \cap \dots \cap E_m \neq \emptyset$$
 
-Die Flächen $A_i$ werden nie miteinander geschnitten, auch nicht für die Anzeige. Die Karte zeigt die verbleibenden Haltestellen mit ihren Zonen und beim Antippen einer Frage deren einzelne Fläche. Ohne Endphasen-Antworten entfällt die zweite Bedingung.
+Die Flächen $A_i$ werden nie miteinander geschnitten, auch nicht für die Anzeige. Auf der Karte sind ausgeschlossene Haltestellen grau. Sind höchstens 40 übrig, erscheinen auch deren Zonen. Zu einer Frage zeigt sie nur deren eigene Fläche. Ohne Endphasen-Antworten entfällt die zweite Bedingung.
 
 ### 3.2 Die Formeln
 
@@ -76,24 +76,28 @@ Geprüft wird direkt mit Entfernungen, nicht mit gezeichneten Polygonen. Das ist
 
 - $\delta_{ab}(h) = R \arcsin \left( h \cdot \frac{b-a}{\lVert b-a \rVert} \right)$ ist der Abstand von $h$ zur Mittelsenkrechten zwischen $a$ und $b$, positiv auf der Seite von $b$. Punkte sind Einheitsvektoren, $R$ ist der Erdradius.
 - $V_k$ ist die Voronoi-Zelle von $x_k$, $K(s,N)$ der Kreis um $s$ mit Radius $N$. Beim Tentakel zählen für die Zellen nur die Orte innerhalb des Kreises.
-- **Abstand zur Zelle:** Die Zelle wird gnomonisch auf eine Ebene um $h$ projiziert. Großkreise werden dabei zu Geraden. Der nächste Punkt ist der Nullpunkt, ein Lotfußpunkt oder eine Ecke.
-- **Measuring „Nein“:** Bei einem einzelnen Ort genügt $d(h,X) + r \ge D$. Mehrere Orte können die Zone gemeinsam überdecken, dann ist das zu großzügig. Zu prüfen sind die Voronoi-Ecken in der Zone, die Schnittpunkte der Zellgrenzen mit dem Zonenrand und je Ort der gegenüberliegende Randpunkt. Bei Flüssen und Grenzen wird die Zone im 25-m-Raster abgetastet. Im Zweifel bleibt die Haltestelle möglich.
-- **Endphase:** Hier reichen Polygone, weil alles auf die Zone zugeschnitten ist. Geschnitten wird mit Turf. Ist die Schnittmenge leer, meldet die App einen Widerspruch, statt alles auszuschließen.
+- **So rechnet die App:** Zu jeder Fläche $A$ gehört der Randabstand $m_A(p)$ in Metern, innen positiv und außen negativ. Pro Meter Weg ändert er sich um höchstens einen Meter. Bei $m_A(h) \ge 0$ berührt die Zone die Fläche, bei $m_A(h) \lt -r$ nicht. Dazwischen ist der Randabstand nicht bei jeder Fläche der genaue Weg, zum Beispiel an den Ecken einer Zelle. Dort viertelt die App die Zone so lange, bis sie einen Punkt der Fläche findet oder kein Viertel mehr infrage kommt. Im Zweifel bleibt die Haltestelle möglich, der Spielraum ist 1 m.
+- **Endphase:** Dasselbe Verfahren mit $\min(m_{E_1}, \dots, m_{E_m})$. Ist die Schnittmenge leer, meldet die App einen Widerspruch, statt alles auszuschließen.
 
-### 3.3 Was schon geprüft ist
+### 3.3 Was geprüft ist
 
-Ein Wegwerfskript hat die Formeln für Radar, Thermometer, Matching und Measuring gegen dichtes Abtasten der Zone (3.360 Punkte) verglichen: 14.400 zufällige Fälle, je zur Hälfte im Maßstab Karlsruhe (400 m) und Baden-Württemberg (800 m).
+**Vor dem Bau** hat ein Wegwerfskript die Formeln für Radar, Thermometer, Matching und Measuring mit dichtem Abtasten der Zone verglichen, in 14.400 zufälligen Fällen. Keine Haltestelle wurde zu Unrecht ausgeschlossen. Dabei fielen zwei Abkürzungen durch:
 
-- Keine Haltestelle wurde zu Unrecht ausgeschlossen. Die wahre Haltestelle blieb immer möglich, auch wenn der Standort in der Zone für jede Antwort neu gewürfelt wurde.
-- In einem Fall war die einfache Formel für Measuring „Nein“ zu großzügig. Daher die genauere Prüfung oben.
-- **`turf.voronoi` ist unbrauchbar.** Es rechnet in Grad statt auf der Kugel. In einer Stichprobe mit je 12 zufälligen Orten landeten rund 15 % der Punkte in der falschen Zelle, in Karlsruhe war der angeblich nächste Ort bis zu 2,9 km weiter weg als der wirklich nächste. Zellen kommen deshalb aus `d3-geo-voronoi`.
-- Eine flache Projektion reicht auch nicht: Über ganz Baden-Württemberg liegen Entfernungen bis zu 1,9 km daneben.
+- **`turf.voronoi` ist unbrauchbar.** Es rechnet in Grad statt auf der Kugel. In einer Stichprobe mit je 12 zufälligen Orten landeten rund 15 % der Punkte in der falschen Zelle, in Karlsruhe war der angeblich nächste Ort bis zu 2,9 km weiter weg als der wirklich nächste.
+- **Eine flache Projektion reicht nicht.** Über ganz Baden-Württemberg liegen Entfernungen bis zu 1,9 km daneben.
 
-Tentakel, Verwaltungsgrenzen und die Endphase sind noch nicht nachgerechnet.
+**Seit Etappe 3** laufen bei jedem Test zufällige Partien im Maßstab Karlsruhe (400 m) und Baden-Württemberg (800 m), mit allen Fragen, die aus Flächen folgen, auch Tentakel und Verwaltungsgrenzen:
+
+- Die richtige Haltestelle scheidet nie aus, auch wenn das versteckte Team bei jeder von zwölf Antworten woanders in seiner Zone steht.
+- Eine Haltestelle bleibt genau dann möglich, wenn ihre Zone die Fläche berührt. Zum Vergleich beantwortet ein zweites, einfaches Verfahren die Frage an 401 Punkten der Zone.
+- Der Antwortvorschlag stimmt an jedem Punkt, und die Vorschau sagt genau voraus, was nach der Antwort übrig bleibt.
+
+Dazu kommen alle Fragen nach Orten und Grenzen mit deiner Gebietsdatei für Karlsruhe, an jeder der 281 Haltestellen. Nur die Endphase ist noch nicht nachgerechnet.
 
 ### 3.4 Folgen für den Code
 
-- Jede Frageart liefert drei Funktionen: ob eine Antwort an einem Punkt gilt (für den Antwortvorschlag), ob eine Zone die Fläche berührt (für die Eingrenzung) und die Fläche als Polygon (nur für die Anzeige).
+- Jede Antwort ist durch ihren Randabstand vollständig beschrieben. Daraus folgen Antwortvorschlag, Eingrenzung und gezeichnete Fläche, sie können sich also nicht widersprechen.
+- **Turf.js ist nicht dabei,** obwohl es in deinem Auftrag steht, ebenso wenig `d3-geo-voronoi` aus dem ersten Plan. Allein den Puffer um alle Karlsruher Gewässer zu berechnen dauerte mit Turf 8 bis 14 Sekunden, für Baden-Württemberg habe ich nach 100 Sekunden abgebrochen. Die eigene Rechnung braucht auf demselben Rechner für die ganze Vorschau dieser Frage höchstens 0,05 und 0,12 Sekunden.
 - Die Eingrenzung wird immer neu aus der ganzen Antwortliste berechnet. Korrekturen brauchen deshalb keine Sonderbehandlung.
 - Vorschau und Eingrenzung laufen auf dem Handy in einem Web Worker, damit die Karte flüssig bleibt.
 - Bleibt keine Haltestelle übrig, zeigt die App, bei welcher Antwort eine Korrektur wieder Haltestellen möglich machen würde.
@@ -102,7 +106,7 @@ Tentakel, Verwaltungsgrenzen und die Endphase sind noch nicht nachgerechnet.
 
 - **Eigene Sicht je Rolle:** Der Server baut die Daten für Suchende aus einer festen Liste erlaubter Felder. Haltestelle und Position kommen in diesem Datentyp gar nicht vor, können also nicht versehentlich mitgehen.
 - **Hinweis auf die Endphase:** Der Server berechnet ihn aus Haltestelle und Standorten der Suchenden und schickt ihn nur an das versteckte Team.
-- **Fotos:** Handyfotos enthalten oft GPS-Koordinaten. Der Server speichert jedes Foto neu ohne Metadaten. Mit `sharp` getestet, danach war nichts mehr enthalten.
+- **Fotos:** Handyfotos enthalten oft GPS-Koordinaten. Der Server speichert jedes Foto neu ohne Metadaten. Ein Test schickt ein Foto mit Koordinaten und prüft, dass davon nichts übrig bleibt.
 - **Push:** Die Texte nennen nur das Ereignis, zum Beispiel „Neue Antwort“, nie den Inhalt.
 - **Host:** Er spielt normal mit und sieht nur, was seine Rolle sehen darf.
 - **Beitritt mitten in der Runde:** Wer ins versteckte Team will, muss von diesem Team bestätigt werden.
@@ -134,8 +138,8 @@ Einstellungen lassen sich nur zwischen den Runden ändern.
 
 - **Pause:** Jede Person kann sie starten und beenden. Sie hält alles an, auch Antwortzeit und Fluch-Timer.
 - **Haltestelle:** Das versteckte Team wählt sie während der Versteckzeit und kann bis zu deren Ende wechseln. Fehlt sie dann noch, schlägt die App die nächstgelegene vor. Die gezählte Zeit bleibt bei null, bis eine gewählt ist.
-- **Frage stellen:** Das Handy ortet neu, zeigt Genauigkeit und Vorschau, dann wird gesendet. Eine zweite Frage lehnt der Server ab, solange eine offen ist.
-- **Thermometer:** Eine Person speichert den Startpunkt, dieselbe Person fragt am Ziel. Dazwischen sind andere Fragen erlaubt. Die App verlangt mindestens die gewählte Distanz in Luftlinie. Das versteckte Team sieht den Startpunkt.
+- **Frage stellen:** Das Handy ortet neu, zeigt Genauigkeit und Vorschau, dann wird gesendet. Eine zweite Frage lehnt der Server ab, solange eine offen ist. Das versteckte Team sieht immer, von wo gefragt wurde, auch wenn die Suchenden sonst unsichtbar sind.
+- **Thermometer:** Eine Person speichert den Startpunkt, dieselbe Person fragt am Ziel. Dazwischen sind andere Fragen erlaubt. Die App verlangt mindestens die gewählte Distanz in Luftlinie. Das versteckte Team sieht den Startpunkt, bei unsichtbaren Suchenden erst mit der Frage.
 - **Antworten:** Jede Person im versteckten Team kann antworten, es zählt der Standort ihres Handys. Liegt die Grenze näher als die GPS-Genauigkeit, warnt die App.
 - **Antwort überfällig:** Die gezählte Zeit steht ab Ablauf still, bis die Antwort da ist. Keine Karten.
 - **Dieselbe Frage noch einmal:** Beim zweiten Mal zieht das versteckte Team zweimal hintereinander, beim dritten Mal dreimal, zum Beispiel zweimal „Zieh 3, behalte 1“. Umstellbar auf „gleicher Preis“ oder „verboten“. „Dieselbe“ heißt gleiche Art mit gleichem Ortstyp oder gleicher Distanz.
@@ -152,17 +156,17 @@ Einstellungen lassen sich nur zwischen den Runden ändern.
 
 ## 6. Fragen und Ortstypen
 
-In der Oberfläche bekommen die Fragearten eigene Namen und Texte, keine aus dem Spiel.
+In der Oberfläche haben die Fragearten eigene Namen und Texte, keine aus dem Spiel. Die Startwerte stehen in `config/fragen.yaml`.
 
-| Art | Ziehen/behalten | Startwerte |
-|---|---|---|
-| Matching | 3/1 | alle passenden Ortstypen, Verwaltungsebenen, Linien |
-| Measuring | 3/1 | alle passenden Ortstypen, Grenzen, Gewässer |
-| Radar | 2/1 | 0,5 / 1 / 2 / 5 / 8 / 15 / 40 / 80 / 160 km und frei wählbar |
-| Thermometer | 2/1 | S: 1 und 5 km, M zusätzlich 15 km, L zusätzlich 80 km |
-| Tentakel | 4/2 | S: keine. M: 2 km für Museum, Bibliothek, Kino, Krankenhaus. L zusätzlich 25 km für Zoo, Aquarium, Freizeitpark |
-| Foto | 1/1 | Freitext |
-| Freie Frage | wählbar | Freitext |
+| Art | In der App | Ziehen/behalten | Startwerte |
+|---|---|---|---|
+| Matching | Gleich oder anders? | 3/1 | alle passenden Ortstypen, Verwaltungsebenen, Linien |
+| Measuring | Näher dran? | 3/1 | alle passenden Ortstypen, Grenzen, Gewässer |
+| Radar | Im Umkreis? | 2/1 | 0,5 / 1 / 2 / 5 / 8 / 15 / 40 / 80 / 160 km und frei wählbar |
+| Thermometer | Wärmer oder kälter? | 2/1 | S: 1 und 5 km, M zusätzlich 15 km, L zusätzlich 80 km |
+| Tentakel | Welcher Ort? | 4/2 | S: keine. M: 2 km für Museum, Bibliothek, Kino, Krankenhaus. L zusätzlich 25 km für Zoo, Aquarium, Freizeitpark |
+| Foto | Foto | 1/1 | Freitext |
+| Freie Frage | Freie Frage | wählbar | Freitext |
 
 Die Regelseiten nennen nur Meilen. Die Kilometer sind gerundete Umrechnungen, bitte mit euren Karten abgleichen.
 
@@ -220,7 +224,8 @@ Ein Import läuft einmal pro Spielgebiet, auf dem Server oder per Skript auf dei
 
 **An Baden-Württemberg geprüft**, mit den vier Auszügen um Stuttgart, Freiburg, Mannheim und Karlsruhe, zusammen 400 MB:
 
-- **S-Bahn:** 424 Haltestellen und 41 Linien. Bodensee, Hochrhein und Ulm fehlen in diesen Auszügen noch. Im Median liegt die nächste Haltestelle 1.007 m entfernt, 65 % der Zonen mit 800 m überlappen sich.
+- **Ganzes Land:** Dein eigener Import aus dem Geofabrik-Auszug vom 23.12.2026 hat auf Schienen 1.685 Haltestellen und 199 Linien. Mit S-Bahn und Regionalzug spielen 1.066 Haltestellen mit.
+- **S-Bahn:** 424 Haltestellen und 41 Linien in den vier Auszügen, noch ohne Bodensee, Hochrhein und Ulm. Im Median liegt die nächste Haltestelle 1.007 m entfernt, 65 % der Zonen mit 800 m überlappen sich.
 - **Fehler in OSM:** In deinem Import war Zizenhausen 23,8 km ausgedehnt, weil in der `stop_area` ein Halt aus Krauchenwies steht. Der Import trennt solche Ausreißer jetzt ab. Mit allen Verkehrsmitteln sind es in den vier Auszügen 9.163 Haltestellen, die größte ist 422 m ausgedehnt. 23 haben in OSM keinen Namen, 213 Paare liegen näher als 80 m beieinander. Die prüft der Host.
 - **Verbünde:** Die Linie „S1“ gibt es viermal. Die App zeigt und vergleicht Linien deshalb immer mit Verbund, zum Beispiel „S1 (KVV)“.
 - **Aufwand:** 52 Sekunden und 380 MB Speicher. Die Gebietsdatei hat 1 MB und öffnet sich in der App in gut einer Sekunde. Die Landesgrenze hat 30.470 Punkte, fürs Handy bleiben rund 2.500.
@@ -245,7 +250,7 @@ Endpunkte und User-Agent sind Umgebungsvariablen. Eine Kontaktadresse im User-Ag
 |---|---|
 | Sprache | TypeScript 7 |
 | Oberfläche | React 19, Vite 8, MapLibre GL 6, Terra Draw 1 zum Zeichnen, `uqr` für QR-Codes, eigener Service Worker statt `vite-plugin-pwa` |
-| Geometrie | eigene Kugelformeln, `d3-geo-voronoi` 2, Turf 7 |
+| Geometrie | eigene Kugelformeln statt Turf (Gründe in 3.4), `polyclip-ts` 0.16 zum Zusammenfassen von Gebieten |
 | Server | Node 26 LTS, Fastify 5, `ws` 8, `better-sqlite3` 13. Getestet auch mit Node 22.18 und 24 |
 | Fotos und Push | `sharp` 0.35, `web-push` 4 |
 | OSM-Auszüge lesen | eigener Leser auf Basis von `pbf` 5. Er überspringt, was das Gebiet nicht braucht |
@@ -253,7 +258,7 @@ Endpunkte und User-Agent sind Umgebungsvariablen. Eine Kontaktadresse im User-Ag
 | Tests | Vitest 5, `fast-check`, Playwright 1.63 |
 
 ```
-config/            Ortstypen, Verkehrsmittel, Grenzen, Startwerte, später Fragen (YAML mit Kommentaren)
+config/            Ortstypen, Verkehrsmittel, Grenzen, Startwerte, Fragen (YAML mit Kommentaren)
 packages/spiel/    Geometrie, Fragen, Spielregeln, Nachrichtentypen
 packages/import/   OSM-Import für Server und Skript
 apps/server/       HTTP, WebSocket, SQLite, Timer, Push
@@ -269,7 +274,7 @@ Bezeichner im Code auf Englisch, Oberfläche und Anleitungen auf Deutsch.
 
 **Timer:** Gespeichert werden nur Zeitpunkte. Fristen, die während eines Server-Ausfalls ablaufen, trägt der Server danach zum richtigen Zeitpunkt nach.
 
-**Funkloch:** Jede Aktion hat eine eindeutige Kennung, der Server ignoriert Doppelte. Die Wahl der Haltestelle wartet beliebig lange auf Netz und übersteht auch ein Neuladen. Andere Aktionen wie „Pause“ meldet die App nach 20 Sekunden als gescheitert, viel später würden sie nur überraschen. Nach dem Verbinden kommt der komplette aktuelle Stand. Über HTTPS startet die App auch ganz ohne Netz.
+**Funkloch:** Jede Aktion hat eine eindeutige Kennung, der Server ignoriert Doppelte. Antworten und die Wahl der Haltestelle warten beliebig lange auf Netz und überstehen auch ein Neuladen. Andere Aktionen wie „Pause“ meldet die App nach 20 Sekunden als gescheitert, viel später würden sie nur überraschen. Nach dem Verbinden kommt der komplette aktuelle Stand. Über HTTPS startet die App auch ganz ohne Netz.
 
 **Standort:** Ortung alle 10 Sekunden bei offener App. Vor Frage und Antwort wird bis zu 15 Sekunden neu geortet, ohne alten Zwischenwert. Bei jeder Person steht das Alter der Position. Von Hand geht es per Tipp auf die Karte oder „Ich bin an Haltestelle …“, das hilft im Tunnel.
 
@@ -279,7 +284,7 @@ Bezeichner im Code auf Englisch, Oberfläche und Anleitungen auf Deutsch.
 - Die installierte App teilt ihren Speicher nicht mit Safari. Ein persönlicher Schlüssel in der Startadresse sorgt dafür, dass sie die Person erkennt. Nach dem Beitritt erklärt die Lobby deshalb den Weg zum Home-Bildschirm. Zusätzlich gibt es einen 6-stelligen Spielcode.
 - Wer einen persönlichen Link auf einem fremden Gerät öffnet, wird gefragt, ob er diese Person ist. So übernimmt niemand aus Versehen den Zugang von jemand anderem.
 
-**Löschen:** Standorte verschwinden schon am Ende der Runde, spätestens nach 24 Stunden. 24 Stunden nach Spielende werden auch Fragen, Haltestellen, Fotos, Flüche und Push-Adressen gelöscht. Es bleiben Teamnamen und Zeiten. Spiele ohne Aktivität enden nach 48 Stunden automatisch.
+**Löschen:** Live-Standorte und Fotos verschwinden schon am Ende der Runde, Standorte spätestens nach 24 Stunden. 24 Stunden nach Spielende werden auch Fragen samt dem Ort, an dem sie gestellt wurden, Haltestellen, Flüche und Push-Adressen gelöscht. Es bleiben Teamnamen und Zeiten. Spiele ohne Aktivität enden nach 48 Stunden automatisch. Alles, was das Spielende betrifft, kommt in Etappe 4. Bis dahin löscht der Host ein Spiel samt allen Daten auf der Startseite.
 
 **Testmodus:** Der Host schaltet ihn beim Anlegen ein. Standort per Tipp auf die Karte, Laufwege mit einstellbarem Tempo, Zeitraffer bis 60-fach. Alle sehen ein Banner, damit niemand damit schummelt.
 
@@ -301,9 +306,10 @@ Bezeichner im Code auf Englisch, Oberfläche und Anleitungen auf Deutsch.
 - **Ausprobieren:** Zwei Browserfenster im Testmodus, dann mit echten Handys beitreten. Schritt für Schritt steht das in [docs/etappe-2.md](docs/etappe-2.md).
 
 ### Etappe 3: Fragen und Eingrenzung
+- **Stand:** gebaut am 24.12.2026.
 - **Umfang:** Alle Fragearten, Vorschau, Antwortvorschlag, Verlauf, Korrektur, Ausschluss von Hand, Fotos, abgelaufene Antwortzeit, Wiederholung, Ablehnen und Austauschen.
 - **Tests:** Jede Frageart mit beiden Antworten und mit Ortswechsel zwischen zwei Antworten. Dazu Zufallstests: Die wahre Haltestelle darf nie ausscheiden. Fotos ohne Metadaten.
-- **Ausprobieren:** Im Testmodus jede Frageart einmal stellen und die Vorschau mit dem Ergebnis vergleichen.
+- **Ausprobieren:** Im Testmodus jede Frageart einmal stellen und die Vorschau mit dem Ergebnis vergleichen. Schritt für Schritt steht das in [docs/etappe-3.md](docs/etappe-3.md).
 
 ### Etappe 4: Flüche, Endphase, Umzug, Wertung, Push
 - **Umfang:** Flüche, Hinweis und Knopf für die Endphase, direkter Schnitt der Endphasen-Antworten, Umziehen, „Gefunden“, Zeitboni, Rangliste, nächste Runde, Push, automatisches Löschen.
@@ -327,26 +333,26 @@ Bezeichner im Code auf Englisch, Oberfläche und Anleitungen auf Deutsch.
 
 | Punkt | Warum offen | Klärung |
 |---|---|---|
-| Overpass-Server `overpass-api.de` | er trennt von hier aus die Verbindung. Getestet ist der Import mit `maps.mail.ru` | du, mit Schritt 4 der [Anleitung](docs/etappe-1.md) |
-| Import für ganz Baden-Württemberg | einen Auszug fürs ganze Land konnte ich hier nicht laden, Geofabrik trennt die Verbindung ebenfalls. Getestet ist er mit vier Teilgebieten | du, mit Schritt 5 der Anleitung |
 | Städte außerhalb Deutschlands | Verkehrsmittel und Verwaltungsebenen sind nur für Deutschland geprüft | sobald ihr dort spielen wollt. Beides steht in `config/` |
-| Umzugsdauer und Distanzen in Kilometern | die Regelseiten nennen keine Umzugsdauer und nur Meilen | ihr, mit euren Karten. Alles einstellbar |
-| Formeln für Tentakel, Verwaltungsgrenzen, Endphase | noch nicht nachgerechnet | Etappe 3 und 4 |
-| iPhone: Beitritt über den Home-Bildschirm, Push, Display wach halten | geht nur auf einem echten Gerät. Ob ein QR-Code die installierte App oder Safari öffnet, ist nicht belegt | ihr, mit Schritt 5 der [Anleitung zu Etappe 2](docs/etappe-2.md), Push nach Etappe 4 |
-| GPS auf echten Handys | im Testbrowser geprüft, draußen noch nicht. Es braucht HTTPS | ihr, mit Schritt 4 derselben Anleitung oder nach Etappe 5 |
+| Umzugsdauer und Distanzen in Kilometern | die Regelseiten nennen keine Umzugsdauer und nur Meilen | ihr, mit euren Karten und Schritt 4 der [Anleitung zu Etappe 3](docs/etappe-3.md) |
+| Formeln für die Endphase | noch nicht nachgerechnet | Etappe 4 |
+| iPhone: Beitritt über den Home-Bildschirm, Display wach halten, Foto aufnehmen, Push | geht nur auf einem echten Gerät. Ob ein QR-Code die installierte App oder Safari öffnet, ist nicht belegt | ihr, mit Schritt 5 der [Anleitung zu Etappe 2](docs/etappe-2.md) und Schritt 3 der zu Etappe 3, Push nach Etappe 4 |
+| GPS auf echten Handys | im Testbrowser geprüft, draußen noch nicht. Es braucht HTTPS | ihr, mit Schritt 4 der Anleitung zu Etappe 2 oder nach Etappe 5 |
 
 ## 11. Session wechseln
 
-1. Die Pull Requests vorher nach `master` mergen, zuerst den von Etappe 1. Oder die neue Session auf dem Branch `claude/quirky-cray-61nnl1-etappe-2` starten.
+1. Den Pull Request zu Etappe 3 vorher mit „Rebase and merge“ nach `master` übernehmen. Oder die neue Session auf dem Branch `claude/quirky-cray-61nnl1-etappe-3` starten.
 2. Dort diesen Text senden:
 
-   > Lies PLAN.md komplett. Etappe 1 und 2 habe ich ausprobiert, mit diesem Ergebnis: … (oder: alles in Ordnung). Bau Etappe 3.
+   > Lies PLAN.md komplett. Etappe 3 habe ich ausprobiert, mit diesem Ergebnis: … (oder: alles in Ordnung). Bau Etappe 4.
+
+Die Historie bleibt linear: Branches mit `git rebase` nachziehen, keine Merge-Commits.
 
 Hinweise zur Cloud-Umgebung, am 23. und 24.12.2026 ausprobiert:
 
 - **Erreichbar:** `nominatim.openstreetmap.org`, `tiles.openfreemap.org`, `download.bbbike.org`, `maps.mail.ru` (Overpass, oft überlastet), die Regelseiten. **Nicht nutzbar:** `overpass-api.de` und `download.geofabrik.de` trennen die Verbindung, `overpass.private.coffee` meldet Überlast.
 - **Netz aus Node:** Mit `NODE_USE_ENV_PROXY=1` starten, sonst umgeht `fetch` den Proxy und nichts ist erreichbar.
-- **Testdaten:** `https://download.bbbike.org/osm/bbbike/Karlsruhe/Karlsruhe.osm.pbf`, 98 MB, reicht rund 20 km über die Stadt hinaus.
+- **Testdaten:** `https://download.bbbike.org/osm/bbbike/Karlsruhe/Karlsruhe.osm.pbf`, 98 MB, reicht rund 20 km über die Stadt hinaus. Eine fertige Gebietsdatei für Stadt und Landkreis liegt in `tests/daten/`.
 - **Playwright:** Vorinstalliert sind Node 22.24 und Playwright 1.63 mit Chromium. Andere Playwright-Versionen finden diesen Browser nicht. Also `@playwright/test` auf 1.63.0 festlegen oder `executablePath: '/opt/pw-browsers/chromium'` setzen.
 - **Karte:** MapLibre 6 zeichnet im Testbrowser die echte Hintergrundkarte mit den Karlsruher Haltestellen, die Quellenangabe erscheint. MapLibre 6 besteht nur aus ES-Modulen mit getrennter Worker-Datei, die mit ausgeliefert werden muss.
 - **Browsertests:** Seiten unter fremden Namen und deren WebSockets gehen durch den Proxy der Umgebung und scheitern. `localhost` und `0.0.0.0` gehen direkt, `0.0.0.0` gilt dabei wie eine WLAN-Adresse als unsicher.
