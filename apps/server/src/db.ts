@@ -26,12 +26,53 @@ const MIGRATIONS = [
     created_at INTEGER NOT NULL
   ) STRICT;
   `,
+  `
+  CREATE TABLE games (
+    id TEXT PRIMARY KEY,
+    code TEXT NOT NULL UNIQUE,
+    created_at INTEGER NOT NULL,
+    region_id TEXT NOT NULL REFERENCES regions (id),
+    edits TEXT NOT NULL
+  ) STRICT;
+
+  CREATE TABLE game_events (
+    game_id TEXT NOT NULL REFERENCES games (id) ON DELETE CASCADE,
+    seq INTEGER NOT NULL,
+    at INTEGER NOT NULL,
+    event TEXT NOT NULL,
+    PRIMARY KEY (game_id, seq)
+  ) STRICT, WITHOUT ROWID;
+
+  CREATE TABLE game_actions (
+    game_id TEXT NOT NULL REFERENCES games (id) ON DELETE CASCADE,
+    player TEXT NOT NULL,
+    id TEXT NOT NULL,
+    error TEXT,
+    PRIMARY KEY (game_id, player, id)
+  ) STRICT, WITHOUT ROWID;
+
+  CREATE TABLE game_keys (
+    key_hash TEXT PRIMARY KEY,
+    game_id TEXT NOT NULL REFERENCES games (id) ON DELETE CASCADE,
+    player TEXT NOT NULL
+  ) STRICT;
+
+  CREATE TABLE positions (
+    game_id TEXT NOT NULL REFERENCES games (id) ON DELETE CASCADE,
+    player TEXT NOT NULL,
+    at INTEGER NOT NULL,
+    data TEXT NOT NULL,
+    PRIMARY KEY (game_id, player)
+  ) STRICT, WITHOUT ROWID;
+  `,
 ];
 
 export function openDb(path: string): Db {
   const db = new Database(path);
   db.pragma('journal_mode = WAL');
   db.pragma('foreign_keys = ON');
+  // Gelöschte Standorte sollen auch in der Datei nicht stehen bleiben.
+  db.pragma('secure_delete = ON');
   const version = db.pragma('user_version', { simple: true }) as number;
   if (version > MIGRATIONS.length) {
     db.close();

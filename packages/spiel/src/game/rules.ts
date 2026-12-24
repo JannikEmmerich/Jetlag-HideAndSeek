@@ -27,7 +27,7 @@ export interface ActionContext {
   /** Sucht unter den Haltestellen, die in dieser Runde mitspielen. */
   station: (id: string) => ChosenStation | undefined;
   /** Gebietsdaten, mit denen die nächste Runde beginnt */
-  nextMap: () => MapVersion;
+  nextMap: MapVersion;
 }
 
 /**
@@ -123,7 +123,7 @@ export function decide(state: GameState, action: Action, context: ActionContext)
       if (!state.players.some((p) => p.team !== null && p.team !== team.id)) {
         throw new RuleError('Es fehlt noch ein Team, das sucht.');
       }
-      return [{ type: 'roundStarted', team: team.id, map: context.nextMap() }];
+      return [{ type: 'roundStarted', team: team.id, map: context.nextMap }];
     }
 
     case 'abortRound':

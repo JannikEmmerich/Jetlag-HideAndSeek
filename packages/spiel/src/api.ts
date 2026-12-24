@@ -1,5 +1,7 @@
 import { z } from 'zod';
 import { adminLevelSchema, idSchema, type AdminCountryConfig, type PlaceReference } from './config.ts';
+import type { GameSize, SizeDefaults } from './game/settings.ts';
+import type { Round, Team } from './game/state.ts';
 import type { Bbox, LonLat, MultiPolygonCoords } from './geo.ts';
 import { areaSchema, regionNameSchema, type Region } from './region.ts';
 
@@ -10,6 +12,13 @@ export interface AppInfo {
   /** Ist dieses Gerät als Host angemeldet? */
   host: boolean;
   mapStyle: string;
+  /** Startwerte je Spielgröße */
+  sizes: SizeDefaults;
+  /**
+   * Adresse des Servers im eigenen Netz, wenn die Seite über „localhost“ geöffnet ist.
+   * Mit „localhost“ im Link kämen Handys nicht ins Spiel.
+   */
+  lanOrigin: string | null;
 }
 
 export interface ExtractInfo {
@@ -87,4 +96,32 @@ export interface RegionSummary {
   stations: number;
   lines: number;
   places: number;
+}
+
+/** Spiel in der Liste des Hosts. Ein Versteck steht hier nie. */
+export interface GameSummary {
+  id: string;
+  code: string;
+  region: string;
+  size: GameSize;
+  testMode: boolean;
+  createdAt: string;
+  players: number;
+  /** null: gerade läuft keine Runde */
+  phase: Round['phase'] | null;
+}
+
+/** Was jemand mit dem Spielcode vor dem Beitritt sieht */
+export interface JoinInfo {
+  code: string;
+  region: string;
+  testMode: boolean;
+  teams: (Team & { members: string[] })[];
+  /** Das Team, das sich gerade versteckt */
+  hidingTeam: string | null;
+}
+
+/** Der persönliche Schlüssel. Wer ihn hat, spielt als diese Person. */
+export interface JoinResult {
+  key: string;
 }

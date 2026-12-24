@@ -1,5 +1,7 @@
+import { randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { mkdir, readFile } from 'node:fs/promises';
+import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import cookie from '@fastify/cookie';
 import fastifyStatic from '@fastify/static';
@@ -8,11 +10,11 @@ import { z } from 'zod';
 import type { SourceSpec } from '@app/import';
 import {
   APP_NAME,
-  describeIssues,
   editsSchema,
   importRequestSchema,
   importStartSchema,
   regionNameSchema,
+  RuleError,
   slug,
   type AppConfig,
   type AppInfo,
@@ -21,10 +23,15 @@ import {
 import { HostAuth } from './auth.ts';
 import type { Db } from './db.ts';
 import type { Env } from './env.ts';
-import { HttpError } from './http-error.ts';
+import { GameHub } from './games/hub.ts';
+import { addHostRoutes, addPlayerRoutes } from './games/routes.ts';
+import { acceptSockets } from './games/sockets.ts';
+import { HttpError, parseInput } from './http-error.ts';
 import { createJob, ImportRunner, listExtracts } from './imports.ts';
+import { addInstallRoutes, lanAddress } from './install.ts';
 import { Nominatim } from './nominatim.ts';
 import { RegionStore } from './regions.ts';
+import { systemTime, type Time } from './time.ts';
 
 export interface AppOptions {
   env: Env;
@@ -35,13 +42,16 @@ export interface AppOptions {
   /** Gebautes Import-Skript */
   scriptFile?: string;
   logger?: boolean;
+  /** Nur Tests geben Uhr und Zufall selbst vor. */
+  time?: Time;
+  random?: (size: number) => Buffer;
 }
 
 const HOST_COOKIE = 'host';
 const MAX_UPLOAD_BYTES = 60 * 1024 * 1024;
 
 export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
-  const { env, config, db } = options;
+  const { env, config, db, time = systemTime, random = randomBytes } = options;
   const extractDir = join(env.dataDir, 'auszuege');
   await mkdir(extractDir, { recursive: true });
 
@@ -53,12 +63,30 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
     // Browser halten Verbindungen auf Vorrat offen. Darauf soll das Beenden nicht warten.
     forceCloseConnections: true,
   });
-  const auth = new HostAuth(db, env.hostPassword);
-  const regions = new RegionStore(db);
+  const auth = new HostAuth(db, env.hostPassword, time.now);
+  const regions = new RegionStore(db, random);
   const imports = new ImportRunner(regions, (message) => app.log.error(message));
   const nominatim = env.nominatimUrl
     ? new Nominatim({ url: env.nominatimUrl, userAgent: env.userAgent, db })
     : null;
+  const hub = new GameHub({
+    db,
+    regions,
+    sizes: config.sizes,
+    time,
+    random,
+    onError: (message) => app.log.error(message),
+  });
+  const closeSockets = acceptSockets({
+    server: app.server,
+    hub,
+    time,
+    onError: (error) => app.log.error(error),
+  });
+  app.addHook('preClose', async () => {
+    hub.close();
+    closeSockets();
+  });
   app.addHook('onClose', () => imports.clear());
 
   await app.register(cookie);
@@ -69,9 +97,12 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   );
 
   const mapOrigin = new URL(env.mapStyle).origin;
-  const csp = [
+  /** Nicht jeder Browser zählt WebSockets zu 'self'. Ein seltsamer Hostname bleibt draußen. */
+  const socketSources = (host = '') =>
+    /^[\w.:[\]-]+$/.test(host) ? ` ws://${host} wss://${host}` : '';
+  const csp = (host?: string) => [
     "default-src 'self'",
-    `connect-src 'self' ${mapOrigin}`,
+    `connect-src 'self' ${mapOrigin}${socketSources(host)}`,
     `img-src 'self' data: blob: ${mapOrigin}`,
     "style-src 'self' 'unsafe-inline'",
     "worker-src 'self' blob:",
@@ -83,7 +114,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
 
   app.addHook('onRequest', async (request, reply) => {
     reply.headers({
-      'Content-Security-Policy': csp,
+      'Content-Security-Policy': csp(request.headers.host),
       'X-Content-Type-Options': 'nosniff',
       // Der Kartenserver muss nicht erfahren, von welcher Adresse die App kommt.
       'Referrer-Policy': 'no-referrer',
@@ -101,6 +132,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
     if (error instanceof HttpError) {
       return reply.code(error.statusCode).send({ message: error.message });
     }
+    if (error instanceof RuleError) return reply.code(409).send({ message: error.message });
     if (error.code === 'FST_ERR_CTP_BODY_TOO_LARGE') {
       return reply.code(413).send({ message: 'Die Datei ist zu groß.' });
     }
@@ -115,17 +147,28 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
 
   const isHost = (request: FastifyRequest) => auth.isValid(request.cookies[HOST_COOKIE]);
 
+  const lanOrigin = (request: FastifyRequest) => {
+    if (!options.webDir || !['localhost', '127.0.0.1', '[::1]'].includes(request.hostname)) {
+      return null;
+    }
+    const address = lanAddress();
+    const { port } = app.server.address() as AddressInfo;
+    return address && `http://${address}:${port}`;
+  };
+
   app.get('/api/info', (request): AppInfo => ({
     name: APP_NAME,
     host: isHost(request),
     mapStyle: env.mapStyle,
+    sizes: config.sizes,
+    lanOrigin: lanOrigin(request),
   }));
 
   app.post('/api/login', async (request, reply) => {
     if (auth.isBlocked(request.ip)) {
       throw new HttpError(429, 'Zu viele Versuche. Warte zehn Minuten.');
     }
-    const { password } = parseBody(z.object({ password: z.string().max(200) }), request.body);
+    const { password } = parseInput(z.object({ password: z.string().max(200) }), request.body);
     const token = auth.login(password, request.ip);
     if (!token) throw new HttpError(401, 'Das Passwort stimmt nicht.');
     reply.setCookie(HOST_COOKIE, token, {
@@ -145,11 +188,15 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
     return { ok: true };
   });
 
+  addPlayerRoutes(app, { hub, regions, time, isHost });
+  addInstallRoutes(app, options.webDir);
+
   // Alles Weitere darf nur der Host.
   await app.register(async (host) => {
     host.addHook('onRequest', async (request) => {
       if (!isHost(request)) throw new HttpError(401, 'Bitte melde dich als Host an.');
     });
+    addHostRoutes(host, hub);
 
     host.get('/api/setup', async (): Promise<SetupInfo> => ({
       modes: config.modes.map(({ id, name, always }) => ({ id, name, always })),
@@ -171,19 +218,19 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
     };
 
     host.get('/api/search', async (request) => {
-      const { q } = parseBody(z.object({ q: z.string().trim().min(2).max(200) }), request.query);
+      const { q } = parseInput(z.object({ q: z.string().trim().min(2).max(200) }), request.query);
       return searchOrFail().search(q);
     });
 
     host.get('/api/outline/:osm', async (request) => {
-      const { osm } = parseBody(z.object({ osm: z.string().regex(/^[NWR]\d{1,18}$/) }), request.params);
+      const { osm } = parseInput(z.object({ osm: z.string().regex(/^[NWR]\d{1,18}$/) }), request.params);
       return searchOrFail().outline(osm);
     });
 
     host.get('/api/import', () => imports.state);
 
     host.post('/api/import', async (request) => {
-      const { request: wanted, source } = parseBody(importStartSchema, request.body);
+      const { request: wanted, source } = parseInput(importStartSchema, request.body);
       let spec: SourceSpec;
       if (source.kind === 'extract') {
         const known = await listExtracts(extractDir);
@@ -204,7 +251,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
     });
 
     host.post('/api/job', async (request, reply) => {
-      const job = createJob(parseBody(importRequestSchema, request.body), config);
+      const job = createJob(parseInput(importRequestSchema, request.body), config);
       return sendFile(reply, `auftrag-${slug(job.name)}.json`, JSON.stringify(job));
     });
 
@@ -249,11 +296,11 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
     });
 
     host.put<{ Params: { id: string } }>('/api/regions/:id/edits', async (request) =>
-      regions.setEdits(request.params.id, parseBody(editsSchema, request.body)),
+      regions.setEdits(request.params.id, parseInput(editsSchema, request.body)),
     );
 
     host.patch<{ Params: { id: string } }>('/api/regions/:id', (request) => {
-      const { name } = parseBody(z.object({ name: regionNameSchema }), request.body);
+      const { name } = parseInput(z.object({ name: regionNameSchema }), request.body);
       return regions.rename(request.params.id, name);
     });
 
@@ -282,12 +329,6 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   });
 
   return app;
-}
-
-function parseBody<T>(schema: z.ZodType<T>, data: unknown): T {
-  const result = schema.safeParse(data);
-  if (result.success) return result.data;
-  throw new HttpError(400, describeIssues(result.error, 3).join('; '));
 }
 
 function sendFile(reply: FastifyReply, name: string, content: string | Buffer) {

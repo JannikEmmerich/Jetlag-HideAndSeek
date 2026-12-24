@@ -44,9 +44,12 @@ export interface Round {
   counted: Stopwatch;
 }
 
-/** Die Gebietsdaten, mit denen gespielt wird. Der Schlüssel ändert sich mit den Daten. */
+/** Die Gebietsdaten, mit denen gespielt wird */
 export interface MapVersion {
-  key: string;
+  /** Kennung der Importdaten, die sich nie ändern */
+  region: string;
+  /** Ändert sich, sobald der Host in der Prüfansicht etwas umstellt. */
+  edits: string;
   name: string;
 }
 

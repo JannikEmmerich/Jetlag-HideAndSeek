@@ -1,6 +1,6 @@
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { promisify } from 'node:util';
-import { gunzip, gzip } from 'node:zlib';
+import { gunzip, gunzipSync, gzip } from 'node:zlib';
 import {
   activeLineIds,
   activePlaces,
@@ -8,6 +8,8 @@ import {
   defaultEdits,
   describeIssues,
   regionSchema,
+  type ChosenStation,
+  type MapVersion,
   type Region,
   type RegionEdits,
   type RegionSummary,
@@ -32,9 +34,11 @@ type StoredInfo = Omit<RegionSummary, 'id' | 'name' | 'createdAt'>;
 
 export class RegionStore {
   private readonly db: Db;
+  private readonly random: (size: number) => Buffer;
 
-  constructor(db: Db) {
+  constructor(db: Db, random: (size: number) => Buffer = randomBytes) {
     this.db = db;
+    this.random = random;
   }
 
   list(): RegionSummary[] {
@@ -61,6 +65,21 @@ export class RegionStore {
     return row.data;
   }
 
+  /** Einstellungen des Hosts, wie sie gerade sind, mit einer Kennung für diesen Stand */
+  snapshot(id: string): { version: MapVersion; edits: RegionEdits } {
+    const { summary, edits } = this.get(id);
+    const hash = createHash('sha256').update(JSON.stringify(edits)).digest('hex');
+    return { version: { region: id, edits: hash.slice(0, 16), name: summary.name }, edits };
+  }
+
+  /** Alle Haltestellen, die mit diesen Einstellungen mitspielen */
+  stations(id: string, edits: RegionEdits): Map<string, ChosenStation> {
+    const region = JSON.parse(gunzipSync(this.packedData(id)).toString('utf8')) as Region;
+    return new Map(
+      activeStations(region, edits).map(({ id, name, position }) => [id, { id, name, position }]),
+    );
+  }
+
   async load(id: string): Promise<Region> {
     const json = await promisify(gunzip)(this.packedData(id));
     return JSON.parse(json.toString('utf8')) as Region;
@@ -69,7 +88,7 @@ export class RegionStore {
   async add(region: Region): Promise<RegionSummary> {
     const { edits = defaultEdits(region), ...data } = region;
     const packed = await promisify(gzip)(JSON.stringify(data));
-    const id = randomBytes(6).toString('hex');
+    const id = this.random(6).toString('hex');
     this.db
       .prepare(
         'INSERT INTO regions (id, name, created_at, data, info, edits) VALUES (?, ?, ?, ?, ?, ?)',
@@ -105,6 +124,15 @@ export class RegionStore {
   }
 
   remove(id: string): void {
+    const game = this.db.prepare('SELECT code FROM games WHERE region_id = ?').get(id) as
+      | { code: string }
+      | undefined;
+    if (game) {
+      throw new HttpError(
+        409,
+        `Dieses Gebiet gehört zum Spiel ${game.code}. Lösche zuerst das Spiel.`,
+      );
+    }
     const { changes } = this.db.prepare('DELETE FROM regions WHERE id = ?').run(id);
     if (changes === 0) throw notFound();
   }

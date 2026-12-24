@@ -34,7 +34,7 @@ const recordings: Recording[] = [];
 const source = new OverpassSource({
   endpoint,
   userAgent,
-  onWait: (seconds) => console.log(`Server ist überlastet, neuer Versuch in ${seconds} s`),
+  onWait: (seconds, problem) => console.log(`${problem}, neuer Versuch in ${seconds} s`),
   fetch: async (url, init) => {
     const response = await fetch(url, init);
     if (!response.ok) return response;
