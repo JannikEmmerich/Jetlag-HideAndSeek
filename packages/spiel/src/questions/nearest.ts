@@ -27,6 +27,7 @@ export interface Found<T> {
 export class Nearest<T> {
   readonly values: T[];
   private readonly root: Node | null;
+  private last: Node | null = null;
 
   /** `linesOf` liefert den Verlauf. Ein einzelner Punkt ist eine Linie mit nur einer Ecke. */
   constructor(values: T[], linesOf: (value: T) => LonLat[][]) {
@@ -45,18 +46,31 @@ export class Nearest<T> {
 
   find(p: Vec3): Found<T> | null {
     if (!this.root) return null;
-    const best = { item: -1, distanceM: Infinity };
+    const best: Best = { end: this.root, distanceM: Infinity };
     search(this.root, p, best);
-    return { value: this.values[best.item], distanceM: best.distanceM };
+    return { value: this.values[best.end.item], distanceM: best.distanceM };
   }
 
   /** `Infinity`, wenn es gar nichts gibt */
   distance(p: Vec3): number {
-    return this.find(p)?.distanceM ?? Infinity;
+    if (!this.root) return Infinity;
+    const best: Best = { end: this.root, distanceM: Infinity };
+    // Beim Zeichnen liegen die Punkte dicht beieinander. Das Stück von eben ist dann meist
+    // wieder das nächste oder nah genug, dass sich fast alle anderen erübrigen.
+    if (this.last) search(this.last, p, best);
+    search(this.root, p, best);
+    this.last = best.end;
+    return best.distanceM;
   }
 }
 
-function search(node: Node, p: Vec3, best: { item: number; distanceM: number }): void {
+interface Best {
+  /** Das nächste Stück bisher */
+  end: Node;
+  distanceM: number;
+}
+
+function search(node: Node, p: Vec3, best: Best): void {
   if (!node.halves) {
     const { points } = node;
     let distanceM = points.length === 1 ? vecDistance(p, points[0]) : Infinity;
@@ -65,7 +79,7 @@ function search(node: Node, p: Vec3, best: { item: number; distanceM: number }):
     }
     if (distanceM < best.distanceM) {
       best.distanceM = distanceM;
-      best.item = node.item;
+      best.end = node;
     }
     return;
   }

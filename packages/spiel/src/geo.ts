@@ -135,6 +135,34 @@ export function bboxesOverlap(a: Bbox, b: Bbox): boolean {
   return a[0] <= b[2] && b[0] <= a[2] && a[1] <= b[3] && b[1] <= a[3];
 }
 
+/** Rechteck um den Teil der Linien, der im Ausschnitt liegt. null: Keine läuft hindurch. */
+export function bboxOfVisible(lines: LonLat[][], view: Bbox): Bbox | null {
+  const bbox = emptyBbox();
+  for (const line of lines) {
+    for (let i = 1; i < line.length; i++) {
+      for (const p of clip(line[i - 1], line[i], view)) extendBbox(bbox, p);
+    }
+  }
+  return bbox[0] <= bbox[2] ? bbox : null;
+}
+
+/** Anfang und Ende des Stücks einer Strecke, das im Ausschnitt liegt */
+function clip(a: LonLat, b: LonLat, view: Bbox): LonLat[] {
+  let from = 0;
+  let to = 1;
+  for (const axis of [0, 1]) {
+    const way = b[axis] - a[axis];
+    const low = view[axis] - a[axis];
+    const high = view[axis + 2] - a[axis];
+    if (way === 0 && (low > 0 || high < 0)) return [];
+    if (way === 0) continue;
+    from = Math.max(from, Math.min(low / way, high / way));
+    to = Math.min(to, Math.max(low / way, high / way));
+  }
+  if (from > to) return [];
+  return [from, to].map((share) => [a[0] + (b[0] - a[0]) * share, a[1] + (b[1] - a[1]) * share]);
+}
+
 /** Vergrößert das Rechteck so, dass alles im Umkreis von `meters` darin liegt. */
 export function expandBbox(bbox: Bbox, meters: number): Bbox {
   const dLat = meters / METERS_PER_DEGREE;

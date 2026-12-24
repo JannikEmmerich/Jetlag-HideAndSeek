@@ -27,7 +27,7 @@ import { MapMarker } from '../../map/marker.tsx';
 import { Outline } from '../../map/outline.tsx';
 import { IconButton } from '../../ui/controls.tsx';
 import { nameOf, teamOf, usePlay } from './play.tsx';
-import { QuestionArea, zoneBox } from './questions/area.tsx';
+import { excludingIn, QuestionArea, zoneBox } from './questions/area.tsx';
 import { useRound, type InRound } from './round-context.ts';
 import type { Selection } from './round.tsx';
 
@@ -49,7 +49,7 @@ interface RoundMapProps {
 export function RoundMap(props: RoundMapProps) {
   const { area, camera, onCamera, view } = props;
   const { info, own } = usePlay();
-  const { chosen } = useRound();
+  const { chosen, exclusionsShown, showExclusions } = useRound();
   const bounds = useMemo(() => bboxOfArea(area), [area]);
   const me = own.position?.position;
   return (
@@ -78,7 +78,7 @@ export function RoundMap(props: RoundMapProps) {
         {chosen && (
           <button
             type="button"
-            className="button button--small"
+            className="map__tool map__tool--text"
             onClick={() => onCamera(zoneBox(chosen.position, view.settings.zoneRadiusM))}
           >
             Zone
@@ -90,6 +90,16 @@ export function RoundMap(props: RoundMapProps) {
           className="map__tool"
           onClick={() => onCamera([...bounds])}
         />
+        {excludingIn(view.round.questions).length > 0 && (
+          <button
+            type="button"
+            className="map__tool map__tool--text"
+            aria-pressed={exclusionsShown}
+            onClick={() => showExclusions(!exclusionsShown)}
+          >
+            Ausschlüsse
+          </button>
+        )}
       </div>
     </MapView>
   );

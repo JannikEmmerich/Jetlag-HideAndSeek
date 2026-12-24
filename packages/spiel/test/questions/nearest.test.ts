@@ -36,6 +36,8 @@ describe('Nächster Ort', () => {
           const found = nearest.find(toVec(p))!;
           expect(found.distanceM).toBe(Math.min(...lines.map(away)));
           expect(away(found.value)).toBe(found.distanceM);
+          // Hier fängt die Suche beim letzten Treffer an, gern auch ganz woanders.
+          expect(nearest.distance(toVec(p))).toBe(found.distanceM);
         }
       }),
     );

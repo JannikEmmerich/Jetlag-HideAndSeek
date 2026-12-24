@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { defaultEdits, placeKey, type RegionEdits, type Topic } from '@app/spiel';
+import { defaultEdits, placeKey, pointInPolygon, type RegionEdits, type Topic } from '@app/spiel';
 import { config } from '../../../tests/helpers/job.ts';
 import { threeStations } from '../../../tests/helpers/game-server.ts';
 import { Board, type KnownQuestion } from '../src/game/board.ts';
@@ -126,6 +126,32 @@ describe('Vorschlag für die Antwort', () => {
     expect(board.hint(ZONE_M, RADAR, null, 'n1')).toBeNull();
     const photo = asked('q1', { kind: 'photo', text: 'Ein Baum' });
     expect(board.hint(ZONE_M, photo, near(ANGER), 'n1')).toBeNull();
+  });
+});
+
+describe('Alle Ausschlüsse zusammen', () => {
+  const tinted = (questions: KnownQuestion[], radiusM = ZONE_M) => {
+    const { area } = board.excludedByAll(radiusM, questions);
+    const inside = (p: [number, number]) => area.some((polygon) => pointInPolygon(p, polygon));
+    return board.info().stations.filter((s) => inside(s.position)).map((s) => s.name);
+  };
+
+  test('getönt ist, wo keine Haltestelle mehr möglich ist', () => {
+    expect(tinted([RADAR])).toEqual(['Bahnhof', 'Friedhof']);
+    // Erst im Umkreis, dann nicht mehr: Das geht nur, wenn die Zone über den Kreis hinausragt.
+    const both = [RADAR, { ...RADAR, id: 'q2', answer: { choice: 'no' } }];
+    expect(tinted(both)).toEqual(['Anger', 'Bahnhof', 'Friedhof']);
+    expect(tinted(both, 1200)).toEqual(['Bahnhof', 'Friedhof']);
+  });
+
+  test('offene Fragen, Fotos und Linien haben keine Fläche', () => {
+    const others = [
+      { ...RADAR, id: 'q2', answer: null },
+      asked('q3', { kind: 'photo', text: 'Ein Baum' }, 'done'),
+      asked('q4', { kind: 'match', line: 'r3/20', variant: 'r200' }, 'yes'),
+    ];
+    expect(board.excludedByAll(ZONE_M, others)).toEqual({ area: [], lines: [] });
+    expect(board.excludedByAll(ZONE_M, [RADAR, ...others])).toEqual(board.excludedByAll(ZONE_M, [RADAR]));
   });
 });
 

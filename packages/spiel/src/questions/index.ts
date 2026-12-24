@@ -1,6 +1,7 @@
 export * from './area.ts';
 export * from './drawing.ts';
 export * from './evaluate.ts';
+export * from './exclusions.ts';
 export * from './narrowing.ts';
 export * from './nearest.ts';
 export * from './topic-schema.ts';

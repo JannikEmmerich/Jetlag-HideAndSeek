@@ -36,14 +36,10 @@ const PRECISION = 1 / 50;
  * gerades Stück, zusammen ergeben sie geschlossene Ringe.
  */
 export function drawArea(margin: Margin, window: Bbox): Drawing {
-  const [west, south, east, north] = window;
-  const at = (x: number, y: number): LonLat => [
-    west + (east - west) * x,
-    south + (north - south) * y,
-  ];
+  const at = placeIn(window);
   const marginAt = (x: number, y: number) => margin(toVec(at(x, y)));
 
-  const { fields, size, fieldM } = findBorder(marginAt, window);
+  const { fields, size, fieldM } = findBorder(marginAt, window, FINEST_M);
   const toleranceM = fieldM * PRECISION;
   const values = new Map<number, number>();
   const valueOf = (x: number, y: number) => {
@@ -106,6 +102,19 @@ export function drawArea(margin: Margin, window: Bbox): Drawing {
 }
 
 /**
+ * Wo der Rand verläuft, nur grob, dafür ohne Lücken und schnell. Jede Stelle des Rands liegt
+ * höchstens `reachM` von einem der Punkte entfernt.
+ */
+export function sketchBorder(margin: Margin, window: Bbox, finestM: number) {
+  const at = placeIn(window);
+  const { fields, size, fieldM } = findBorder((x, y) => margin(toVec(at(x, y))), window, finestM);
+  return {
+    points: fields.map(([x, y]) => at((x + 0.5) / size, (y + 0.5) / size)),
+    reachM: fieldM / 2 + SLACK_M,
+  };
+}
+
+/**
  * Sucht zwischen zwei Ecken die Stelle, an der der Rand liegt, als Anteil am Weg. Meistens
  * ändert sich der Abstand gleichmäßig, dann stimmt schon der erste Versuch. Verlaufen
  * mehrere Ränder dicht nebeneinander, wird der Weg so lange halbiert, bis es passt.
@@ -131,11 +140,22 @@ function findZero(
 /** Punkte im Ausschnitt, beide Koordinaten von 0 bis 1 */
 type Path = [x: number, y: number][];
 
+function placeIn([west, south, east, north]: Bbox) {
+  return (x: number, y: number): LonLat => [
+    west + (east - west) * x,
+    south + (north - south) * y,
+  ];
+}
+
 /** Ecken des Ausschnitts gegen den Uhrzeigersinn. Ihre Nummer ist ihre Stelle am Rand. */
 const CORNERS: Path = [[0, 0], [1, 0], [1, 1], [0, 1]];
 
 /** Felder, durch die der Rand läuft. `fieldM` ist ihre Diagonale. */
-function findBorder(marginAt: (x: number, y: number) => number, [west, south, east, north]: Bbox) {
+function findBorder(
+  marginAt: (x: number, y: number) => number,
+  [west, south, east, north]: Bbox,
+  finestM: number,
+) {
   const degree = (EARTH_RADIUS_M * Math.PI) / 180;
   // Dort, wo der Ausschnitt am breitesten ist.
   const lat = south > 0 ? south : north < 0 ? north : 0;
@@ -145,7 +165,7 @@ function findBorder(marginAt: (x: number, y: number) => number, [west, south, ea
 
   let size = 1;
   let fields: [x: number, y: number][] = [[0, 0]];
-  while (windowM / size > FINEST_M && fields.length < MAX_FIELDS) {
+  while (windowM / size > finestM && fields.length < MAX_FIELDS) {
     size *= 2;
     const finer: typeof fields = [];
     for (const [x, y] of fields) {

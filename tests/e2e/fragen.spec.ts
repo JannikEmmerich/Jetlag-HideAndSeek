@@ -34,6 +34,17 @@ const lastResult = (page: Page) => page.locator('.question-card');
 const historyEntry = (page: Page, number: number) =>
   page.getByRole('listitem').getByRole('button', { name: new RegExp(`^Frage ${number},`) });
 
+/** Anteil der Karte, der rosa getönt ist. Ohne Fläche ist die Testkarte leicht grün. */
+async function tinted(page: Page): Promise<number> {
+  const picture = sharp(await page.locator('.map canvas').screenshot()).removeAlpha().raw();
+  const { data, info } = await picture.toBuffer({ resolveWithObject: true });
+  let count = 0;
+  for (let i = 0; i < data.length; i += 3) {
+    if (data[i] > data[i + 1] + 10 && data[i + 2] > data[i + 1]) count++;
+  }
+  return count / (info.width * info.height);
+}
+
 interface Setup {
   region?: Buffer;
   size?: GameSize;
@@ -198,6 +209,24 @@ test('jede Frageart hält, was die Vorschau verspricht, auch wenn Ben zwischendu
     await expect(onMap(anna, 'Gefragt von hier')).toBeVisible();
     await button(anna, 'Frage 5 ausblenden').click();
     await expect(onMap(anna, 'Gefragt von hier')).toBeHidden();
+    await expect.poll(() => tinted(anna)).toBeLessThan(0.01);
+  });
+
+  await test.step('Alle Ausschlüsse zusammen auf der Karte, für beide Seiten', async () => {
+    for (const page of [anna, ben]) {
+      await button(page, 'Ausschlüsse').click();
+      await expect(page.getByText('Hier ist keine Haltestelle mehr möglich')).toBeVisible();
+      await expect.poll(() => tinted(page)).toBeGreaterThan(0.1);
+    }
+    // Eine einzelne Frage geht vor, danach ist alles wieder da.
+    await historyEntry(anna, 5).click();
+    await button(anna, 'Auf der Karte zeigen').click();
+    await expect(anna.getByText('Frage 5 schließt das aus')).toBeVisible();
+    await expect(button(anna, 'Ausschlüsse')).toHaveAttribute('aria-pressed', 'false');
+    await button(anna, 'Frage 5 ausblenden').click();
+    await expect(anna.getByText('Hier ist keine Haltestelle mehr möglich')).toBeVisible();
+    await button(anna, 'Ausschlüsse ausblenden').click();
+    await expect.poll(() => tinted(anna)).toBeLessThan(0.01);
   });
 
   await test.step('Anna hat nur die Antworten bekommen, nie Haltestelle oder Standort', () => {
