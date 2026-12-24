@@ -4,10 +4,11 @@ import { count, formatNumber } from '../../../lib/format.ts';
 import { fold, matches } from '../../../lib/search.ts';
 import { Choice, LineBadges } from '../../../ui/controls.tsx';
 import { Dialog } from '../../../ui/dialog.tsx';
-import { ActionButton } from '../play.tsx';
+import { ActionButton, teamOf } from '../play.tsx';
 import { useRound } from '../round-context.ts';
 
 const MAX_SHOWN = 100;
+const andList = new Intl.ListFormat('de', { type: 'conjunction' });
 
 type Tab = 'possible' | 'answers' | 'hand';
 
@@ -16,7 +17,7 @@ export function RemainingDialog({ view, onClose }: { view: SeekerView; onClose: 
   const { terrain, overview, showStation } = useRound();
   const [tab, setTab] = useState<Tab>('possible');
   const [query, setQuery] = useState('');
-  const { number, crossedOut } = view.round;
+  const { number, crossedOut, revealed, hidingTeam } = view.round;
   const possible = overview.remaining?.stations;
 
   const groups = useMemo(() => {
@@ -27,7 +28,9 @@ export function RemainingDialog({ view, onClose }: { view: SeekerView; onClose: 
       answers: [],
       hand: [],
     };
+    const gone = new Set(revealed.map((station) => station.id));
     for (const station of terrain.stations.values()) {
+      if (gone.has(station.id)) continue;
       const lines = station.lines.map((id) => terrain.lines.get(id)?.ref ?? '');
       const group = byHand.has(station.id) ? 'hand' : left.has(station.id) ? 'possible' : 'answers';
       sorted[group].push({ station, text: fold(`${station.name} ${lines.join(' ')}`) });
@@ -36,7 +39,7 @@ export function RemainingDialog({ view, onClose }: { view: SeekerView; onClose: 
       group.sort((a, b) => a.station.name.localeCompare(b.station.name, 'de'));
     }
     return sorted;
-  }, [terrain, possible, crossedOut]);
+  }, [terrain, possible, crossedOut, revealed]);
 
   // Die Zahlen gelten für die Suche. So ist zu sehen, wo die gesuchte Haltestelle steckt.
   const hitsIn = (group: Tab) =>
@@ -64,6 +67,12 @@ export function RemainingDialog({ view, onClose }: { view: SeekerView; onClose: 
         ]}
         onChange={setTab}
       />
+      {revealed.length > 0 && (
+        <p className="muted">
+          {teamOf(view, hidingTeam)?.name} ist weggezogen von{' '}
+          {andList.format(revealed.map((station) => station.name))}. Dorthin kommt es nicht zurück.
+        </p>
+      )}
       <input
         className="input"
         type="search"

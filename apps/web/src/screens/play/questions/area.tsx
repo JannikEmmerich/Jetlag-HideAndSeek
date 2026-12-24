@@ -8,14 +8,15 @@ import {
   type Drawing,
   type LonLat,
   type Question,
+  type SeekerView,
   type Topic,
 } from '@app/spiel';
 import { collection, feature, point, polygons, useLayers } from '../../../map/layers.ts';
-import { DARK, label, labelPaint, MAGENTA } from '../../../map/look.ts';
+import { DARK, label, labelPaint, LIME, MAGENTA } from '../../../map/look.ts';
 import { useMap } from '../../../map/map-view.tsx';
 import { MapMarker } from '../../../map/marker.tsx';
 import { IconButton } from '../../../ui/controls.tsx';
-import { known, useRound, type InRound } from '../round-context.ts';
+import { excludedIn, known, useRound, type InRound } from '../round-context.ts';
 import { useBoard } from '../use-board.ts';
 import { useHint } from './use-hint.ts';
 import { choiceText } from './wording.ts';
@@ -28,9 +29,12 @@ export function hasArea(topic: Topic): boolean {
   return topic.kind !== 'photo' && topic.kind !== 'free' && !('line' in topic);
 }
 
-/** Fragen, deren Antwort eine Fläche ausschließt */
+/** Fragen, deren Antwort eine Fläche ausschließt. Nach einem Umzug zählen die alten nicht mehr. */
 export function excludingIn(questions: Question[]): Question[] {
-  return questions.filter(({ topic, answer }) => hasArea(topic) && answer && 'choice' in answer);
+  return questions.filter(
+    ({ topic, answer, outdated }) =>
+      hasArea(topic) && !outdated && answer && 'choice' in answer,
+  );
 }
 
 interface AreaProps {
@@ -164,6 +168,47 @@ function Shown({ view, bounds, onCamera, question }: AreaProps & { question: Que
         </span>
       </MapMarker>
     </>
+  );
+}
+
+/**
+ * In der Endphase bleibt das versteckte Team an einem Ort. Die Karte zeigt, wo er nach allen
+ * Antworten seit dem Beginn der Endphase noch liegen kann.
+ */
+export function EndgameArea({ view }: { view: SeekerView }) {
+  const { shownQuestion, exclusionsShown } = useRound();
+  const { questions } = view.round;
+  const drawing = useBoard('endgameArea', [
+    view.settings.zoneRadiusM,
+    questions.map(known),
+    excludedIn(view),
+  ]);
+  const area = useMemo(() => shapeOf(drawing), [drawing]);
+  useLayers(
+    'endphase',
+    area,
+    [
+      {
+        id: 'endphase-flaeche',
+        type: 'fill',
+        filter: ['==', ['get', 'part'], 'area'],
+        paint: { 'fill-color': LIME, 'fill-opacity': 0.5, 'fill-antialias': false },
+      },
+      {
+        id: 'endphase-rand',
+        type: 'line',
+        filter: ['==', ['get', 'part'], 'border'],
+        paint: { 'line-color': DARK, 'line-width': 2.5 },
+      },
+    ],
+    'haltestellen',
+  );
+  if (!drawing || shownQuestion || exclusionsShown) return null;
+  return (
+    <div className="map__legend map__legend--text">
+      <span className="map__swatch map__swatch--endgame" aria-hidden="true" />
+      <span role="status">Hier passen alle Antworten aus der Endphase</span>
+    </div>
   );
 }
 

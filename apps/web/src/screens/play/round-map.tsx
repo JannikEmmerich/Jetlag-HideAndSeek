@@ -27,7 +27,7 @@ import { MapMarker } from '../../map/marker.tsx';
 import { Outline } from '../../map/outline.tsx';
 import { IconButton } from '../../ui/controls.tsx';
 import { nameOf, teamOf, usePlay } from './play.tsx';
-import { excludingIn, QuestionArea, zoneBox } from './questions/area.tsx';
+import { EndgameArea, excludingIn, QuestionArea, zoneBox } from './questions/area.tsx';
 import { useRound, type InRound } from './round-context.ts';
 import type { Selection } from './round.tsx';
 
@@ -57,6 +57,7 @@ export function RoundMap(props: RoundMapProps) {
       <Outline area={area} />
       <QuestionArea view={view} bounds={bounds} onCamera={onCamera} />
       <Zones {...props} />
+      {view.role === 'seeker' && view.round.phase === 'endgame' && <EndgameArea view={view} />}
       <OwnAccuracy />
       <Stations {...props} />
       <People view={view} />
@@ -162,20 +163,21 @@ function Stations({ view, selection, onSelect }: RoundMapProps) {
   const selected = selection && 'station' in selection ? selection.station : null;
   const possible = overview.remaining?.stations;
   const crossedOut = view.role === 'seeker' ? view.round.crossedOut : null;
+  const { revealed } = view.round;
   const points = useMemo(() => {
     const left = possible && new Set(possible);
     const byHand = new Set(crossedOut);
     const stateOf = ({ id }: ActiveStation): LayerState => {
       if (id === selected || id === chosen?.id) return 'focus';
       if (byHand.has(id)) return 'off';
-      return left?.has(id) === false ? 'dim' : 'on';
+      return left?.has(id) === false || revealed.some((s) => s.id === id) ? 'dim' : 'on';
     };
     return collection(
       [...terrain.stations.values()].map((s) =>
         point(s.position, { id: s.id, name: s.name, state: stateOf(s) }),
       ),
     );
-  }, [terrain, possible, crossedOut, chosen, selected]);
+  }, [terrain, possible, crossedOut, revealed, chosen, selected]);
 
   useLayers('haltestellen', points, [
     {

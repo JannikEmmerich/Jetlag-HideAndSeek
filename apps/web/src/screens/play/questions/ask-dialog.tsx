@@ -15,7 +15,7 @@ import { Button, Loading, Notice, NumberField, TextField } from '../../../ui/con
 import { Dialog } from '../../../ui/dialog.tsx';
 import { PlaceCheck } from '../own-place.tsx';
 import { usePlay } from '../play.tsx';
-import { known, useRound } from '../round-context.ts';
+import { excludedIn, known, useRound } from '../round-context.ts';
 import { OLD_POSITION_MS } from '../round-map.tsx';
 import { useBoard } from '../use-board.ts';
 import { hasArea } from './area.tsx';
@@ -343,7 +343,13 @@ function Confirm({
   };
   const preview = useBoard(
     'preview',
-    asked && [settings.zoneRadiusM, asked, round.questions.map(known), round.crossedOut],
+    asked && [
+      settings.zoneRadiusM,
+      asked,
+      round.questions.map(known),
+      excludedIn(view),
+      round.phase === 'endgame',
+    ],
   );
   const placeCounts = hasArea(topic);
   const nothing = topic.kind !== 'photo' && topic.kind !== 'free' && preview?.answers.length === 0;

@@ -338,6 +338,67 @@ describe('Antworten', () => {
   });
 });
 
+describe('„Gefunden“ und Flüche', () => {
+  beforeEach(async () => {
+    await startRound();
+    const cem = await server.connect(keys.cem);
+    expect(await cem.choose('n1')).toBeNull();
+    await cem.close();
+    await server.pass(30 * MINUTE);
+  });
+
+  test('„Gefunden“ zählt ab dem Antippen, auch wenn es erst viel später ankommt', async () => {
+    const storage = new Storage();
+    const ben = phone(keys.ben, storage);
+    await online(ben);
+    zone.enter();
+    void ben.do({ type: 'claimFound', round: 1 });
+    expect(ben.getSnapshot().unsentClaim).toBe(true);
+    await offline(ben);
+    ben.close();
+
+    const reloaded = phone(keys.ben, storage);
+    expect(reloaded.getSnapshot().unsentClaim).toBe(true);
+    // Noch einmal tippen ändert daran nichts.
+    await server.pass(3 * MINUTE);
+    void reloaded.do({ type: 'claimFound', round: 1 });
+    await server.pass(4 * MINUTE);
+    zone.leave();
+    await until(() => expect(roundOf(reloaded).claim).toMatchObject({ side: 'seeker' }));
+    const [{ from, to }] = roundOf(reloaded).counted;
+    expect(from).toBe(30 * MINUTE);
+    expect(to).toBeGreaterThanOrEqual(30 * MINUTE);
+    expect(to).toBeLessThan(31 * MINUTE);
+    await until(() => expect(reloaded.getSnapshot().unsentClaim).toBe(false));
+  });
+
+  test('mehrere Flüche kommen alle an, auch der mit Foto', async () => {
+    const photo = `data:image/jpeg;base64,${(await cameraPhoto([8.01, 49.01])).toString('base64')}`;
+    const storage = new Storage();
+    const cem = phone(keys.cem, storage);
+    await online(cem);
+    zone.enter();
+    const curse = { type: 'sendCurse', round: 1, minutes: null } as const;
+    void cem.do({ ...curse, text: 'Rückwärts gehen' });
+    void cem.do({ ...curse, text: 'So einen Turm bauen', photo });
+    void cem.do({ ...curse, text: 'Nur flüstern', minutes: 10 });
+    const texts = ['Rückwärts gehen', 'So einen Turm bauen', 'Nur flüstern'];
+    expect(cem.getSnapshot().unsentCurses).toEqual(texts);
+    await offline(cem);
+    cem.close();
+
+    const reloaded = phone(keys.cem, storage);
+    expect(reloaded.getSnapshot().unsentCurses).toEqual(texts);
+    zone.leave();
+    await until(() => expect(reloaded.getSnapshot().unsentCurses).toEqual([]));
+    const { curses } = roundOf(reloaded);
+    expect(curses.map((c) => c.text).sort()).toEqual([...texts].sort());
+    expect(curses.map((c) => c.photo !== null)).toEqual(
+      curses.map((c) => c.text === 'So einen Turm bauen'),
+    );
+  });
+});
+
 describe('Standorte', () => {
   const here = (lon: number): Position => ({
     at: time.now(),

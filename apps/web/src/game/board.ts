@@ -2,8 +2,10 @@ import {
   activeCourses,
   activeLineIds,
   activePlaces,
+  bboxOf,
   bboxOfArea,
   choicesOf,
+  closeTo,
   cluesOf,
   distance,
   drawArea,
@@ -12,8 +14,10 @@ import {
   evaluate,
   everythingBut,
   expandBbox,
+  lowestMargin,
   metersOutside,
   Narrowing,
+  Nearest,
   QUESTION_KINDS,
   suggest,
   toVec,
@@ -61,7 +65,10 @@ export interface Facts {
 export interface Overview {
   /** Frage → was dazu bekannt ist */
   facts: Record<string, Facts>;
-  /** null: gehört nicht zur eigenen Rolle */
+  /**
+   * `byHand`: So viele Haltestellen passen zu allen Antworten und sind nur von Hand
+   * ausgeschlossen. null: gehört nicht zur eigenen Rolle
+   */
   remaining: (Remaining & { byHand: number }) | null;
 }
 
@@ -115,8 +122,16 @@ export class Board {
     return QUESTION_KINDS.flatMap((kind) => choicesOf(kind, questions, this.world));
   }
 
-  /** `crossedOut`: von Hand ausgeschlossen. null: Die Eingrenzung ist nicht gefragt. */
-  overview(radiusM: number, questions: KnownQuestion[], crossedOut: string[] | null): Overview {
+  /**
+   * `crossedOut`: von Hand ausgeschlossen. null: Die Eingrenzung ist nicht gefragt.
+   * `revealed`: Von dort ist das versteckte Team weggezogen.
+   */
+  overview(
+    radiusM: number,
+    questions: KnownQuestion[],
+    crossedOut: string[] | null,
+    revealed: string[] = [],
+  ): Overview {
     const narrowing = this.narrowingOf(radiusM);
     const facts = questions.map(({ id, topic, at, from }): [string, Facts] => {
       const asked = { topic, at, from };
@@ -125,12 +140,12 @@ export class Board {
       return [id, { own, answers, places: this.placesOf(asked, answers) }];
     });
     const clues = cluesOf(questions);
-    const remaining = crossedOut && narrowing.remaining(clues, crossedOut);
+    const byHand = new Set(crossedOut);
     return {
       facts: Object.fromEntries(facts),
-      remaining: remaining && {
-        ...remaining,
-        byHand: narrowing.remaining(clues).stations.length - remaining.stations.length,
+      remaining: crossedOut && {
+        ...narrowing.remaining(clues, [...revealed, ...crossedOut]),
+        byHand: narrowing.remaining(clues, revealed).stations.filter((id) => byHand.has(id)).length,
       },
     };
   }
@@ -140,14 +155,35 @@ export class Board {
     return this.narrowingOf(radiusM).against(cluesOf(questions), station);
   }
 
+  /** `excluded`: aufgedeckt oder von Hand ausgeschlossen */
   preview(
     radiusM: number,
     asked: Asked,
     questions: KnownQuestion[],
-    crossedOut: string[],
+    excluded: string[],
+    endgame: boolean,
   ): Preview & Pick<Facts, 'places'> {
-    const preview = this.narrowingOf(radiusM).preview(asked, cluesOf(questions), crossedOut);
+    const narrowing = this.narrowingOf(radiusM);
+    const preview = narrowing.preview(asked, cluesOf(questions), excluded, endgame);
     return { ...preview, places: this.placesOf(asked, preview.answers) };
+  }
+
+  /**
+   * Wo das versteckte Team in der Endphase noch stehen kann: in einer möglichen Zone und dort,
+   * wo alle Antworten aus der Endphase zugleich stimmen. null: Dazu lässt sich nichts sagen.
+   */
+  endgameArea(radiusM: number, questions: KnownQuestion[], excluded: string[]): Drawing | null {
+    const narrowing = this.narrowingOf(radiusM);
+    const clues = cluesOf(questions);
+    const areas = narrowing.endgameAreas(clues);
+    if (areas.length === 0) return null;
+    const { stations, contradiction } = narrowing.remaining(clues, excluded);
+    if (contradiction || stations.length === 0) return null;
+    const centres = stations.map((id) => this.world.station(id)!.position);
+    const zones = closeTo(new Nearest(centres, (centre) => [[centre]]), radiusM);
+    const margins = [...areas, zones].map((area) => area.margin);
+    const window = expandBbox(bboxOf(centres), 1.1 * radiusM);
+    return drawArea((p) => lowestMargin(margins, p), window);
   }
 
   /** null: Das kann nur ein Mensch beantworten, oder der Standort fehlt. */

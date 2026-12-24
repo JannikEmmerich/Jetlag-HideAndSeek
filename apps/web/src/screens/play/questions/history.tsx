@@ -58,6 +58,8 @@ function Entry({ question, number }: { question: Question; number: number }) {
       <span className="list__name">
         {summaryOf(question, overview.facts[question.id], terrain)}
         {question.corrections.length > 0 && <span className="tag">geändert</span>}
+        {question.endgame && <span className="tag">Endphase</span>}
+        {question.outdated && <span className="tag">vor dem Umzug</span>}
       </span>
       {excluded !== undefined && <small>{effectText(excluded)}</small>}
     </>
@@ -78,13 +80,14 @@ export function QuestionDialog({
   const { terrain, overview, showQuestion } = useRound();
   const [correcting, setCorrecting] = useState(false);
   const now = useServerTime(game, 5_000);
-  const { answer, topic, status, by, closedBy, corrections } = question;
+  const { answer, topic, status, by, closedBy, corrections, outdated } = question;
   const facts = overview.facts[question.id];
   const number = view.round.questions.indexOf(question) + 1;
   const excluded = overview.remaining?.excluded[question.id];
   const cards = cardsText(question, view.role);
   const mayCorrect =
     status === 'answered' &&
+    !outdated &&
     !(answer && 'none' in answer) &&
     (topic.kind !== 'photo' || view.role === 'hider');
   const result = (given: Answer | null) =>
@@ -112,8 +115,16 @@ export function QuestionDialog({
             <dd>{effectText(excluded)}</dd>
           </>
         )}
+        {outdated && (
+          <>
+            <dt>Wirkung</dt>
+            <dd>zählt seit dem Umzug nicht mehr</dd>
+          </>
+        )}
       </dl>
-      {answer && 'photo' in answer && answer.photo && <Photo id={answer.photo} />}
+      {answer && 'photo' in answer && answer.photo && (
+        <Photo id={answer.photo} alt="Foto als Antwort" />
+      )}
       {cards && <p>{cards}</p>}
       {corrections.length > 0 && (
         <div>

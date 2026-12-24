@@ -1,8 +1,8 @@
 import { distance, type SeekerView } from '@app/spiel';
 import { formatDistance } from '../../lib/format.ts';
 import { Button, IconButton, LineBadges } from '../../ui/controls.tsx';
-import { ActionButton, usePlay } from './play.tsx';
-import { known, useRound, type InRound } from './round-context.ts';
+import { ActionButton, teamOf, usePlay } from './play.tsx';
+import { known, revealedIn, useRound, type InRound } from './round-context.ts';
 import type { Selection } from './round.tsx';
 import { useBoard } from './use-board.ts';
 
@@ -22,11 +22,14 @@ export function SelectionCard({
   const position = 'position' in selection ? selection.position : station?.position;
   if (!position) return null;
   const from = own.position?.position;
+  const { phase } = view.round;
+  const wasThere = station !== undefined && revealedIn(view).includes(station.id);
   const mayHide =
     station &&
     station.id !== chosen?.id &&
+    !wasThere &&
     view.role === 'hider' &&
-    (view.round.phase === 'hiding' || view.round.station === null);
+    (phase === 'hiding' || phase === 'moving' || view.round.station === null);
 
   return (
     <div className="selection">
@@ -34,8 +37,17 @@ export function SelectionCard({
         <strong>{station ? station.name : 'Punkt auf der Karte'}</strong>
         {station && <LineBadges lines={station.lines.map((id) => terrain.lines.get(id)!)} />}
         {from && <small>{formatDistance(distance(from, position))} von dir entfernt</small>}
-        {station && view.role === 'seeker' && (
-          <WhyExcluded key={station.id} view={view} station={station.id} />
+        {wasThere ? (
+          <small>
+            {view.role === 'hider'
+              ? 'Von hier seid ihr weggezogen'
+              : `Von hier ist ${teamOf(view, view.round.hidingTeam)?.name} weggezogen`}
+          </small>
+        ) : (
+          station &&
+          view.role === 'seeker' && (
+            <WhyExcluded key={station.id} view={view} station={station.id} />
+          )
         )}
       </div>
       <IconButton icon="close" label="Auswahl schließen" onClick={onClose} />
@@ -52,7 +64,9 @@ export function SelectionCard({
             Hier verstecken
           </Button>
         )}
-        {station && view.role === 'seeker' && <CrossOut view={view} station={station.id} />}
+        {station && !wasThere && view.role === 'seeker' && (
+          <CrossOut view={view} station={station.id} />
+        )}
         <Button
           onClick={() => {
             own.setByHand(position);

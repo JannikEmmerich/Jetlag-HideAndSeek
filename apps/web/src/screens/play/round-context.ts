@@ -68,6 +68,16 @@ export const NO_TERRAIN: Terrain = {
 
 export const NO_OVERVIEW: Overview = { facts: {}, remaining: null };
 
+/** Haltestellen, von denen das versteckte Team weggezogen ist */
+export function revealedIn({ round }: InRound): string[] {
+  return round.revealed.map((station) => station.id);
+}
+
+/** Haltestellen, die auch ohne eine Antwort nicht mehr infrage kommen */
+export function excludedIn(view: SeekerView): string[] {
+  return [...revealedIn(view), ...view.round.crossedOut];
+}
+
 /** Der Teil einer Frage, mit dem das Spielbrett rechnet */
 export function known(question: Question): KnownQuestion {
   const { id, topic, at, from, answer, endgame, outdated } = question;
