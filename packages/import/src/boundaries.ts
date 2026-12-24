@@ -2,6 +2,7 @@ import { difference, type Geom } from 'polyclip-ts';
 import {
   areaTester,
   bboxOf,
+  compareNames,
   inBbox,
   multiPolygonAreaM2,
   pointInPolygon,
@@ -18,7 +19,6 @@ import {
 } from '@app/spiel';
 import type { AreaIndex } from './area.ts';
 import type { RawBoundary } from './source.ts';
-import { compareNames } from './transit.ts';
 
 /**
  * Baut Verwaltungsgrenzen aus ihren Teilstücken zusammen und legt mehrere Ebenen

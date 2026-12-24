@@ -10,6 +10,7 @@ import { afterAll, beforeAll, expect, test } from 'vitest';
 import { regionSchema } from '@app/spiel';
 import { centreJob, EXTRACT } from '../../../tests/helpers/job.ts';
 import { answerFromRecording } from '../../../tests/helpers/overpass-recording.ts';
+import { writePbf } from '../../../tests/helpers/pbf-writer.ts';
 
 /** Das Skript, wie es jemand auf dem eigenen Rechner aufruft. */
 
@@ -64,6 +65,28 @@ test('mit Overpass, eigener Adresse und eigenem User-Agent', async () => {
   expect([...agents]).toEqual(['mein-import/1.0']);
   const region = regionSchema.parse(JSON.parse(readFileSync(join(directory, 'overpass.json'), 'utf8')));
   expect(region.stations).toHaveLength(38);
+});
+
+test('sagt, wie viele Haltestellen zu prüfen sind', async () => {
+  // Zwei verschiedene Haltestellen 40 m nebeneinander, die dritte liegt weiter weg.
+  const stop = (id: number, lon: number, name: string) => ({ id, lon, lat: 49, tags: { name } });
+  // Erst ab tausend Knoten im Feld gilt der Auszug dort als vollständig.
+  const filler = Array.from({ length: 1000 }, (_, i) => ({ id: 100 + i, lon: 8.39 + i / 1e5, lat: 49.001 }));
+  const pbf = writePbf({
+    nodes: [stop(1, 8.4, 'Rathaus'), stop(2, 8.40055, 'Museum'), stop(3, 8.41, 'Bahnhof'), ...filler],
+    relations: [
+      {
+        id: 1,
+        members: [1, 2, 3].map((ref) => ({ type: 'n' as const, ref, role: 'stop' })),
+        tags: { type: 'route', route: 'bus', ref: '1' },
+      },
+    ],
+  });
+  writeFileSync(join(directory, 'klein.osm.pbf'), pbf);
+  const { code, out, err } = await run('auftrag.json', '--auszug', 'klein.osm.pbf');
+  expect([code, err]).toEqual([0, '']);
+  expect(out).toContain('Fertig: 3 Haltestellen, 1 Linien');
+  expect(out).toContain('- Eine Haltestelle solltest du in der App prüfen.');
 });
 
 test.each([

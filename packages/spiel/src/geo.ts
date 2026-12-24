@@ -279,6 +279,59 @@ export function circlePolygon(center: LonLat, radiusM: number, steps = 48): Poly
   return [ring];
 }
 
+/** Mittelpunkt einer Handvoll Punkte, die nah beieinanderliegen */
+export function meanOf(points: LonLat[]): LonLat {
+  const sum = points.reduce((s, p) => [s[0] + p[0], s[1] + p[1]], [0, 0]);
+  return [sum[0] / points.length, sum[1] / points.length];
+}
+
+/** Abstand der beiden Punkte, die am weitesten auseinanderliegen */
+export function extentM(points: LonLat[]): number {
+  let extent = 0;
+  points.forEach((a, i) => {
+    for (let k = i + 1; k < points.length; k++) extent = Math.max(extent, distance(a, points[k]));
+  });
+  return extent;
+}
+
+/**
+ * Teilt Punkte überall dort in Gruppen, wo mehr als `gapM` Meter dazwischenliegen.
+ * Ohne Angabe teilt es genau einmal, an der größten Lücke. Zurück kommen Platznummern.
+ */
+export function splitAtGaps(points: LonLat[], gapM?: number): number[][] {
+  if (points.length === 0) return [];
+  // Kleinster Spannbaum nach Prim: Er überbrückt jede Lücke an ihrer schmalsten Stelle.
+  const links: { from: number; to: number; meters: number }[] = [];
+  const nearest = points.map((p) => ({ from: 0, meters: distance(points[0], p) }));
+  const open = new Set(points.keys());
+  open.delete(0);
+  while (open.size > 0) {
+    const to = [...open].reduce((a, b) => (nearest[b].meters < nearest[a].meters ? b : a));
+    open.delete(to);
+    links.push({ ...nearest[to], to });
+    for (const i of open) {
+      const meters = distance(points[to], points[i]);
+      if (meters < nearest[i].meters) nearest[i] = { from: to, meters };
+    }
+  }
+  const widest = links.reduce<(typeof links)[0] | null>(
+    (a, b) => (a && a.meters >= b.meters ? a : b),
+    null,
+  );
+  const groupOf = points.map((_, i) => i);
+  for (const link of links) {
+    const cut = gapM === undefined ? link === widest : link.meters > gapM;
+    if (!cut) groupOf[link.to] = groupOf[link.from];
+  }
+  const groups = new Map<number, number[]>();
+  groupOf.forEach((group, i) => {
+    const same = groups.get(group);
+    if (same) same.push(i);
+    else groups.set(group, [i]);
+  });
+  return [...groups.values()];
+}
+
 /** Rundet auf 6 Nachkommastellen, das sind höchstens 11 cm. */
 export function roundLonLat([lon, lat]: LonLat): LonLat {
   return [Math.round(lon * 1e6) / 1e6, Math.round(lat * 1e6) / 1e6];

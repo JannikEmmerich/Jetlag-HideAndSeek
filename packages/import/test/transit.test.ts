@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest';
+import { UNNAMED_STATION } from '@app/spiel';
 import { centreJob, rectangle } from '../../../tests/helpers/job.ts';
 import { at, group, route, stop, transit } from '../../../tests/helpers/raw.ts';
 import {
@@ -24,6 +25,8 @@ describe('Namen vergleichen', () => {
     ['Tullastraße/Alter Schlachthof', 'Tullastraße / Alter Schlachthof'],
     ['Untertürkheim, Bahnsteig 6', 'Untertürkheim'],
     ['ZOB Steig 2', 'ZOB [Bstg. 11a]'],
+    ['Rutesheim Rathaus Pos.1', 'Rutesheim Rathaus (Pos. 3)'],
+    ['ZOB Haltepunkt 12', 'ZOB Haltepunkt 3'],
   ])('%s = %s', (a, b) => {
     expect(comparableName(a)).toBe(comparableName(b));
   });
@@ -33,16 +36,30 @@ describe('Namen vergleichen', () => {
     ['Karlsruhe West', 'Westbahnhof'],
     ['Straße 1', 'Straße 2'],
     ['Am Steig', 'Am'],
+    ['Alte Steige', 'Alte'],
+    ['An der Steige', 'An der'],
   ])('%s ≠ %s', (a, b) => {
     expect(comparableName(a)).not.toBe(comparableName(b));
   });
 
-  test.each(['Gleis 24', 'Steig B', '3', 'Bstg. 2', 'Gleise 1-2', '101a', '', undefined])(
-    '„%s“ ist kein Name einer Haltestelle',
-    (name) => {
-      expect(comparableName(name)).toBeNull();
-    },
-  );
+  test.each([
+    'Gleis 24',
+    'Steig B',
+    '3',
+    'Bstg. 2',
+    'Gleise 1-2',
+    'Bahnsteige 2 und 3',
+    'Pos. 2',
+    '101a',
+    '',
+    undefined,
+  ])('„%s“ ist kein Name einer Haltestelle', (name) => {
+    expect(comparableName(name)).toBeNull();
+  });
+
+  test.each(['Steige', 'Haltepunkt', 'Undine'])('„%s“ ist einer', (name) => {
+    expect(comparableName(name)).toBe(name.toLowerCase());
+  });
 
   test('ein Zusatz ohne Rest davor bleibt stehen', () => {
     expect(comparableName('(Betriebshof)')).toBe('betriebshof');
@@ -66,6 +83,13 @@ describe('Name der Haltestelle', () => {
     expect(stationName([], named('Gleis 1', undefined))).toBeNull();
     expect(stationName(['ZOB'], named('ZOB Steig 1', 'ZOB Steig 2'))).toBe('ZOB');
     expect(stationName([], named('ZOB (Steig 1)'))).toBe('ZOB');
+    expect(stationName([], named('Alte Steige', 'Alte Steige'))).toBe('Alte Steige');
+  });
+
+  test('bei Gleichstand gewinnt der ausgeschriebene', () => {
+    expect(stationName([], named('A.-Dosenbach-Str.', 'August-Dosenbach-Straße'))).toBe(
+      'August-Dosenbach-Straße',
+    );
   });
 
   test('verschiedene Zusätze fallen weg, ein einheitlicher bleibt', () => {
@@ -98,6 +122,43 @@ describe('Zusammenfassen', () => {
     expect(stations[0]).toMatchObject({ id: 'r77', name: 'Hauptbahnhof' });
   });
 
+  test('was in einer stop_area weit abseits liegt, gehört nicht dazu', () => {
+    // So steht es wirklich in OSM: „Zizenhausen“ enthält einen Halt von Krauchenwies.
+    const raw = transit({
+      stops: [
+        stop('n1', at(-3000), 'Krauchenwies'),
+        stop('n2', at(-2960), 'Krauchenwies'),
+        stop('n3', at(500), 'Zizenhausen'),
+        stop('w4', at(530)),
+      ],
+      routes: [route(1, ['n1', 'n3', 'w4*']), route(2, ['n2'])],
+      stopAreas: [group(77, ['n1', 'n3', 'w4'], { name: 'Zizenhausen' })],
+    });
+    const { lines, stations } = build(raw);
+    expect(stations.map((s) => [s.id, s.name, s.stops.map((p) => p.id)])).toEqual([
+      ['n1', 'Krauchenwies', ['n1', 'n2']],
+      ['r77', 'Zizenhausen', ['w4', 'n3']],
+    ]);
+    expect(lines[0].variants[0].stations).toEqual(['n1', 'r77']);
+  });
+
+  test('der Name bleibt bei dem Teil, zu dem er passt, auch wenn der kleiner ist', () => {
+    const raw = transit({
+      stops: [
+        stop('n1', at(0), 'Dorf'),
+        stop('n2', at(900), 'Wald'),
+        stop('n3', at(940), 'Wiese'),
+      ],
+      routes: [route(1, ['n1', 'n2', 'n3'])],
+      stopAreas: [group(77, ['n1', 'n2', 'n3'], { name: 'Dorf' })],
+    });
+    expect(build(raw).stations.map((s) => [s.id, s.name])).toEqual([
+      ['r77', 'Dorf'],
+      ['n2', 'Wald'],
+      ['n3', 'Wiese'],
+    ]);
+  });
+
   test('ein Halt außerhalb der stop_area kommt über ihren Namen dazu', () => {
     const raw = transit({
       stops: [stop('n1', at(0), 'Gleis 1'), stop('n2', at(80), 'Marktplatz')],
@@ -124,17 +185,98 @@ describe('Zusammenfassen', () => {
     ]);
   });
 
-  test('weit weg von allem bleibt er für sich, mit Hinweis', () => {
+  test('ganz nah darf es auch die Haltestelle einer anderen Linie sein', () => {
+    const near = (metres: number) =>
+      stationsOf(
+        transit({
+          stops: [stop('n1', at(0), 'Anger'), stop('w3', at(metres), '1')],
+          routes: [route(1, ['n1']), route(2, ['w3*'], { ref: '2' })],
+        }),
+      );
+    expect(near(45)).toEqual([['Anger', ['w3', 'n1']]]);
+    expect(near(60)).toEqual([
+      ['Anger', ['n1']],
+      ['Haltestelle ohne Namen', ['w3']],
+    ]);
+  });
+
+  test('namenlose Halte nebeneinander sind eine Haltestelle', () => {
+    const raw = transit({
+      stops: [stop('n1', at(0)), stop('n2', at(20)), stop('n3', at(200))],
+      routes: [route(1, ['n1', 'n3']), route(2, ['n2'])],
+    });
+    expect(stationsOf(raw)).toEqual([
+      ['Haltestelle ohne Namen', ['n1', 'n2']],
+      ['Haltestelle ohne Namen', ['n3']],
+    ]);
+  });
+
+  test('ein namenloses Paar verbindet keine zwei benannten Haltestellen', () => {
+    const raw = transit({
+      stops: [
+        stop('n1', at(0), 'Links'),
+        stop('n2', at(200), 'Rechts'),
+        stop('w3', at(60)),
+        stop('w4', at(140)),
+      ],
+      routes: [route(1, ['n1', 'w3*', 'w4*', 'n2'])],
+      stopAreas: [group(77, ['w3', 'w4'])],
+    });
+    expect(stationsOf(raw).map(([name]) => name)).toEqual(['Links', 'Rechts']);
+  });
+
+  test('weit weg von allem bleibt er für sich', () => {
     const raw = transit({
       stops: [stop('n1', at(0), 'Anger'), stop('w3', at(300))],
       routes: [route(1, ['n1', 'w3*'])],
     });
-    const { stations, notes } = build(raw);
-    expect(stations.map((s) => s.name)).toEqual(['Anger', 'Haltestelle ohne Namen']);
-    expect(notes[0]).toEqual({
-      kind: 'warning',
-      text: expect.stringContaining('Eine Haltestelle hat in OSM keinen Namen'),
-    });
+    expect(stationsOf(raw).map(([name]) => name)).toEqual(['Anger', UNNAMED_STATION]);
+  });
+
+  test('ein Tippfehler zwischen Halt und Bahnsteig derselben Fahrt', () => {
+    const typo = (metres: number, routes = [route(1, ['n1', 'w2*'])]) =>
+      stationsOf(
+        transit({
+          stops: [stop('n1', at(0), 'Gewerbegebiet'), stop('w2', at(metres), 'Gewerbegbiet')],
+          routes,
+        }),
+      ).length;
+    expect(typo(12)).toBe(1);
+    expect(typo(20)).toBe(2);
+    // Fährt keine Fahrt über beide, könnten es zwei Haltestellen sein.
+    expect(typo(12, [route(1, ['n1']), route(2, ['w2*'])])).toBe(2);
+  });
+
+  test('derselbe Name, einmal mit und einmal ohne Ort', () => {
+    const pair = (metres: number, other: string) =>
+      stationsOf(
+        transit({
+          stops: [stop('n1', at(0), 'Werderstraße'), stop('n2', at(metres), other)],
+          routes: [route(1, ['n1']), route(2, ['n2'])],
+        }),
+      );
+    expect(pair(70, 'Sinsheim, Werderstraße')).toEqual([['Sinsheim, Werderstraße', ['n1', 'n2']]]);
+    expect(pair(90, 'Sinsheim, Werderstraße')).toHaveLength(2);
+    expect(pair(70, 'Sinsheim, Werkstraße')).toHaveLength(2);
+  });
+
+  test('ein Bahnsteig mit anderem Namen als die Haltestelle behält ihn', () => {
+    const { stations } = build(
+      transit({
+        stops: [
+          stop('n1', at(0), 'Europaplatz (U)'),
+          stop('n2', at(100), ' Kaiserstraße '),
+          stop('w3', at(20), 'Gleis 1'),
+        ],
+        routes: [route(1, ['n1', 'n2', 'w3*'])],
+        stopAreas: [group(77, ['n1', 'n2', 'w3'], { name: 'Europaplatz' })],
+      }),
+    );
+    expect(stations[0].stops.map((p) => [p.id, p.name])).toEqual([
+      ['w3', undefined],
+      ['n1', undefined],
+      ['n2', 'Kaiserstraße'],
+    ]);
   });
 
   test('Haltestellen außerhalb des Gebiets fallen weg', () => {
@@ -147,14 +289,12 @@ describe('Zusammenfassen', () => {
     expect(lines[0].variants[0].stations).toEqual(['n1']);
   });
 
-  test('dicht beieinander mit verschiedenen Namen: ein Hinweis, keine Automatik', () => {
+  test('dicht beieinander mit verschiedenen Namen: Das entscheidet der Host', () => {
     const raw = transit({
       stops: [stop('n1', at(0), 'Stadtwerke'), stop('n2', at(50), 'Stadwerke')],
       routes: [route(1, ['n1', 'n2'])],
     });
-    const { stations, notes } = build(raw);
-    expect(stations).toHaveLength(2);
-    expect(notes[0].text).toContain('Stadtwerke / Stadwerke');
+    expect(build(raw).stations).toHaveLength(2);
   });
 });
 

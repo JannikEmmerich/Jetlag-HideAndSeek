@@ -1,6 +1,7 @@
 import {
   bboxCenter,
   bboxesOverlap,
+  compareNames,
   EARTH_RADIUS_M,
   expandBbox,
   extendBbox,
@@ -19,7 +20,7 @@ import {
 import { AreaIndex, densify } from './area.ts';
 import type { OsmSource, RawPlace } from './source.ts';
 import { matchesFilter } from './tagfilter.ts';
-import { byOsmId, comparableName, compareNames } from './transit.ts';
+import { byOsmId, comparableName } from './transit.ts';
 import { UnionFind } from './union-find.ts';
 
 /**

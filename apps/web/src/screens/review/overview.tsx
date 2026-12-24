@@ -3,30 +3,58 @@ import {
   activeLineIds,
   activePlaces,
   activeStations,
-  type Region,
-  type RegionEdits,
   type RegionSummary,
+  type StationProblem,
 } from '@app/spiel';
 import { api } from '../../lib/api.ts';
-import { describeSource, formatDate, formatKm, formatNumber } from '../../lib/format.ts';
+import { count, describeSource, formatDate, formatKm, formatNumber } from '../../lib/format.ts';
 import { navigate } from '../../lib/router.tsx';
 import { useAction } from '../../lib/use-async.ts';
 import { Button, Field, Notice } from '../../ui/controls.tsx';
+import type { ReviewProps } from './state.ts';
 
-interface OverviewProps {
-  region: Region;
-  edits: RegionEdits;
+interface OverviewProps extends Pick<ReviewProps, 'region' | 'edits' | 'go'> {
   summary: RegionSummary;
   onSummary: (summary: RegionSummary) => void;
+  problems: StationProblem[];
 }
 
-export function Overview({ region, edits, summary, onSummary }: OverviewProps) {
+/** Hinweise aus älteren Importen. Heute prüft die Ansicht selbst, was davon noch stimmt. */
+const OUTDATED_NOTES =
+  /„Haltestelle ohne Namen“|^Sehr ausgedehnte Haltestellen|^Weniger als \d+ m auseinander/;
+
+function describeProblems(problems: StationProblem[]): string {
+  const of = (kind: StationProblem['kind']) => problems.filter((p) => p.kind === kind).length;
+  const parts = [
+    of('wide') > 0 && count(of('wide'), 'sehr ausgedehnte', 'sehr ausgedehnte'),
+    of('unnamed') > 0 && `${formatNumber(of('unnamed'))} ohne Namen`,
+    of('close') > 0 && count(of('close'), 'Paar dicht beieinander', 'Paare dicht beieinander'),
+  ].filter(Boolean);
+  return parts.length > 1 ? `${parts.slice(0, -1).join(', ')} und ${parts.at(-1)}` : `${parts[0]}`;
+}
+
+export function Overview({ region, edits, summary, onSummary, problems, go }: OverviewProps) {
+  const notes = region.notes.filter((note) => !OUTDATED_NOTES.test(note.text));
   return (
     <div className="stack stack--wide">
       <p>
         Schau die Daten vor dem Spiel durch und schalte aus, was nicht stimmt. Tippe dafür auf die
         Karte oder geh die Listen durch.
       </p>
+      {problems.length > 0 && (
+        <section className="stack">
+          <h2>Haltestellen prüfen</h2>
+          <p>
+            Schau dir diese Haltestellen an: {describeProblems(problems)}. Meist steckt ein Fehler
+            in OpenStreetMap dahinter. Du kannst sie umbenennen, zusammenlegen oder aufteilen.
+          </p>
+          <div className="actions">
+            <Button variant="main" onClick={() => go({ tab: 'stations', check: true })}>
+              Haltestellen prüfen
+            </Button>
+          </div>
+        </section>
+      )}
       <dl className="facts">
         <dt>Haltestellen</dt>
         <dd>{formatNumber(activeStations(region, edits).length)}</dd>
@@ -41,10 +69,10 @@ export function Overview({ region, edits, summary, onSummary }: OverviewProps) {
         <dt>Importiert</dt>
         <dd>{formatDate(region.createdAt)}</dd>
       </dl>
-      {region.notes.length > 0 && (
+      {notes.length > 0 && (
         <section className="stack">
           <h2>Hinweise vom Import</h2>
-          {region.notes.map((note, i) => (
+          {notes.map((note, i) => (
             <Notice key={i} kind={note.kind}>
               {note.text}
             </Notice>

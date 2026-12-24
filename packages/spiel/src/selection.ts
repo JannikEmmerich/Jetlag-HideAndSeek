@@ -8,6 +8,7 @@ import type {
   Region,
   RegionEdits,
 } from './region.ts';
+import { editedTransit } from './stations.ts';
 
 /** Wendet die Einstellungen des Hosts auf die Importdaten an. */
 
@@ -67,7 +68,7 @@ export function activeStations(
   const lines = activeLineIds(region, edits);
   const removed = new Set(edits.stationsOff);
   const result: ActiveStation[] = [];
-  for (const station of region.stations) {
+  for (const station of editedTransit(region, edits).stations) {
     if (!includeRemoved && removed.has(station.id)) continue;
     let sumLon = 0;
     let sumLat = 0;

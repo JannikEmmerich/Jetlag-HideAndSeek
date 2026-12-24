@@ -1,5 +1,5 @@
 import { useEffect, useMemo } from 'react';
-import type { ExpressionSpecification, MapMouseEvent, SymbolLayerSpecification } from 'maplibre-gl';
+import type { MapMouseEvent } from 'maplibre-gl';
 import {
   placeKey,
   polygonAreaM2,
@@ -8,60 +8,43 @@ import {
   type MultiPolygonCoords,
   type Region,
   type RegionEdits,
+  type Station,
 } from '@app/spiel';
 import { collection, feature, nearestFeature, point, polygons, useLayers } from '../../map/layers.ts';
+import {
+  byState,
+  DARK,
+  GREY,
+  label,
+  labelPaint,
+  LIME,
+  MAGENTA,
+  PETROL,
+  radius,
+  type LayerState,
+} from '../../map/look.ts';
 import { isAlive, useMap } from '../../map/map-view.tsx';
 import type { View } from './state.ts';
 
 /** Zeichnet Haltestellen, Linien, Orte und Grenzen passend zur Ansicht im Bedienfeld. */
 
-const DARK = '#0d1f1d';
-const PETROL = '#0b5c58';
-const LIME = '#c8f24a';
-const MAGENTA = '#a3126f';
-const GREY = '#7a8785';
 /** Unterscheidbare Töne für benachbarte Flächen */
 const AREA_COLOURS = ['#0b5c58', '#a3126f', '#5a6b00', '#2f5fa8', '#8a4b14', '#5b3f9e'];
-
-type State = 'on' | 'off' | 'dim' | 'focus';
-
-const byState = (on: number | string, off: number | string, dim: number | string, focus: number | string) =>
-  ['match', ['get', 'state'], 'on', on, 'off', off, 'dim', dim, focus] as ExpressionSpecification;
-
-/** Radius, der mit der Vergrößerung wächst */
-const radius = (factor: number): ExpressionSpecification => [
-  'interpolate',
-  ['linear'],
-  ['zoom'],
-  9,
-  byState(2 * factor, 2 * factor, 1.5 * factor, 6),
-  12,
-  byState(4 * factor, 3.5 * factor, 2.5 * factor, 9),
-  16,
-  byState(10 * factor, 8 * factor, 6 * factor, 13),
-];
-
-const label: SymbolLayerSpecification['layout'] = {
-  'text-field': ['get', 'name'],
-  'text-size': 13,
-  'text-offset': [0, 1.1],
-  'text-anchor': 'top',
-  'text-optional': true,
-  'text-max-width': 9,
-};
-
-const labelPaint = { 'text-color': DARK, 'text-halo-color': '#ffffff', 'text-halo-width': 2 };
 
 interface RegionLayersProps {
   region: Region;
   edits: RegionEdits;
   stations: ActiveStation[];
   view: View;
+  /** Nur diese Haltestellen hervorheben, die anderen treten zurück */
+  highlight?: Set<string>;
   onPick: (view: View) => void;
 }
 
-export function RegionLayers({ region, edits, stations, view, onPick }: RegionLayersProps) {
+export function RegionLayers({ region, edits, stations, view, highlight, onPick }: RegionLayersProps) {
   const map = useMap();
+  // Beim Aufteilen zeichnet <SplitLayers> die Halte, ein Tipp auf die Karte gehört dann ihr.
+  const splitting = view.tab === 'stations' && view.action === 'split';
   const line = view.tab === 'lines' ? region.lines.find((l) => l.id === view.id) : undefined;
   const stationId = view.tab === 'stations' ? view.id : undefined;
   const background = view.tab === 'places' || view.tab === 'borders';
@@ -110,8 +93,8 @@ export function RegionLayers({ region, edits, stations, view, onPick }: RegionLa
         .filter((c) => c.type === view.type)
         .flatMap((c) => {
           const key = placeKey(c);
-          const state: State = key === view.key ? 'focus' : off.has(key) ? 'off' : 'on';
-          const part = (coordinates: LonLat[][], own: State) =>
+          const state: LayerState = key === view.key ? 'focus' : off.has(key) ? 'off' : 'on';
+          const part = (coordinates: LonLat[][], own: LayerState) =>
             coordinates.length > 0
               ? [feature({ type: 'MultiLineString', coordinates }, { state: own })]
               : [];
@@ -133,7 +116,7 @@ export function RegionLayers({ region, edits, stations, view, onPick }: RegionLa
         .map((p) => {
           const key = placeKey(p);
           const plays = !off.has(key) && (p.inside || edits.placesOutside);
-          const state: State = key === view.key ? 'focus' : plays ? 'on' : 'off';
+          const state: LayerState = key === view.key ? 'focus' : plays ? 'on' : 'off';
           return point([p.lon, p.lat], { key, type: p.type, name: p.name ?? '', state });
         }),
     );
@@ -142,32 +125,36 @@ export function RegionLayers({ region, edits, stations, view, onPick }: RegionLa
   const stops = useMemo(() => {
     const centre = stationId ? positions.get(stationId) : undefined;
     const station = region.stations.find((s) => s.id === stationId);
-    if (!centre || !station || station.stops.length < 2) return collection([]);
+    if (splitting || !centre || !station || station.stops.length < 2) return collection([]);
     return collection(
       station.stops.flatMap(({ lon, lat }) => [
         feature({ type: 'LineString', coordinates: [centre, [lon, lat]] }),
         point([lon, lat]),
       ]),
     );
-  }, [region, stationId, positions]);
+  }, [region, stationId, positions, splitting]);
 
   const stationPoints = useMemo(() => {
     const off = new Set(edits.stationsOff);
     const onLine = line && new Set(line.variants.flatMap((v) => v.stations));
     return collection(
-      stations.map((s) => {
-        const state: State =
+      stations.flatMap((s) => {
+        if (splitting && s.id === stationId) return [];
+        const state: LayerState =
           s.id === stationId
             ? 'focus'
             : off.has(s.id)
               ? 'off'
-              : background || (onLine && !onLine.has(s.id))
+              : background ||
+                  splitting ||
+                  (onLine && !onLine.has(s.id)) ||
+                  (highlight && !highlight.has(s.id))
                 ? 'dim'
                 : 'on';
-        return point(s.position, { id: s.id, name: s.name, state });
+        return [point(s.position, { id: s.id, name: s.name, state })];
       }),
     );
-  }, [stations, edits.stationsOff, stationId, line, background]);
+  }, [stations, edits.stationsOff, stationId, line, background, highlight, splitting]);
 
   useLayers('grenzen', areas, [
     {
@@ -266,6 +253,7 @@ export function RegionLayers({ region, edits, stations, view, onPick }: RegionLa
   ]);
 
   useEffect(() => {
+    if (splitting) return;
     const layers = view.tab === 'places' ? ['orte'] : view.tab === 'borders' ? [] : ['haltestellen'];
     const pick = (event: MapMouseEvent) => {
       const hit = nearestFeature(map, event.point, layers);
@@ -283,7 +271,74 @@ export function RegionLayers({ region, edits, stations, view, onPick }: RegionLa
       map.off('click', pick);
       map.off('mousemove', hover);
     };
-  }, [map, view.tab, onPick]);
+  }, [map, view.tab, onPick, splitting]);
+  return null;
+}
+
+/** Die Halte einer Haltestelle beim Aufteilen. Ein Tipp hakt sie an oder ab. */
+export function SplitLayers({
+  stops,
+  picked,
+  onToggle,
+}: {
+  stops: Station['stops'];
+  picked: string[];
+  onToggle: (stop: string) => void;
+}) {
+  const map = useMap();
+  const data = useMemo(
+    () =>
+      collection(
+        stops.map((stop, i) =>
+          point([stop.lon, stop.lat], {
+            id: stop.id,
+            number: String(i + 1),
+            picked: picked.includes(stop.id),
+          }),
+        ),
+      ),
+    [stops, picked],
+  );
+  useLayers('aufteilen', data, [
+    {
+      id: 'aufteilen',
+      type: 'circle',
+      layout: { 'circle-sort-key': ['case', ['get', 'picked'], 1, 0] },
+      paint: {
+        'circle-radius': 12,
+        'circle-color': ['case', ['get', 'picked'], MAGENTA, PETROL],
+        'circle-stroke-color': '#ffffff',
+        'circle-stroke-width': 2,
+      },
+    },
+    {
+      id: 'aufteilen-nummer',
+      type: 'symbol',
+      layout: {
+        'text-field': ['get', 'number'],
+        'text-size': 12,
+        'text-allow-overlap': true,
+        'text-ignore-placement': true,
+      },
+      paint: { 'text-color': '#ffffff' },
+    },
+  ]);
+  useEffect(() => {
+    const toggle = (event: MapMouseEvent) => {
+      const hit = nearestFeature(map, event.point, ['aufteilen']);
+      if (hit) onToggle(String(hit.id));
+    };
+    const hover = (event: MapMouseEvent) => {
+      map.getCanvas().style.cursor = nearestFeature(map, event.point, ['aufteilen'], 6) ? 'pointer' : '';
+    };
+    map.on('click', toggle);
+    map.on('mousemove', hover);
+    return () => {
+      if (!isAlive(map)) return;
+      map.off('click', toggle);
+      map.off('mousemove', hover);
+    };
+  }, [map, onToggle]);
   return null;
 }
 

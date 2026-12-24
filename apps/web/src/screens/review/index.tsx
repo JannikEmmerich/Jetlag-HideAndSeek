@@ -3,7 +3,10 @@ import {
   activeStations,
   bboxOf,
   bboxOfArea,
+  editedTransit,
   placeKey,
+  positionOf,
+  stationProblems,
   type ActiveStation,
   type Bbox,
   type Region,
@@ -21,9 +24,9 @@ import { BorderDetail, BorderList } from './borders.tsx';
 import { LineDetail, LineList, stationsOfLine } from './lines.tsx';
 import { Overview } from './overview.tsx';
 import { PlaceDetail, PlaceList, PlaceTypeList } from './places.tsx';
-import { RegionLayers } from './region-layers.tsx';
+import { RegionLayers, SplitLayers } from './region-layers.tsx';
 import { StationDetail, StationList } from './stations.tsx';
-import { useEdits, type SaveState, type View } from './state.ts';
+import { useEdits, type GoOptions, type SaveState, type View } from './state.ts';
 
 const TABS: { id: View['tab']; name: string }[] = [
   { id: 'overview', name: 'Überblick' },
@@ -65,37 +68,92 @@ interface ReviewScreenProps {
 
 function Review({ summary: initialSummary, initialEdits, region, mapStyle }: ReviewScreenProps) {
   const [summary, setSummary] = useState(initialSummary);
-  const { edits, update, state, retry } = useEdits(summary.id, initialEdits, setSummary);
+  const { edits, update, replace, state, retry } = useEdits(summary.id, initialEdits, setSummary);
   const [view, setView] = useState<View>({ tab: 'overview' });
   const [camera, setCamera] = useState<Bbox | null>(null);
+  const [picked, setPicked] = useState<string[]>([]);
+  const [mergeWith, setMergeWith] = useState<string | null>(null);
   const body = useRef<HTMLDivElement>(null);
   const scrolls = useRef(new Map<string, number>());
 
-  const stations = useMemo(() => activeStations(region, edits, true), [region, edits]);
-  const lines = useMemo(() => new Map(region.lines.map((l) => [l.id, l])), [region]);
+  // Alle Ansichten zeigen Haltestellen und Linien so, wie der Host sie nachgebessert hat.
+  const { stationNames, stopsMoved } = edits;
+  const shown = useMemo(
+    () => ({ ...region, ...editedTransit(region, { stationNames, stopsMoved }) }),
+    [region, stationNames, stopsMoved],
+  );
+  const stations = useMemo(() => activeStations(shown, edits, true), [shown, edits]);
+  const problems = useMemo(() => stationProblems(region, edits), [region, edits]);
+  const lines = useMemo(() => new Map(shown.lines.map((l) => [l.id, l])), [shown]);
   const bounds = useMemo(() => bboxOfArea(region.area), [region]);
 
   const viewKey = JSON.stringify(view);
   const go = useCallback(
-    (next: View, options: { fly?: boolean } = {}) => {
+    (next: View, { fly, bbox }: GoOptions = {}) => {
       if (body.current) scrolls.current.set(viewKey, body.current.scrollTop);
+      if (next.tab !== 'stations' || next.action !== 'merge') setMergeWith(null);
       setView(next);
-      if (options.fly) setCamera(targetOf(next, region, stations));
+      const target = bbox ?? (fly ? targetOf(next, shown, stations) : null);
+      if (target) setCamera(target);
     },
-    [viewKey, region, stations],
+    [viewKey, shown, stations],
+  );
+  const pick = useCallback(
+    (next: View) => {
+      if (view.tab !== 'stations' || next.tab !== 'stations') return go(next);
+      if (view.action === 'merge') {
+        if (next.id !== view.id) setMergeWith(next.id ?? null);
+      } else go({ ...next, check: view.check });
+    },
+    [view, go],
+  );
+  const toggle = useCallback(
+    (stop: string) =>
+      setPicked((stops) => (stops.includes(stop) ? stops.filter((s) => s !== stop) : [...stops, stop])),
+    [],
+  );
+  const splitting =
+    view.tab === 'stations' && view.action === 'split'
+      ? shown.stations.find((s) => s.id === view.id)
+      : undefined;
+  const highlight = useMemo(
+    () =>
+      view.tab === 'stations' && view.check && !view.action
+        ? new Set(problems.flatMap((p) => (p.kind === 'close' ? [p.station, p.other] : [p.station])))
+        : undefined,
+    [view, problems],
   );
   // Zurück in der Liste geht es dort weiter, wo man war.
   useLayoutEffect(() => {
     body.current?.scrollTo(0, scrolls.current.get(viewKey) ?? 0);
   }, [viewKey]);
 
-  const common = { region, edits, update, view, go };
+  const common = { region: shown, edits, update, view, go };
+  const editing = {
+    imported: region,
+    replace,
+    stations,
+    lines,
+    problems,
+    picked,
+    setPicked,
+    mergeWith,
+    setMergeWith,
+  };
   return (
     <Split
       map={
         <MapView styleUrl={mapStyle} bounds={bounds}>
           <Outline area={region.area} />
-          <RegionLayers region={region} edits={edits} stations={stations} view={view} onPick={go} />
+          <RegionLayers
+            region={shown}
+            edits={edits}
+            stations={stations}
+            view={view}
+            highlight={highlight}
+            onPick={pick}
+          />
+          {splitting && <SplitLayers stops={splitting.stops} picked={picked} onToggle={toggle} />}
           <FlyTo bbox={camera} />
         </MapView>
       }
@@ -120,14 +178,14 @@ function Review({ summary: initialSummary, initialEdits, region, mapStyle }: Rev
       </div>
       <div className="panel__body" role="tabpanel" ref={body}>
         {view.tab === 'overview' && (
-          <Overview region={region} edits={edits} summary={summary} onSummary={setSummary} />
+          <Overview {...common} summary={summary} onSummary={setSummary} problems={problems} />
         )}
         {view.tab === 'stations' && (
           <>
             <Keep hidden={Boolean(view.id)}>
-              <StationList {...common} stations={stations} lines={lines} />
+              <StationList {...common} {...editing} view={view} />
             </Keep>
-            {view.id && <StationDetail {...common} id={view.id} stations={stations} lines={lines} />}
+            {view.id && <StationDetail {...common} {...editing} view={view} id={view.id} />}
           </>
         )}
         {view.tab === 'lines' && (
@@ -179,8 +237,8 @@ function SaveStatus({ state, onRetry }: { state: SaveState; onRetry: () => void 
 /** Kartenausschnitt, in dem der ausgewählte Eintrag gut zu sehen ist */
 function targetOf(view: View, region: Region, stations: ActiveStation[]): Bbox | null {
   if (view.tab === 'stations') {
-    const station = stations.find((s) => s.id === view.id);
-    return station ? bboxOf([station.position]) : null;
+    const station = region.stations.find((s) => s.id === view.id);
+    return station ? bboxOf(station.stops.map(positionOf)) : null;
   }
   if (view.tab === 'lines') {
     const line = region.lines.find((l) => l.id === view.id);
