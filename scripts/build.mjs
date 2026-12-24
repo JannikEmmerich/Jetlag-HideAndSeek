@@ -1,7 +1,8 @@
 // Baut Server, Import-Skript und Oberfläche.
 //   node scripts/build.mjs           alles
 //   node scripts/build.mjs server    nur Server und Import-Skript
-import { rm } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { readdir, readFile, rm } from 'node:fs/promises';
 import { build } from 'esbuild';
 
 const only = process.argv[2];
@@ -47,6 +48,25 @@ async function buildServer() {
 async function buildWeb() {
   const vite = await import('vite');
   await vite.build({ root: 'apps/web', logLevel: 'warn' });
+
+  // Der Service Worker muss wissen, welche Dateien er für das Funkloch aufhebt.
+  const dist = 'apps/web/dist';
+  const files = ['icon.svg', ...(await readdir(`${dist}/assets`)).map((name) => `assets/${name}`)];
+  const version = createHash('sha256');
+  for (const file of ['index.html', ...files]) version.update(await readFile(`${dist}/${file}`));
+  await build({
+    entryPoints: ['apps/web/worker/sw.ts'],
+    outfile: `${dist}/sw.js`,
+    bundle: true,
+    format: 'iife',
+    target: 'es2022',
+    minify: true,
+    logLevel: 'warning',
+    define: {
+      APP_FILES: JSON.stringify(files.map((file) => `/${file}`)),
+      APP_VERSION: JSON.stringify(version.digest('hex').slice(0, 12)),
+    },
+  });
 }
 
 await Promise.all([

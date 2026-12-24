@@ -4,11 +4,14 @@ import {
   Map as MapLibreMap,
   NavigationControl,
   setWorkerUrl,
+  type ErrorEvent,
+  type OverscaledTileID,
   type StyleSpecification,
 } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import { OSM_ATTRIBUTION, type Bbox } from '@app/spiel';
+import { loadStyle } from './style.ts';
 
 // MapLibre sucht seinen Worker sonst neben der gebündelten Datei und findet ihn nicht.
 setWorkerUrl(workerUrl);
@@ -20,7 +23,8 @@ const BLANK_STYLE: StyleSpecification = {
   layers: [{ id: 'leer', type: 'background', paint: { 'background-color': '#dfe8e5' } }],
 };
 
-const STYLE_TIMEOUT_MS = 10_000;
+/** So oft versucht die Karte nachzuladen, was im Funkloch gefehlt hat. */
+const RETRY_MS = 15_000;
 
 const GERMAN = {
   'Map.Title': 'Karte',
@@ -28,29 +32,6 @@ const GERMAN = {
   'NavigationControl.ZoomOut': 'Weiter weg',
   'AttributionControl.ToggleAttribution': 'Quellenangabe ein- und ausblenden',
 };
-
-async function loadStyle(url: string): Promise<StyleSpecification | null> {
-  try {
-    const response = await fetch(url, { signal: AbortSignal.timeout(STYLE_TIMEOUT_MS) });
-    if (!response.ok) return null;
-    const style = (await response.json()) as StyleSpecification;
-    for (const layer of style.layers) {
-      if (layer.type === 'symbol' && layer.layout?.['text-field']) {
-        layer.layout['text-field'] = germanNames(layer.layout['text-field']);
-      }
-    }
-    return style;
-  } catch {
-    return null;
-  }
-}
-
-/** Der Kartenstil bevorzugt englische Namen, wir deutsche. Sonst gilt der Name vor Ort. */
-function germanNames<T>(expression: T): T {
-  if (!Array.isArray(expression)) return expression;
-  if (expression[0] === 'get' && expression[1] === 'name_en') return ['get', 'name:de'] as T;
-  return expression.map(germanNames) as T;
-}
 
 const MapContext = createContext<MapLibreMap | null>(null);
 const removedMaps = new WeakSet<MapLibreMap>();
@@ -99,60 +80,72 @@ export function MapView({ styleUrl, bounds, children }: MapViewProps) {
   const container = useRef<HTMLDivElement>(null);
   const firstBounds = useRef(bounds);
   const [map, setMap] = useState<MapLibreMap | null>(null);
-  const [problem, setProblem] = useState<string | null>(null);
+  const [unsupported, setUnsupported] = useState(false);
+  /** undefined: lädt noch, null: nicht erreichbar */
+  const [style, setStyle] = useState<StyleSpecification | null>();
 
   useEffect(() => {
     let current = true;
-    let instance: MapLibreMap | undefined;
-    void loadStyle(styleUrl).then((style) => {
-      if (!current || !container.current) return;
-      setProblem(
-        style ? null : 'Die Hintergrundkarte ist nicht erreichbar. Alles andere funktioniert.',
-      );
-      try {
-        instance = new MapLibreMap({
-          container: container.current,
-          style: style ?? BLANK_STYLE,
-          bounds: firstBounds.current,
-          fitBoundsOptions: { padding: 24 },
-          maxZoom: 19,
-          attributionControl: false,
-          dragRotate: false,
-          pitchWithRotate: false,
-          touchPitch: false,
-          locale: GERMAN,
-        });
-      } catch (error) {
-        console.error(error);
-        setProblem('Dieser Browser kann keine Karte zeichnen. Aktualisiere ihn oder nimm einen anderen.');
-        return;
-      }
-      const created = instance;
-      created.touchZoomRotate.disableRotation();
-      created.keyboard.disableRotation();
-      // Die Quellenangabe bleibt immer ausgeklappt, so verlangen es die Lizenzen.
-      created.addControl(
-        new AttributionControl({
-          compact: false,
-          customAttribution: style ? undefined : OSM_ATTRIBUTION,
-        }),
-        'bottom-right',
-      );
-      created.addControl(new NavigationControl({ showCompass: false }), 'top-right');
-      created.once('style.load', () => {
-        if (current) setMap(created);
-      });
-    });
+    let timer: number | undefined;
+    const load = async () => {
+      const loaded = await loadStyle(styleUrl);
+      if (!current) return;
+      setStyle(loaded);
+      if (!loaded) timer = window.setTimeout(load, RETRY_MS);
+    };
+    void load();
     return () => {
       current = false;
-      setMap(null);
-      if (instance) {
-        removedMaps.add(instance);
-        instance.remove();
-      }
+      window.clearTimeout(timer);
     };
   }, [styleUrl]);
 
+  useEffect(() => {
+    if (style === undefined || !container.current) return;
+    let created: MapLibreMap;
+    try {
+      created = new MapLibreMap({
+        container: container.current,
+        style: style ?? BLANK_STYLE,
+        bounds: firstBounds.current,
+        fitBoundsOptions: { padding: 24 },
+        maxZoom: 19,
+        attributionControl: false,
+        dragRotate: false,
+        pitchWithRotate: false,
+        touchPitch: false,
+        locale: GERMAN,
+      });
+    } catch (error) {
+      console.error(error);
+      setUnsupported(true);
+      return;
+    }
+    created.touchZoomRotate.disableRotation();
+    created.keyboard.disableRotation();
+    // Die Quellenangabe bleibt immer ausgeklappt, so verlangen es die Lizenzen.
+    created.addControl(
+      new AttributionControl({
+        compact: false,
+        customAttribution: style ? undefined : OSM_ATTRIBUTION,
+      }),
+      'bottom-right',
+    );
+    created.addControl(new NavigationControl({ showCompass: false }), 'top-right');
+    created.once('style.load', () => setMap(created));
+    const stopRetrying = retryTiles(created);
+    return () => {
+      setMap(null);
+      stopRetrying();
+      firstBounds.current = created.getBounds().toArray().flat() as Bbox;
+      removedMaps.add(created);
+      created.remove();
+    };
+  }, [style]);
+
+  const problem = unsupported
+    ? 'Dieser Browser kann keine Karte zeichnen. Aktualisiere ihn oder nimm einen anderen.'
+    : style === null && 'Die Hintergrundkarte ist nicht erreichbar. Alles andere funktioniert.';
   return (
     <div className="map">
       <div ref={container} className="map__canvas" />
@@ -164,4 +157,22 @@ export function MapView({ styleUrl, bounds, children }: MapViewProps) {
       )}
     </div>
   );
+}
+
+/** Holt Kacheln nach, die im Funkloch nicht ankamen. MapLibre selbst lässt die Lücken stehen. */
+function retryTiles(map: MapLibreMap): () => void {
+  let missing: { source: string; tile: { x: number; y: number; z: number } }[] = [];
+  map.on('error', (event: ErrorEvent & { sourceId?: string; tile?: { tileID: OverscaledTileID } }) => {
+    const { sourceId, tile } = event;
+    if (sourceId && tile) missing.push({ source: sourceId, tile: tile.tileID.canonical });
+    else console.error(event.error);
+  });
+  const timer = window.setInterval(() => {
+    const again = missing;
+    missing = [];
+    for (const { source, tile } of again) {
+      if (map.getSource(source)) map.refreshTiles(source, [tile]);
+    }
+  }, RETRY_MS);
+  return () => window.clearInterval(timer);
 }

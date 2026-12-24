@@ -1,7 +1,7 @@
 // Prüft die Typen in allen Teilen des Projekts gleichzeitig.
 import { spawn } from 'node:child_process';
 
-const projects = ['packages/spiel', 'packages/import', 'apps/server', 'apps/web', 'tests'];
+const projects = ['packages/spiel', 'packages/import', 'apps/server', 'apps/web', 'apps/web/worker', 'tests'];
 const tsc = 'node_modules/typescript/bin/tsc';
 
 const codes = await Promise.all(
