@@ -34,6 +34,9 @@ export interface RoundTools {
   /** Frage, deren Fläche gerade auf der Karte liegt */
   shownQuestion: string | null;
   showQuestion: (id: string | null) => void;
+  /** Liegen gerade alle Ausschlüsse zusammen auf der Karte? */
+  exclusionsShown: boolean;
+  showExclusions: (on: boolean) => void;
 }
 
 export const RoundContext = createContext<RoundTools | null>(null);

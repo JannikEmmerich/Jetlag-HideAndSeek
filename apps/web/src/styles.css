@@ -702,6 +702,7 @@ input[role='switch']:checked::before {
   color: #0d1f1d;
   font-size: 0.95rem;
   font-weight: 600;
+  line-height: 1.25;
 }
 
 .map__swatch {
@@ -1433,6 +1434,20 @@ dialog .list__open:disabled .list__name {
   background: #ffffff;
   box-shadow: 0 0 0 2px rgb(0 0 0 / 12%);
   color: #0d1f1d;
+}
+
+.map__tool--text {
+  min-height: var(--tap);
+  padding: 0 0.9rem;
+  border: 0;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.map__tool[aria-pressed='true'] {
+  background: #a3126f;
+  color: #ffffff;
 }
 
 /* Größe null, damit der Punkt genau auf der Stelle sitzt und nicht samt Name zentriert. */

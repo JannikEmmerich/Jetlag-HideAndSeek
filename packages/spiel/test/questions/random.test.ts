@@ -6,12 +6,16 @@ import {
   bboxOfArea,
   distance,
   drawArea,
+  drawExclusions,
   evaluate,
   expandBbox,
+  inBbox,
   Narrowing,
+  Nearest,
   pointInPolygon,
   suggest,
   toVec,
+  zoneTouches,
   type Asked,
   type LonLat,
   type Topic,
@@ -200,6 +204,36 @@ describe.each(scales)('Maßstab %s', (scale) => {
         }
       }),
       { numRuns: 40 * RUNS },
+    );
+  });
+
+  test('alle Ausschlüsse zusammen lassen genau das frei, was noch möglich ist', async () => {
+    await fc.assert(
+      fc.property(seeds, (seed) => {
+        const random = randomWorld(seed, scale);
+        const { world, dice, zoneM } = random;
+        const window = expandBbox(bboxOfArea(random.region.area), zoneM);
+        const hidden = dice.pick(world.stations);
+        const allowed = Array.from({ length: dice.whole(1, 6) }).flatMap(() => {
+          const evaluation = evaluate(world, ask(random, dice.pick(Object.values(TOPICS))));
+          const answer = suggest(evaluation, dice.near(hidden.position, zoneM), 0, hidden)?.answer;
+          return evaluation.outcomes.find((o) => o.answer === answer)?.area ?? [];
+        });
+        const { area, lines } = drawExclusions(allowed, zoneM, window);
+        const border = new Nearest([lines], (all) => all);
+        const spots = [
+          ...world.stations.map((s) => s.position),
+          ...Array.from({ length: 40 }, () => random.somewhere()),
+          ...Array.from({ length: 20 }, () => dice.near(hidden.position, 2 * zoneM)),
+        ];
+        for (const p of spots.filter((spot) => inBbox(spot, window))) {
+          // Dichter am Rand kann die Zeichnung danebenliegen, siehe oben.
+          if (border.distance(toVec(p)) < zoneM / 2) continue;
+          const possible = allowed.every((one) => zoneTouches(one, toVec(p), zoneM));
+          expect(area.some((polygon) => pointInPolygon(p, polygon))).toBe(!possible);
+        }
+      }),
+      { numRuns: 10 * RUNS },
     );
   });
 });

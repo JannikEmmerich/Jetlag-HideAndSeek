@@ -34,6 +34,7 @@ Bei „Wärmer oder kälter?“ setzt du zuerst einen Startpunkt, gehst mindeste
 
 - **Von Hand ausschließen:** Tippe auf „… von … möglich“ und such nach einem Namen oder einer Linie. Ausschließen kannst du einzelne oder alle Treffer. Unter „Von Hand raus“ holst du sie zurück.
 - **Fläche auf der Karte:** Tippe unter „Fragen“ eine Antwort an und dann auf „Auf der Karte zeigen“. Rosa ist, was sie ausschließt.
+- **Alle Ausschlüsse auf einmal:** Nach der ersten Antwort steht unten auf der Karte der Knopf „Ausschlüsse“. Rosa ist dann alles, wo nach allen Antworten keine Haltestelle mehr möglich ist. Eine einzelne Antwort schließt hier einen Zonenradius weniger aus als in ihrer eigenen Ansicht, denn das versteckte Team kann ja von seiner Haltestelle dorthin gelaufen sein. Graue Haltestellen im freien Teil sind von Hand ausgeschlossen oder durch eine Frage nach einer Linie.
 - **Falsche Antwort:** Wähl beim Antworten absichtlich das Falsche. Passt irgendwann keine Haltestelle mehr, nennt die App die Antwort, die am ehesten falsch ist. Ändern können sie beide Seiten, und alle sehen es.
 - **Ablehnen und Austauschen:** Beide Knöpfe stehen beim versteckten Team unter „Antworten“. Nach dem Austauschen lost die App eine andere Frage derselben Art aus.
 - **Noch einmal dieselbe Frage:** Sie ist in der Liste mit „Schon gefragt“ markiert und bringt beim zweiten Mal zweimal Karten.
@@ -53,7 +54,7 @@ Die Regelseiten nennen nur Meilen, die Kilometer sind gerundete Umrechnungen. Ve
 ## Gut zu wissen
 
 - **Das versteckte Team sieht, von wo ihr fragt,** auch wenn die Suchenden sonst unsichtbar sind. Ohne diesen Ort ließe sich die Frage nicht beantworten.
-- **Welche Haltestellen ausscheiden, rechnet die App genauer, als sie zeichnet.** In Stichproben lag der gezeichnete Rand in Karlsruhe bis zu 70 m daneben, in ganz Baden-Württemberg an verwinkelten Stellen rund 400 m. Auf die Zahl der Haltestellen wirkt sich das nicht aus.
+- **Welche Haltestellen ausscheiden, rechnet die App genauer, als sie zeichnet.** In Stichproben lag der gezeichnete Rand in Karlsruhe bis zu 70 m daneben, in ganz Baden-Württemberg an verwinkelten Stellen rund 400 m. Auf die Zahl der Haltestellen wirkt sich das nicht aus. Bei „Ausschlüsse“ bleibt im Zweifel eher zu viel frei. In 100 ausgedachten Karlsruher Spielständen lagen 27 von 28.100 Haltestellen auf der falschen Seite des Rands, höchstens 255 m weit. In 80 für ganz Baden-Württemberg waren es 260 von 85.280, manche davon mehrere Kilometer. Sicher sind die Punkte: Grau heißt ausgeschlossen.
 - **Fotos** löscht der Server am Ende der Runde. Fragen bleiben gespeichert, auch der Ort, an dem sie gestellt wurden, bis du das Spiel auf der Startseite löschst. Von selbst geht das ab Etappe 4.
 
 ## Wenn etwas nicht klappt

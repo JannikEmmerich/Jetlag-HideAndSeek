@@ -58,7 +58,7 @@ Sei $h$ eine Haltestelle, $r$ der Zonenradius, $d$ die Entfernung auf der Erdkug
 
 $$h \text{ bleibt möglich} \iff Z_h \cap A_i \neq \emptyset \text{ für jedes } i \quad \text{und} \quad Z_h \cap E_1 \cap \dots \cap E_m \neq \emptyset$$
 
-Die Flächen $A_i$ werden nie miteinander geschnitten, auch nicht für die Anzeige. Auf der Karte sind ausgeschlossene Haltestellen grau. Sind höchstens 40 übrig, erscheinen auch deren Zonen. Zu einer Frage zeigt sie nur deren eigene Fläche. Ohne Endphasen-Antworten entfällt die zweite Bedingung.
+Die Flächen $A_i$ werden nie miteinander geschnitten, auch nicht für die Anzeige. Auf der Karte sind ausgeschlossene Haltestellen grau. Sind höchstens 40 übrig, erscheinen auch deren Zonen. Zu einer Frage zeigt sie nur deren eigene Fläche. Auf Knopfdruck zeigt sie alle Ausschlüsse zusammen: jede Stelle $p$, deren Zone $Z_p$ mindestens eine Fläche $A_i$ verfehlt. Auch dabei wird keine Fläche mit einer anderen geschnitten. Ohne Endphasen-Antworten entfällt die zweite Bedingung.
 
 ### 3.2 Die Formeln
 
@@ -91,6 +91,7 @@ Geprüft wird direkt mit Entfernungen, nicht mit gezeichneten Polygonen. Das ist
 - Die richtige Haltestelle scheidet nie aus, auch wenn das versteckte Team bei jeder von zwölf Antworten woanders in seiner Zone steht.
 - Eine Haltestelle bleibt genau dann möglich, wenn ihre Zone die Fläche berührt. Zum Vergleich beantwortet ein zweites, einfaches Verfahren die Frage an 401 Punkten der Zone. Seltene Lagen wie die spitze Ecke einer Zelle sind eigens nachgestellt.
 - Der Antwortvorschlag stimmt an jedem Punkt, und die Vorschau sagt genau voraus, was nach der Antwort übrig bleibt.
+- Zeigt die Karte alle Ausschlüsse zusammen, ist genau das frei, was noch möglich ist. Nur dicht am gezeichneten Rand darf sie danebenliegen.
 
 Dazu kommen alle Fragen nach Orten und Grenzen mit deiner Gebietsdatei für Karlsruhe, an jeder der 281 Haltestellen. Nur die Endphase ist noch nicht nachgerechnet.
 
@@ -307,7 +308,7 @@ Bezeichner im Code auf Englisch, Oberfläche und Anleitungen auf Deutsch.
 
 ### Etappe 3: Fragen und Eingrenzung
 - **Stand:** gebaut am 24.12.2026.
-- **Umfang:** Alle Fragearten, Vorschau, Antwortvorschlag, Verlauf, Korrektur, Ausschluss von Hand, Fotos, abgelaufene Antwortzeit, Wiederholung, Ablehnen und Austauschen.
+- **Umfang:** Alle Fragearten, Vorschau, Antwortvorschlag, Verlauf, Korrektur, Ausschluss von Hand, alle Ausschlüsse zusammen auf der Karte, Fotos, abgelaufene Antwortzeit, Wiederholung, Ablehnen und Austauschen.
 - **Tests:** Jede Frageart mit beiden Antworten und mit Ortswechsel zwischen zwei Antworten. Dazu Zufallstests: Die wahre Haltestelle darf nie ausscheiden. Fotos ohne Metadaten.
 - **Ausprobieren:** Im Testmodus jede Frageart einmal stellen und die Vorschau mit dem Ergebnis vergleichen. Schritt für Schritt steht das in [docs/etappe-3.md](docs/etappe-3.md).
 

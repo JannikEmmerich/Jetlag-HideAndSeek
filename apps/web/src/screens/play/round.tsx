@@ -35,6 +35,7 @@ export default function Round({ view }: { view: InRound }) {
   const [selection, setSelection] = useState<Selection | null>(null);
   const [camera, setCamera] = useState<Bbox | null>(null);
   const [shown, showQuestion] = useState<string | null>(null);
+  const [allShown, setAllShown] = useState(false);
   const wakeLock = useWakeLock();
 
   const data = info.status === 'ready' ? info.data : null;
@@ -71,8 +72,14 @@ export default function Round({ view }: { view: InRound }) {
       flyTo: ([lon, lat]) => setCamera([lon, lat, lon, lat]),
       shownQuestion,
       showQuestion,
+      // Eine einzelne Frage geht vor. Ist sie wieder weg, sind alle Ausschlüsse zurück.
+      exclusionsShown: allShown && !shownQuestion,
+      showExclusions: (on) => {
+        showQuestion(null);
+        setAllShown(on);
+      },
     }),
-    [terrain, overview, chosen, zoneRadiusM, shownQuestion],
+    [terrain, overview, chosen, zoneRadiusM, shownQuestion, allShown],
   );
 
   return (

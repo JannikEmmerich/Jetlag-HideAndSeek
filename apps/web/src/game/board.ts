@@ -7,6 +7,7 @@ import {
   cluesOf,
   distance,
   drawArea,
+  drawExclusions,
   editedTransit,
   evaluate,
   everythingBut,
@@ -85,6 +86,8 @@ export class Board {
   private readonly world: World;
   private readonly window: Bbox;
   private narrowing: { radiusM: number; value: Narrowing } | null = null;
+  /** Die letzte Zeichnung, damit sie nach dem Ausblenden sofort wieder da ist */
+  private exclusions: { key: string; value: Drawing } | null = null;
 
   constructor(region: Region, edits: RegionEdits) {
     this.region = region;
@@ -184,6 +187,24 @@ export class Board {
     const { outcomes } = evaluate(this.world, { topic, at, from });
     const area = outcomes.find((o) => o.answer === answer)?.area;
     return area ? drawArea((p) => -area.margin(p), this.window) : null;
+  }
+
+  /**
+   * Wo nach allen Antworten zusammen keine Haltestelle mehr möglich ist. Bei Fragen nach
+   * Linien zählt nicht der Ort, sie fehlen darin.
+   */
+  excludedByAll(radiusM: number, questions: KnownQuestion[]): Drawing {
+    const clues = cluesOf(questions);
+    const key = JSON.stringify([radiusM, clues]);
+    if (this.exclusions?.key !== key) {
+      const narrowing = this.narrowingOf(radiusM);
+      const allowed = clues.flatMap(({ asked, answer }) => {
+        const area = narrowing.evaluation(asked).outcomes.find((o) => o.answer === answer)?.area;
+        return area ? [area] : [];
+      });
+      this.exclusions = { key, value: drawExclusions(allowed, radiusM, this.window) };
+    }
+    return this.exclusions.value;
   }
 
   private placesOf({ topic, at }: Asked, answers: { answer: AnswerKey }[]): Facts['places'] {

@@ -3,9 +3,12 @@ import { describe, expect, test } from 'vitest';
 import {
   areaTester,
   bboxOf,
+  bboxOfVisible,
   circlePolygon,
+  densify,
   distance,
   EARTH_RADIUS_M,
+  emptyBbox,
   expandBbox,
   extentM,
   inBbox,
@@ -19,6 +22,7 @@ import {
   toVec,
   vecDistance,
   vecDistanceToSegment,
+  type Bbox,
   type LonLat,
   type PolygonCoords,
   type Ring,
@@ -103,6 +107,27 @@ describe('Rechtecke und Flächen', () => {
         expect(ring.every((p) => inBbox(p, box))).toBe(true);
       }),
     );
+  });
+
+  test('von Linien zählt nur das Stück im Ausschnitt', async () => {
+    const view: Bbox = [8.3, 48.9, 8.5, 49.1];
+    const line = fc.array(nearKarlsruhe, { minLength: 2, maxLength: 4 });
+    await fc.assert(
+      fc.property(line, (points) => {
+        const seen = bboxOfVisible([points], view) ?? emptyBbox();
+        const inside = bboxOf(densify(points, 20).filter((p) => inBbox(p, view)));
+        // Zwischen zwei Punkten der dichten Linie darf es etwas weiter gehen.
+        const [low, high] = [inside.map((x) => x - 0.0004), inside.map((x) => x + 0.0004)];
+        if (inside[0] <= inside[2]) {
+          seen.forEach((x, i) => expect(x >= low[i] && x <= high[i]).toBe(true));
+        } else if (seen[0] <= seen[2]) {
+          // Nur eine Ecke gestreift
+          expect(Math.max(seen[2] - seen[0], seen[3] - seen[1])).toBeLessThan(0.0004);
+        }
+      }),
+    );
+    expect(bboxOfVisible([[[8, 49], [9, 49]], [[8.4, 50], [8.4, 51]]], view)).toEqual([8.3, 49, 8.5, 49]);
+    expect(bboxOfVisible([[[8, 48], [8, 50]]], view)).toBeNull();
   });
 
   test('alle Punkte des Kreises haben denselben Abstand zur Mitte', () => {
