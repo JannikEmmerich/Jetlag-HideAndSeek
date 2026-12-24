@@ -6,6 +6,7 @@ import { cameraPhoto } from '../helpers/photo.ts';
 import {
   answer,
   choose,
+  countdown,
   countedTime,
   dialog,
   goTo,
@@ -71,7 +72,15 @@ test('zwei Runden bis zum Sieg: Fluch, Endphase, Gefunden, Zeitboni, Rangliste',
     await expect(curse.getByRole('timer', { name: 'Zeit für den Fluch' })).toHaveText(/^(7:00|6:\d\d)$/);
     await expect(curse.getByAltText('Foto zum Fluch')).toHaveJSProperty('naturalWidth', 800);
     await expect(ben.locator('.curse')).toContainText('Ben, gerade eben');
+    // Oben steht, was gilt, auch wenn Anna gerade weiter unten liest. Antippen führt hin.
+    const strip = anna.getByRole('button', { name: /^Fluch: Zählt alle roten Autos/ });
+    await button(anna, 'Ich bin an einer Haltestelle').scrollIntoViewIfNeeded();
+    await expect(curse).not.toBeInViewport();
+    await expect(strip).toBeInViewport({ ratio: 1 });
+    await strip.click();
+    await expect(curse.locator('.curse__text')).toBeInViewport({ ratio: 1 });
     await button(anna, 'Abhaken').click();
+    await expect(strip).toBeHidden();
     await ben.getByText('Abgehakt (1)').click();
     await expect(ben.locator('.curse')).toContainText('abgehakt von Anna');
   });
@@ -81,7 +90,7 @@ test('zwei Runden bis zum Sieg: Fluch, Endphase, Gefunden, Zeitboni, Rangliste',
     await button(ben, 'Endphase starten').click();
     await expect(dialog(ben)).toContainText('sind noch nicht alle zu Fuß in eurer Zone');
     await dialog(ben).getByRole('button', { name: 'Endphase starten' }).click();
-    await expect(anna.getByText('Endphase, ihr sucht Blau')).toBeVisible();
+    await expect(heading(anna, 'Ihr seid ganz nah')).toBeVisible();
     await button(ben, 'Doch keine Endphase').click();
     await button(ben, 'Zurück zur Suche').click();
     await expect(anna.getByText('Ihr sucht Blau', { exact: true })).toBeVisible();
@@ -179,9 +188,33 @@ test('zwei Runden bis zum Sieg: Fluch, Endphase, Gefunden, Zeitboni, Rangliste',
     for (const page of [anna, ben]) {
       await expect(heading(page, 'Das Spiel ist zu Ende')).toBeVisible();
       await expect(page.getByText(/^Blau gewinnt mit [\d:]+\.$/)).toBeVisible();
+      await expect(page.getByText(/^Es fehlen noch Zeitboni\./)).toBeVisible();
     }
+    await button(anna, 'Zeitboni eintragen').click();
+    await anna.getByLabel('Minuten zusammen').fill('0');
+    await button(anna, 'Eintragen').click();
+    await expect(ben.getByText(/^Es fehlen noch Zeitboni\./)).toBeHidden();
     await expect(ben.getByText('Anna startet die Runde.')).toBeHidden();
   });
+});
+
+test('auf einem kleinen Handy rückt eine neue Frage ins Bild, auch wenn Ben weiter unten liest', async ({
+  person,
+}) => {
+  const small = { viewport: { width: 375, height: 600 } };
+  const { anna, ben } = await search(person, { station: 'Anger', phones: { ben: small } });
+  const below = button(ben, 'Ich bin an einer Haltestelle');
+  await goTo(anna, 'Bahnhof');
+  await below.scrollIntoViewIfNeeded();
+  await choose(anna, ['Im Umkreis?', /^1\skm/]);
+  await button(anna, 'Fragen').click();
+  for (const shown of [countdown(ben), button(ben, 'Antworten'), button(ben, 'Austauschen')]) {
+    await expect(shown).toBeInViewport({ ratio: 1 });
+  }
+  // Wer trotzdem weiterliest, behält die Knöpfe.
+  await below.scrollIntoViewIfNeeded();
+  await expect(below).toBeInViewport({ ratio: 1 });
+  await expect(button(ben, 'Austauschen')).toBeInViewport({ ratio: 1 });
 });
 
 test('ein Umzug deckt die alte Haltestelle auf, die neue bleibt geheim', async ({ person }) => {

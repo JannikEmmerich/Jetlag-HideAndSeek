@@ -57,7 +57,9 @@ export function RoundMap(props: RoundMapProps) {
       <Outline area={area} />
       <QuestionArea view={view} bounds={bounds} onCamera={onCamera} />
       <Zones {...props} />
-      {view.role === 'seeker' && view.round.phase === 'endgame' && <EndgameArea view={view} />}
+      {view.role === 'seeker' && view.round.phase === 'endgame' && (
+        <EndgameArea view={view} onCamera={onCamera} />
+      )}
       <OwnAccuracy />
       <Stations {...props} />
       <People view={view} />

@@ -631,13 +631,9 @@ input[role='switch']:checked::before {
   outline-offset: -3px;
 }
 
-/* Auf kleinen Handys sind Uhr, Hinweis und offene Frage zusammen manchmal höher als das
-   Bedienfeld. Dann lassen sie sich scrollen. */
 .panel__head {
-  flex: 0 1 auto;
-  min-height: 0;
+  flex: none;
   padding: 0 max(0.75rem, env(safe-area-inset-right)) 0 max(1rem, env(safe-area-inset-left));
-  overflow-y: auto;
 }
 
 .panel__body {
@@ -649,6 +645,25 @@ input[role='switch']:checked::before {
     max(1rem, env(safe-area-inset-left));
   overflow-y: auto;
   overscroll-behavior: contain;
+}
+
+/* In einer Runde scrollt alles zusammen. Wie viel vom Kopf dabei stehen bleibt, bestimmt
+   use-sticky-head.ts. */
+.panel__scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.panel__scroll > .panel__head {
+  position: sticky;
+  z-index: 1;
+  background: var(--bg);
+}
+
+.panel__scroll > .panel__body {
+  overflow-y: visible;
 }
 
 .map {
@@ -1290,12 +1305,11 @@ dialog::backdrop {
 }
 
 .selection {
-  flex: none;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: start;
   gap: 0.6rem 0.4rem;
-  margin: 0 max(0.6rem, env(safe-area-inset-right)) 0.25rem max(0.6rem, env(safe-area-inset-left));
+  margin-bottom: 0.4rem;
   padding: 0.7rem 0.8rem;
   border-radius: var(--radius);
   background: var(--sunken);
@@ -1324,7 +1338,46 @@ dialog::backdrop {
   padding-bottom: 0.6rem;
 }
 
+/* Text und Knopf nebeneinander, damit für die offene Frage noch Platz ist */
+.situation .notice--row {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  padding: 0.6rem 0.8rem;
+}
+
+.notice--row small {
+  display: block;
+}
+
 /* Flüche */
+
+/* Eine Zeile im Kopf: Ein Fluch gilt, bis er abgehakt ist. */
+.curse-strip {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  min-height: 44px;
+  margin-bottom: 0.6rem;
+  padding: 0.3rem 0.8rem;
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--warning-bg);
+  color: var(--warning-text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.curse-strip__text {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.curse-strip .countdown {
+  font-size: 1.15rem;
+}
 
 .curse__text {
   overflow-wrap: anywhere;

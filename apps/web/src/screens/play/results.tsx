@@ -51,18 +51,20 @@ const andList = new Intl.ListFormat('de', { type: 'conjunction' });
 
 function GameOver({ view }: { view: LobbyView }) {
   const winners = ranking(view.results).filter(({ place }) => place === 1);
-  const names = andList.format(winners.map(({ best }) => best.team.name));
+  const bonusMissing = view.results.some((result) => result.bonusMinutes === null);
   return (
     <section className="stack">
       <h2>Das Spiel ist zu Ende</h2>
       {winners.length > 0 ? (
         <p className="winner">
-          {names} {winners.length === 1 ? 'gewinnt' : 'gewinnen'} mit{' '}
+          {andList.format(winners.map(({ best }) => best.team.name))}{' '}
+          {winners.length === 1 ? 'gewinnt' : 'gewinnen'} mit{' '}
           {formatDuration(totalOf(winners[0].best))}.
         </p>
       ) : (
         <p>Keine Runde wurde zu Ende gespielt.</p>
       )}
+      {bonusMissing && <p>Es fehlen noch Zeitboni. Damit kann sich das ändern.</p>}
       <p className="muted">
         Am {formatMoment(deletedAt(view)!)} löscht der Server alles bis auf Teamnamen und Zeiten.
       </p>

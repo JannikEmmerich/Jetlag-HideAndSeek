@@ -1,5 +1,5 @@
 import { useId, useState, type FormEvent } from 'react';
-import { LIMITS, type Curse, type HiderView } from '@app/spiel';
+import { LIMITS, type Curse, type HiderView, type SeekerView } from '@app/spiel';
 import { useServerTime } from '../../game/use-server-time.ts';
 import { formatAge } from '../../lib/format.ts';
 import { Button, NumberField, Switch, TextField } from '../../ui/controls.tsx';
@@ -8,6 +8,30 @@ import { Countdown } from './countdown.tsx';
 import { ActionButton, nameOf, usePlay } from './play.tsx';
 import { Photo, PhotoInput } from './questions/photo.tsx';
 import type { InRound } from './round-context.ts';
+
+const SECTION = 'flueche';
+
+function showCurses() {
+  const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  document.getElementById(SECTION)?.scrollIntoView({ behavior: calm ? 'auto' : 'smooth' });
+}
+
+/** Eine Zeile im Kopf der Suchenden, damit niemand einen Fluch übersieht oder vergisst */
+export function CurseStrip({ view }: { view: SeekerView }) {
+  const active = view.round.curses.filter((curse) => curse.doneBy === null);
+  const newest = active.at(-1);
+  if (!newest || view.round.claim) return null;
+  return (
+    <button type="button" className="curse-strip" onClick={showCurses}>
+      <span className="curse-strip__text">
+        <strong>{active.length === 1 ? 'Fluch' : `${active.length} Flüche`}:</strong> {newest.text}
+      </span>
+      {newest.endsAt !== null && (
+        <Countdown view={view} until={newest.endsAt} label="Zeit für den neuesten Fluch" />
+      )}
+    </button>
+  );
+}
 
 /** Flüche: Das versteckte Team schickt sie, die Suchenden haken sie ab. */
 export function Curses({ view }: { view: InRound }) {
@@ -19,7 +43,7 @@ export function Curses({ view }: { view: InRound }) {
   const maySend = view.role === 'hider' && (phase === 'seeking' || phase === 'endgame');
   if (!maySend && curses.length === 0) return null;
   return (
-    <section className="stack">
+    <section className="stack" id={SECTION}>
       <h2>Flüche</h2>
       {[...active].reverse().map((curse) => (
         <CurseCard key={curse.id} view={view} curse={curse} />
