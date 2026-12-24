@@ -8,6 +8,9 @@
 #   antwortzeit_min       so lange darf eine Antwort dauern. Danach steht die Suchzeit still,
 #                         und die Antwort bringt keine Karten mehr.
 #   antwortzeit_foto_min  dasselbe für Fotos
+#   umziehen              Darf das versteckte Team mit einer Karte mitten in der Suche umziehen?
+#   umzugszeit_min        so lange hat es dafür Zeit. Die Suchenden bleiben solange stehen, und
+#                         die Suchzeit steht still. Vergleicht den Wert mit eurer Karte.
 #
 # Welche Fragen es gibt und was sie einbringen, steht in fragen.yaml.
 # Nach einer Änderung den Server neu starten. Sie gilt für neue Spiele.
@@ -18,13 +21,19 @@ spielgroessen:
     zonenradius_m: 400
     antwortzeit_min: 5
     antwortzeit_foto_min: 10
+    umziehen: true
+    umzugszeit_min: 10
   M:
     versteckzeit_min: 60
     zonenradius_m: 400
     antwortzeit_min: 5
     antwortzeit_foto_min: 10
+    umziehen: true
+    umzugszeit_min: 20
   L:
     versteckzeit_min: 180
     zonenradius_m: 800
     antwortzeit_min: 5
     antwortzeit_foto_min: 20
+    umziehen: true
+    umzugszeit_min: 60

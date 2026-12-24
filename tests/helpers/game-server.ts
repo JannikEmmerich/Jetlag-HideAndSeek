@@ -10,7 +10,6 @@ import {
   type GameView,
   type JoinResult,
   type NewGame,
-  type PhotoRequest,
   type PlayerPosition,
   type Position,
   type Question,
@@ -145,20 +144,14 @@ export class GameServer {
     return { status: response.status, headers, body: bytes.toString(isImage ? 'base64' : 'utf8') };
   }
 
-  /** Schickt eine Antwort mit Foto. */
+  /** Schickt eine Aktion mit Foto, ohne weitere Angaben die Antwort auf die erste Frage. */
   async sendPhoto(
     key: string,
     file: Buffer,
-    changes: Partial<PhotoRequest> = {},
+    changes: Record<string, string | number> = {},
   ): Promise<HttpAnswer> {
-    const request: PhotoRequest = {
-      id: randomUUID(),
-      madeAt: this.time.now(),
-      type: 'answer',
-      round: 1,
-      question: 'q1',
-      ...changes,
-    };
+    const what = changes.type === 'sendCurse' ? {} : { type: 'answer', question: 'q1' };
+    const request = { id: randomUUID(), madeAt: this.time.now(), round: 1, ...what, ...changes };
     const query = new URLSearchParams(Object.entries(request).map(([k, v]) => [k, String(v)]));
     const answer = await this.fetch(`/api/play/photos?${query.toString()}`, { key, body: file });
     await this.settle();

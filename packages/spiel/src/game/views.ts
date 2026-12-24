@@ -1,12 +1,17 @@
-import type { ClockSegment, Stopwatch } from './clock.ts';
+import type { Approach } from './approach.ts';
+import { stopWatch, type ClockSegment, type Stopwatch } from './clock.ts';
 import type { Position } from './messages.ts';
 import type { Question, Trip } from './questions.ts';
+import type { Result } from './results.ts';
 import type { GameSettings, GameSize } from './settings.ts';
 import {
   roleOf,
   type ChosenStation,
+  type Claim,
+  type Curse,
   type GameState,
   type MapVersion,
+  type Phase,
   type Player,
   type Round,
   type Team,
@@ -15,7 +20,8 @@ import {
 /**
  * Was jede Rolle sehen darf. Jede Sicht ist eine feste Liste erlaubter Felder, hier wird
  * nie ein ganzer Stand weitergereicht. Die Haltestelle steht nur in der Sicht des
- * versteckten Teams, den anderen fehlt sie schon im Datentyp.
+ * versteckten Teams, den anderen fehlt sie schon im Datentyp. Aufgedeckt wird sie, wenn das
+ * Team wegzieht oder die Runde vorbei ist.
  */
 
 interface CommonView {
@@ -31,6 +37,10 @@ interface CommonView {
   /** Tempo der Spieluhr ohne Pause */
   speed: number;
   paused: { by: string } | null;
+  /** Gespielte Runden, die älteste zuerst */
+  results: Result[];
+  /** Wann das Spiel zu Ende ging, auf der Uhr des Servers */
+  endedAt: number | null;
 }
 
 export interface LobbyView extends CommonView {
@@ -44,12 +54,14 @@ export interface LobbyView extends CommonView {
 export interface RoundView {
   number: number;
   hidingTeam: string;
-  phase: Round['phase'];
+  phase: Phase;
   /** In Spielzeit */
   hidingEndsAt: number;
+  /** Hat jemand „Gefunden“ gemeldet, steht sie. */
   counted: Stopwatch;
-  /** Die Versteckzeit ist um, aber es ist noch keine Haltestelle gewählt. */
+  /** Es wird schon gesucht, aber es ist noch keine Haltestelle gewählt. */
   stationMissing: boolean;
+  claim: Pick<Claim, 'by' | 'side'> | null;
 }
 
 /** Wartet mitten in der Runde auf ein Team und sieht noch nichts von beiden Seiten. */
@@ -58,27 +70,41 @@ export interface WaitingView extends CommonView {
   round: RoundView;
 }
 
-/** Fragen und Antworten sind für beide Seiten dieselben. */
-interface QuestionsView {
+/** Fragen, Antworten und Flüche sind für beide Seiten dieselben. */
+interface SharedView {
   questions: Question[];
   trips: Trip[];
+  curses: Curse[];
+  /** Haltestellen, von denen das versteckte Team weggezogen ist */
+  revealed: ChosenStation[];
 }
 
 export interface SeekerView extends CommonView {
   role: 'seeker';
-  round: RoundView & QuestionsView & { crossedOut: string[] };
+  round: RoundView & SharedView & { crossedOut: string[] };
 }
 
 export interface HiderView extends CommonView {
   role: 'hider';
-  round: RoundView & QuestionsView & { station: ChosenStation | null };
+  round: RoundView &
+    SharedView & {
+      station: ChosenStation | null;
+      /** Sind die Suchenden schon da? null: gerade keine Frage, zum Beispiel beim Umzug */
+      approach: Approach | null;
+    };
   /** Personen, die in das versteckte Team möchten */
   requests: string[];
 }
 
 export type GameView = LobbyView | WaitingView | SeekerView | HiderView;
 
-export function viewFor(state: GameState, player: string, online: ReadonlySet<string>): GameView {
+/** `approach` rechnet der Server aus den Standorten aus. Er geht nur ans versteckte Team. */
+export function viewFor(
+  state: GameState,
+  player: string,
+  online: ReadonlySet<string>,
+  approach: Approach | null = null,
+): GameView {
   const me = state.players.find((p) => p.id === player);
   if (!me) throw new Error(`${player} gehört nicht zum Spiel.`);
   const common = commonView(state, me);
@@ -98,10 +124,14 @@ export function viewFor(state: GameState, player: string, online: ReadonlySet<st
       role,
       round: {
         ...roundView(round),
-        ...questionsView(round),
+        ...sharedView(round),
         // Ein Startpunkt verrät, wo die Suchenden sind. Mit der Frage kommt er dann ohnehin an.
         ...(!state.settings.seekersVisible && { trips: [] }),
         station: round.station,
+        approach: approach && {
+          ready: approach.ready,
+          count: state.settings.seekersVisible ? approach.count : null,
+        },
       },
       requests: state.players.filter((p) => p.request === round.hidingTeam).map((p) => p.id),
     };
@@ -110,7 +140,7 @@ export function viewFor(state: GameState, player: string, online: ReadonlySet<st
   return {
     ...common,
     role,
-    round: { ...roundView(round), ...questionsView(round), crossedOut: round.crossedOut },
+    round: { ...roundView(round), ...sharedView(round), crossedOut: round.crossedOut },
   };
 }
 
@@ -127,6 +157,14 @@ function commonView(state: GameState, me: Player): CommonView {
     clock: state.clock[state.clock.length - 1],
     speed: state.speed,
     paused: state.paused,
+    results: state.results.map(({ round, team, timeMs, bonusMinutes, station }) => ({
+      round,
+      team,
+      timeMs,
+      bonusMinutes,
+      station,
+    })),
+    endedAt: state.endedAt,
   };
 }
 
@@ -136,12 +174,13 @@ function roundView(round: Round): RoundView {
     hidingTeam: round.hidingTeam,
     phase: round.phase,
     hidingEndsAt: round.hidingEndsAt,
-    counted: round.counted,
+    counted: round.claim ? stopWatch(round.counted, round.claim.at) : round.counted,
     stationMissing: round.phase === 'seeking' && round.station === null,
+    claim: round.claim && { by: round.claim.by, side: round.claim.side },
   };
 }
 
-function questionsView({ questions, trips }: Round): QuestionsView {
+function sharedView({ questions, trips, curses, revealed }: Round): SharedView {
   return {
     questions: questions.map((q) => ({
       id: q.id,
@@ -159,8 +198,20 @@ function questionsView({ questions, trips }: Round): QuestionsView {
       answer: q.answer,
       closedBy: q.closedBy,
       corrections: q.corrections,
+      endgame: q.endgame,
+      outdated: q.outdated,
     })),
     trips: trips.map(({ player, from, startedAt, onlyM }) => ({ player, from, startedAt, onlyM })),
+    curses: curses.map(({ id, text, photo, by, sentAt, endsAt, doneBy }) => ({
+      id,
+      text,
+      photo,
+      by,
+      sentAt,
+      endsAt,
+      doneBy,
+    })),
+    revealed: revealed.map(({ id, name, position }) => ({ id, name, position })),
   };
 }
 

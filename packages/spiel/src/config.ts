@@ -188,6 +188,9 @@ const sizeYaml = z
     zonenradius_m: whole(LIMITS.zoneRadiusM),
     antwortzeit_min: whole(LIMITS.answerMinutes),
     antwortzeit_foto_min: whole(LIMITS.answerMinutes),
+    // Fehlt in Dateien aus früheren Versionen.
+    umziehen: z.boolean().default(true),
+    umzugszeit_min: whole(LIMITS.moveMinutes).default(10),
   })
   .transform(
     (s): BasicDefaults => ({
@@ -196,6 +199,8 @@ const sizeYaml = z
       seekersVisible: true,
       answerMinutes: s.antwortzeit_min,
       photoMinutes: s.antwortzeit_foto_min,
+      move: s.umziehen,
+      moveMinutes: s.umzugszeit_min,
     }),
   );
 

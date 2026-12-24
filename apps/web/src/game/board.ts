@@ -25,12 +25,12 @@ import {
   type Bbox,
   type Drawing,
   type Evaluation,
+  type KnownQuestion,
   type Line,
   type LonLat,
   type MultiPolygonCoords,
   type PlaceTypeInfo,
   type Preview,
-  type Question,
   type QuestionSettings,
   type Region,
   type RegionEdits,
@@ -49,9 +49,6 @@ export interface BoardInfo {
   placeTypes: PlaceTypeInfo[];
   adminLevels: Pick<AdminLevelInfo, 'id' | 'name'>[];
 }
-
-/** So viel braucht die Rechnung von einer Frage. */
-export type KnownQuestion = Pick<Question, 'id' | 'topic' | 'at' | 'from' | 'answer'>;
 
 /** Was neben einer Frage steht und nur mit den Gebietsdaten zu wissen ist */
 export interface Facts {

@@ -49,6 +49,8 @@ describe('Konfigurationsdateien', () => {
       repeat: 'more',
       refuse: true,
       swap: true,
+      move: true,
+      moveMinutes: 10,
       questions: {
         match: { on: true, draw: 3, keep: 1, placesOff: [], levelsOff: [], lines: true },
         measure: { on: true, draw: 3, keep: 1, placesOff: [], levelsOff: [] },
@@ -65,10 +67,18 @@ describe('Konfigurationsdateien', () => {
         free: { on: true, draw: 3, keep: 1 },
       },
     });
-    expect([M, L].map((s) => [s.hidingMinutes, s.zoneRadiusM, s.photoMinutes])).toEqual([
-      [60, 400, 10],
-      [180, 800, 20],
-    ]);
+    expect(M).toMatchObject({
+      hidingMinutes: 60,
+      zoneRadiusM: 400,
+      photoMinutes: 10,
+      moveMinutes: 20,
+    });
+    expect(L).toMatchObject({
+      hidingMinutes: 180,
+      zoneRadiusM: 800,
+      photoMinutes: 20,
+      moveMinutes: 60,
+    });
     expect(L.questions.thermometer.distancesM).toEqual([1000, 5000, 15_000, 80_000]);
     expect(L.questions.tentacle.circles).toEqual([
       { radiusM: 2000, places: ['museum', 'bibliothek', 'kino', 'krankenhaus'] },

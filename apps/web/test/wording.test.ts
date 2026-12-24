@@ -28,8 +28,10 @@ const board = new Board(region, defaultEdits(region));
 const terrain = terrainOf(board.info());
 const at: LonLat = [8.025, 49.03];
 
-const factsOf = (topic: Topic) =>
-  board.overview(400, [{ id: 'q1', topic, at, from: [8.09, 49.03], answer: null }], null).facts.q1;
+const factsOf = (topic: Topic) => {
+  const open = { answer: null, endgame: false, outdated: false };
+  return board.overview(400, [{ id: 'q1', topic, at, from: [8.09, 49.03], ...open }], null).facts.q1;
+};
 
 /** Titel, Satz, Vergleichswert und alle Antworten, so wie die Suchenden sie lesen */
 function textsOf(topic: Topic) {

@@ -1,5 +1,5 @@
 /** Ändert sich, wenn alte Oberflächen den Server nicht mehr verstehen. */
-export const PROTOCOL_VERSION = 2;
+export const PROTOCOL_VERSION = 3;
 
 export const GAME_SIZES = ['S', 'M', 'L'] as const;
 export type GameSize = (typeof GAME_SIZES)[number];
@@ -18,6 +18,9 @@ export interface GameSettings {
   /** Darf das versteckte Team Fragen ablehnen oder austauschen? */
   refuse: boolean;
   swap: boolean;
+  /** Darf es umziehen, und wie lange hat es dafür Zeit? */
+  move: boolean;
+  moveMinutes: number;
   questions: QuestionSettings;
 }
 
@@ -63,10 +66,15 @@ export const LIMITS = {
   hidingMinutes: { min: 1, max: 600 },
   zoneRadiusM: { min: 50, max: 5000 },
   answerMinutes: { min: 1, max: 120 },
+  moveMinutes: { min: 1, max: 600 },
+  /** Zeitbonus aus den Handkarten für eine ganze Runde */
+  bonusMinutes: { min: 0, max: 999 },
+  curseMinutes: { min: 1, max: 600 },
   /** Umkreis oder Fahrstrecke einer Frage */
   questionDistanceM: { min: 50, max: 1_000_000 },
   /** Zeichen in Fragen und Antworten, die jemand selbst schreibt */
   questionText: 300,
+  curseText: 500,
   /** Karten, die eine Antwort einbringt */
   cards: { min: 0, max: 20 },
   /** Distanzen oder Umkreise, die je Frageart zur Wahl stehen */

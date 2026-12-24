@@ -18,13 +18,19 @@ spielgroessen:
     zonenradius_m: 400
     antwortzeit_min: 5
     antwortzeit_foto_min: 10
+    umziehen: true
+    umzugszeit_min: 10
   M:
     versteckzeit_min: 60
     zonenradius_m: 400
     antwortzeit_min: 5
     antwortzeit_foto_min: 10
+    umziehen: true
+    umzugszeit_min: 20
   L:
     versteckzeit_min: 180
     zonenradius_m: 800
     antwortzeit_min: 5
     antwortzeit_foto_min: 20
+    umziehen: true
+    umzugszeit_min: 60

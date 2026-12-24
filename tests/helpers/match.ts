@@ -1,6 +1,8 @@
 import {
   decide,
   defaultEdits,
+  elapsed,
+  gameTime,
   join,
   nextDue,
   reduce,
@@ -55,6 +57,8 @@ export interface MatchOptions {
 export class Match {
   at = Date.UTC(2026, 11, 28, 9);
   readonly log: RecordedEvent[] = [];
+  /** Wird vor jedem Ereignis mit dem Stand davor gerufen. */
+  onEvent: (event: GameEvent, before: GameState) => void = () => {};
   /** Was der Server beim nächsten Mal auslost */
   draws: (count: number) => number = () => 0;
   readonly world: World;
@@ -139,6 +143,7 @@ export class Match {
   private record(at: number, events: GameEvent[]): void {
     for (const event of events) {
       const recorded = { at, event };
+      this.onEvent(event, this.state);
       this.log.push(recorded);
       this.state = reduce(this.state, recorded);
     }
@@ -154,4 +159,26 @@ export function startedMatch(options: MatchOptions = {}) {
   const dora = match.join('Dora', { id: 't2' });
   match.act(anna, { type: 'startRound', team: 't2' });
   return { match, anna, ben, cem, dora };
+}
+
+type WithoutRound<A> = A extends { round: number } ? Omit<A, 'round'> : never;
+
+/** Wie `startedMatch`, aber die Suche läuft schon. Versteckt ist das Team am Anger. */
+export function searchingMatch(options: MatchOptions = {}) {
+  const started = startedMatch(options);
+  const { match, cem } = started;
+  match.choose(cem, 'n1');
+  match.pass(match.state.settings.hidingMinutes * MINUTE);
+  return {
+    ...started,
+    /** Eine Aktion für die laufende Runde */
+    act: (player: string, action: WithoutRound<Action | PhotoAction>, madeAt?: number) =>
+      match.act(player, { ...action, round: match.state.round?.number ?? 0 } as Action, madeAt),
+  };
+}
+
+/** Was gerade für das versteckte Team zählt, in Minuten */
+export function countedMinutes(match: Match): number {
+  const { round, clock } = match.state;
+  return elapsed(round!.counted, gameTime(clock, match.at)) / MINUTE;
 }
