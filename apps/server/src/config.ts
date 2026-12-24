@@ -4,6 +4,7 @@ import { parse, YAMLParseError } from 'yaml';
 import type { z } from 'zod';
 import {
   adminFileSchema,
+  defaultsFileSchema,
   modesFileSchema,
   placesFileSchema,
   type AppConfig,
@@ -14,11 +15,13 @@ export function loadConfig(directory: string): AppConfig {
   const modes = readYaml(directory, 'verkehrsmittel.yaml', modesFileSchema);
   const places = readYaml(directory, 'orte.yaml', placesFileSchema);
   const admin = readYaml(directory, 'verwaltung.yaml', adminFileSchema);
+  const defaults = readYaml(directory, 'startwerte.yaml', defaultsFileSchema);
   return {
     modes: modes.verkehrsmittel,
     sameNameRadiusM: modes.haltestellen.gleicher_name_umkreis_m,
     placeTypes: places.ortstypen,
     countries: admin.laender,
+    sizes: defaults.spielgroessen,
   };
 }
 
