@@ -1,7 +1,9 @@
+import type { PushMessage } from '@app/spiel';
+
 /**
- * Startet die App auch im Funkloch. Der Browser führt diese Datei neben der Seite aus,
- * aber nur über HTTPS oder auf „localhost“. Gespeichert werden nur die Dateien der App.
- * Um den Spielstand kümmert sich die Seite selbst.
+ * Startet die App auch im Funkloch und zeigt Push-Nachrichten an. Der Browser führt diese
+ * Datei neben der Seite aus, aber nur über HTTPS oder auf „localhost“. Gespeichert werden nur
+ * die Dateien der App. Um den Spielstand kümmert sich die Seite selbst.
  */
 
 declare const self: ServiceWorkerGlobalScope;
@@ -58,4 +60,29 @@ async function appFile(request: Request): Promise<Response> {
   return (await caches.match(request.url)) ?? fetch(request);
 }
 
-export {};
+self.addEventListener('push', (event) => {
+  // Safari entzieht die Erlaubnis, wenn auf eine Nachricht einmal keine Anzeige folgt. Deshalb
+  // erscheint immer eine, auch wenn die App gerade offen ist oder der Inhalt nicht lesbar war.
+  const { title, body, tag } = read(event.data);
+  const look = { body, tag, renotify: true, icon: '/icon-192.png', lang: 'de' };
+  event.waitUntil(self.registration.showNotification(title, look));
+});
+
+function read(data: PushMessageData | null): PushMessage {
+  try {
+    return data!.json() as PushMessage;
+  } catch {
+    return { title: 'Neues im Spiel', body: 'Schau in die App.', tag: 'neu' };
+  }
+}
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  event.waitUntil(openGame());
+});
+
+async function openGame(): Promise<void> {
+  const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+  const game = windows.find(({ url }) => /^\/(spiel|start\/)/.test(new URL(url).pathname));
+  await (game ? game.focus() : self.clients.openWindow('/spiel'));
+}

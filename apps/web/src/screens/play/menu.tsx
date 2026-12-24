@@ -8,6 +8,7 @@ import { Dialog } from '../../ui/dialog.tsx';
 import { LinkCard } from '../../ui/link-card.tsx';
 import { Invite } from './invite.tsx';
 import { ActionDialog, usePlay } from './play.tsx';
+import { Notifications } from './prepare.tsx';
 import { EndGameDialog } from './results.tsx';
 import { Settings } from './settings.tsx';
 import { NameDialog, Teams } from './teams.tsx';
@@ -16,6 +17,7 @@ const ENTRIES = {
   invite: 'Mitspielende einladen',
   teams: 'Teams',
   settings: 'Einstellungen',
+  push: 'Benachrichtigungen',
   name: 'Meinen Namen ändern',
   device: 'Auf anderem Gerät weiterspielen',
   abort: 'Runde abbrechen',
@@ -33,7 +35,7 @@ export function Menu({ view }: { view: GameView }) {
   const close = () => setOpen(null);
   const inRound = view.role !== 'lobby';
   const entries: Entry[] = [
-    ...(inRound ? (['invite', 'teams', 'settings'] as const) : []),
+    ...(inRound ? (['invite', 'teams', 'settings', 'push'] as const) : []),
     'name',
     'device',
     ...(inRound && view.me.host ? (['abort'] as const) : []),
@@ -73,6 +75,11 @@ export function Menu({ view }: { view: GameView }) {
         <Dialog title={ENTRIES.settings} onClose={close}>
           <Settings view={view} />
           <p className="muted">Ändern lassen sie sich zwischen den Runden.</p>
+        </Dialog>
+      )}
+      {open === 'push' && (
+        <Dialog title={ENTRIES.push} onClose={close}>
+          <Notifications />
         </Dialog>
       )}
       {open === 'name' && (

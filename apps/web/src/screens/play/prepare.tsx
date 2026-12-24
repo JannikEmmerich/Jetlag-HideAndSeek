@@ -2,22 +2,24 @@ import { useEffect, useState } from 'react';
 import { canKeepAwake, isInstalled, isIos } from '../../lib/platform.ts';
 import { Button, Notice } from '../../ui/controls.tsx';
 import { usePlay } from './play.tsx';
+import { PushSettings } from './push.tsx';
 
 /** Was vor der ersten Runde am Handy einzustellen ist */
 export function PreparePhone({ testMode }: { testMode: boolean }) {
-  const install = isIos() && !isInstalled();
   return (
     <section className="stack">
       <h2>Handy vorbereiten</h2>
-      {install && <InstallOnIphone />}
+      <Notifications />
       {/* Im Testmodus ist der Standort simuliert, dafür braucht es keine Freigabe. */}
       {!testMode && <LocationAccess />}
       {!canKeepAwake() && <NoWakeLock />}
-      {!install && testMode && canKeepAwake() && (
-        <p className="muted">Im Testmodus ist nichts zu tun.</p>
-      )}
     </section>
   );
+}
+
+/** Auf dem iPhone führt der Weg dorthin über den Home-Bildschirm. */
+export function Notifications() {
+  return isIos() && !isInstalled() ? <InstallOnIphone /> : <PushSettings />;
 }
 
 function InstallOnIphone() {
@@ -26,8 +28,9 @@ function InstallOnIphone() {
     <div className="card">
       <strong>Leg das Spiel auf den Home-Bildschirm</strong>
       <p>
-        Dann ist mehr Platz für die Karte, und dein iPhone vergisst deinen Zugang nicht. So geht es
-        in Safari:
+        Nur dort kann dir dein iPhone melden, dass es eine neue Frage oder Antwort gibt (ab iOS
+        16.4). Außerdem ist mehr Platz für die Karte, und es vergisst deinen Zugang nicht. So geht
+        es in Safari:
       </p>
       <ol className="numbered">
         <li>

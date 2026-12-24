@@ -46,7 +46,7 @@ export class Notifier {
   async test(game: string, player: string, endpoint: string): Promise<string | null> {
     const recipient = this.deviceOf(game, player, endpoint);
     const sent = recipient !== undefined && (await this.deliver(recipient, TEST_MESSAGE));
-    return sent ? null : 'Die Nachricht ging nicht raus. Schalte Push aus und wieder ein.';
+    return sent ? null : 'Die Probe ging nicht raus. Schalte die Benachrichtigungen aus und wieder ein.';
   }
 
   private deviceOf(game: string, player: string, endpoint: string): Recipient | undefined {

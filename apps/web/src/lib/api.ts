@@ -11,6 +11,7 @@ import type {
   NewGame,
   Outline,
   PhotoRequest,
+  PushTarget,
   Region,
   RegionEdits,
   RegionSummary,
@@ -136,6 +137,15 @@ export const api = {
   },
   photo: async (id: string, key: string) =>
     (await send('GET', `/api/play/photos/${id}`, undefined, key)).blob(),
+
+  /** Ab jetzt gehen Push-Nachrichten auch an dieses Gerät. */
+  startPush: (target: PushTarget, key: string) => send('POST', '/api/play/push', target, key),
+  stopPush: (endpoint: string, key: string) => send('DELETE', '/api/play/push', { endpoint }, key),
+  /** Schickt eine Probe. Zurück kommt null oder die Meldung, warum sie nicht rausging. */
+  testPush: async (endpoint: string, key: string) => {
+    const response = await send('POST', '/api/play/push/test', { endpoint }, key);
+    return ((await response.json()) as { error: string | null }).error;
+  },
 };
 
 export function messageOf(error: unknown): string {
