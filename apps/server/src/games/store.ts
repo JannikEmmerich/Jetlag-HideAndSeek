@@ -1,7 +1,11 @@
-import type { PlayerPosition, RecordedEvent, RegionEdits } from '@app/spiel';
+import type { FinishedGame, PlayerPosition, RecordedEvent, RegionEdits } from '@app/spiel';
 import type { Db } from '../db.ts';
+import type { Recipient } from '../push.ts';
 
-/** Spiele in der Datenbank: Ereignisse, erledigte Aktionen, Zugänge, Standorte und Fotos. */
+/**
+ * Spiele in der Datenbank: Ereignisse, erledigte Aktionen, Zugänge, Standorte, Fotos und
+ * Push-Adressen. Von gelöschten Spielen bleibt nur, wer wie lange versteckt war.
+ */
 
 export interface StoredGame {
   id: string;
@@ -29,8 +33,13 @@ interface GameRow {
   edits: string;
 }
 
+/** Auf mehr Geräten braucht niemand Push-Nachrichten. Das älteste fällt weg. */
+const MAX_DEVICES = 5;
+
 export class GameStore {
   private readonly db: Db;
+  /** Seit dem letzten Aufräumen wurde etwas gelöscht. */
+  private dirty = false;
 
   constructor(db: Db) {
     this.db = db;
@@ -67,7 +76,7 @@ export class GameStore {
   }
 
   remove(id: string): void {
-    this.db.prepare('DELETE FROM games WHERE id = ?').run(id);
+    this.delete('DELETE FROM games WHERE id = ?', id);
   }
 
   setEdits(id: string, edits: RegionEdits): void {
@@ -133,7 +142,7 @@ export class GameStore {
   }
 
   removePosition(id: string, player: string): void {
-    this.db.prepare('DELETE FROM positions WHERE game_id = ? AND player = ?').run(id, player);
+    this.delete('DELETE FROM positions WHERE game_id = ? AND player = ?', id, player);
   }
 
   photo(id: string): Buffer | null {
@@ -148,6 +157,74 @@ export class GameStore {
   }
 
   removePhoto(id: string): void {
-    this.db.prepare('DELETE FROM photos WHERE id = ?').run(id);
+    this.delete('DELETE FROM photos WHERE id = ?', id);
+  }
+
+  /** Wohin Push-Nachrichten an diese Person gehen. Sie kann mehrere Geräte haben. */
+  recipients(id: string, player: string): Recipient[] {
+    const rows = this.db
+      .prepare('SELECT * FROM push_targets WHERE game_id = ? AND player = ? ORDER BY rowid')
+      .all(id, player) as { endpoint: string; p256dh: string; auth: string; contact: string }[];
+    return rows.map(({ endpoint, p256dh, auth, contact }) => ({
+      endpoint,
+      keys: { p256dh, auth },
+      contact,
+    }));
+  }
+
+  /** Ein Gerät gehört immer nur zu einem Spiel, dem letzten, in dem es sich angemeldet hat. */
+  addRecipient(id: string, player: string, { endpoint, keys, contact }: Recipient): void {
+    this.db
+      .prepare(
+        `INSERT OR REPLACE INTO push_targets (endpoint, game_id, player, p256dh, auth, contact)
+         VALUES (?, ?, ?, ?, ?, ?)`,
+      )
+      .run(endpoint, id, player, keys.p256dh, keys.auth, contact);
+    const tooMany = this.recipients(id, player).slice(0, -MAX_DEVICES);
+    for (const old of tooMany) this.removeRecipient(old.endpoint);
+  }
+
+  removeRecipient(endpoint: string): void {
+    this.delete('DELETE FROM push_targets WHERE endpoint = ?', endpoint);
+  }
+
+  removeRecipients(id: string, player: string): void {
+    this.delete('DELETE FROM push_targets WHERE game_id = ? AND player = ?', id, player);
+  }
+
+  finished(): FinishedGame[] {
+    const rows = this.db
+      .prepare('SELECT * FROM finished_games ORDER BY ended_at DESC, id')
+      .all() as { id: string; ended_at: number; region: string; results: string }[];
+    return rows.map(({ id, ended_at, region, results }) => ({
+      id,
+      region,
+      endedAt: new Date(ended_at).toISOString(),
+      results: JSON.parse(results) as FinishedGame['results'],
+    }));
+  }
+
+  addFinished({ id, region, endedAt, results }: FinishedGame): void {
+    this.db
+      .prepare('INSERT INTO finished_games (id, ended_at, region, results) VALUES (?, ?, ?, ?)')
+      .run(id, Date.parse(endedAt), region, JSON.stringify(results));
+  }
+
+  removeFinished(id: string): void {
+    this.delete('DELETE FROM finished_games WHERE id = ?', id);
+  }
+
+  /**
+   * Was gelöscht ist, steht noch in der zweiten Datei der Datenbank (-wal), bis SQLite sie
+   * irgendwann leert. Hier passiert das sofort, damit nichts davon auf der Platte bleibt.
+   */
+  tidyUp(): void {
+    if (!this.dirty || this.db.inTransaction) return;
+    this.db.pragma('wal_checkpoint(TRUNCATE)');
+    this.dirty = false;
+  }
+
+  private delete(sql: string, ...values: string[]): void {
+    if (this.db.prepare(sql).run(...values).changes > 0) this.dirty = true;
   }
 }

@@ -1,8 +1,17 @@
 import {
+  approachNotice,
+  approachOf,
+  CURRENT_MS,
   decide,
+  deletedAt,
+  endsAt,
+  extendTrack,
+  gameTime,
   join,
   nextDue,
+  noticeFor,
   photoAction,
+  POSITION_MAX_AGE_MS,
   reduce,
   replay,
   roleOf,
@@ -11,9 +20,11 @@ import {
   sharesPosition,
   viewFor,
   type Action,
+  type Approach,
   type GameEvent,
   type GameState,
   type JoinRequest,
+  type Notice,
   type PhotoAction,
   type PhotoRequest,
   type PlayerPosition,
@@ -21,6 +32,7 @@ import {
   type RecordedEvent,
   type RegionEdits,
   type ServerMessage,
+  type Track,
 } from '@app/spiel';
 import type { RegionStore } from '../regions.ts';
 import type { Time } from '../time.ts';
@@ -51,10 +63,16 @@ export interface GameParts {
   regions: RegionStore;
   time: Time;
   random: (size: number) => Buffer;
+  /** Verschickt eine Push-Nachricht. */
+  notify: (game: string, notice: Notice) => void;
+  /** Das Spiel ist lange genug zu Ende, seine Daten müssen weg. */
+  expire: (game: Game) => void;
 }
 
-/** So lange bleibt ein Standort höchstens gespeichert, wenn kein neuer kommt. */
-const POSITION_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+/** Nach einem Ausfall holt der Server viel auf einmal nach. Darüber muss er nicht mehr reden. */
+const NEWS_MS = 10 * 60_000;
+/** Laufen die Suchenden am Rand der Zone hin und her, soll das Handy nicht ständig klingeln. */
+const REMINDER_PAUSE_MS = 5 * 60_000;
 
 /**
  * Ein laufendes Spiel. Es prüft Aktionen, speichert Ereignisse, löst Fristen aus und
@@ -71,8 +89,13 @@ export class Game {
   private eventCount: number;
   private lastEventAt: number;
   private readonly positions: Map<string, PlayerPosition>;
+  /** Die letzten Standorte je Person. Nach einem Neustart beginnen sie neu. */
+  private readonly tracks = new Map<string, Track>();
   private readonly connections = new Map<Connection, Sent>();
-  private cancelTimer = () => {};
+  /** Das versteckte Team weiß schon, dass die Suchenden da sind. */
+  private reminded = false;
+  private nextReminder = 0;
+  private cancelAlarm = () => {};
 
   constructor(stored: StoredGame, parts: GameParts) {
     this.id = stored.id;
@@ -85,7 +108,6 @@ export class Game {
     this.eventCount = events.length;
     this.lastEventAt = events[events.length - 1].at;
     this.positions = new Map(parts.store.positions(stored.id).map((p) => [p.player, p]));
-    this.update();
   }
 
   get state(): GameState {
@@ -104,7 +126,7 @@ export class Game {
   ): void {
     this.catchUp();
     const { player, events } = join(this.current, request);
-    this.record(this.now(), events, () => onJoined(player));
+    this.record(this.now(), events, player, () => onJoined(player));
     this.update();
   }
 
@@ -156,7 +178,7 @@ export class Game {
       result.error = error.message;
     }
     const newRound = events.some((e) => e.type === 'roundStarted');
-    this.record(at, events, () => {
+    this.record(at, events, player, () => {
       store.addResult(this.id, result);
       if (newRound) store.setEdits(this.id, next.edits);
       if (photo && events.length > 0) store.addPhoto(this.id, photo);
@@ -176,9 +198,13 @@ export class Game {
     if (known && known.at >= entry.at) return;
     this.positions.set(player, entry);
     this.parts.store.setPosition(this.id, entry);
+    const { at, position: place } = entry;
+    const sample = { at, game: gameTime(this.current.clock, at), position: place };
+    this.tracks.set(player, extendTrack(this.tracks.get(player) ?? [], sample));
     for (const [connection, sent] of this.connections) {
       if (sent.positions) connection.send({ t: 'positions', now, all: false, list: [entry] });
     }
+    this.update();
   }
 
   connect(connection: Connection): void {
@@ -194,22 +220,37 @@ export class Game {
   /** Trägt nach, was seit dem letzten Mal fällig wurde, und zwar zum richtigen Zeitpunkt. */
   private catchUp(): void {
     const now = this.now();
-    for (let due = nextDue(this.current); due && due.at <= now; due = nextDue(this.current)) {
-      this.record(due.at, [due.event]);
+    for (let due = this.nextEvent(); due && due.at <= now; due = this.nextEvent()) {
+      this.record(due.at, [due.event], null);
     }
+  }
+
+  /** Was als Nächstes von selbst passiert: eine Frist der Runde oder nach langer Stille das Ende */
+  private nextEvent(): RecordedEvent | null {
+    const due = nextDue(this.current);
+    const end = endsAt(this.current, this.lastEventAt);
+    if (end === null || (due && due.at <= end)) return due;
+    return { at: end, event: { type: 'gameEnded' } };
   }
 
   /** Bringt nach einer Änderung Handys, Standorte und Wecker auf den neuen Stand. */
   update(): void {
     this.catchUp();
     const now = this.now();
+    if ((deletedAt(this.current) ?? Infinity) <= now) {
+      this.parts.expire(this);
+      return;
+    }
     let removed = false;
     for (const [player, { at }] of this.positions) {
       if (sharesPosition(this.current, player) && at > now - POSITION_MAX_AGE_MS) continue;
       this.positions.delete(player);
+      this.tracks.delete(player);
       this.parts.store.removePosition(this.id, player);
       removed = true;
     }
+    const approach = this.approach(now);
+    this.remind(approach, now);
 
     const online = new Set([...this.connections.keys()].map((c) => c.player));
     for (const [connection, sent] of this.connections) {
@@ -220,7 +261,7 @@ export class Game {
         connection.close();
         continue;
       }
-      const view = viewFor(this.current, player, online);
+      const view = viewFor(this.current, player, online, approach);
       const text = JSON.stringify(view);
       if (text !== sent.view) {
         sent.view = text;
@@ -234,16 +275,47 @@ export class Game {
       }
     }
 
-    this.cancelTimer();
-    const due = nextDue(this.current);
-    this.cancelTimer = due
-      ? this.parts.time.after(Math.max(0, due.at - now), () => this.update())
-      : () => {};
+    this.parts.store.tidyUp();
+    this.setAlarm(now, approach !== null);
+  }
+
+  /** Stellt den Wecker auf das Nächste, was passiert, auch wenn sich kein Handy meldet. */
+  private setAlarm(now: number, watchesSeekers: boolean): void {
+    const latest = watchesSeekers ? [...this.tracks.values()].map((t) => t.at(-1)!.at) : [];
+    const next = Math.min(
+      this.nextEvent()?.at ?? Infinity,
+      deletedAt(this.current) ?? Infinity,
+      ...[...this.positions.values()].map(({ at }) => at + POSITION_MAX_AGE_MS),
+      // Von da an zählt der Standort für den Hinweis nicht mehr.
+      ...latest.map((at) => at + CURRENT_MS + 1).filter((at) => at > now),
+    );
+    this.cancelAlarm();
+    this.cancelAlarm = this.parts.time.after(Math.max(0, next - now), () => this.update());
+  }
+
+  /** Sind die Suchenden schon da? null: Die Frage stellt sich gerade nicht. */
+  private approach(now: number): Approach | null {
+    const { players, round, settings } = this.current;
+    if (round?.phase !== 'seeking' || !round.station) return null;
+    const seekers = players.filter((p) => roleOf(this.current, p) === 'seeker');
+    const zone = { centre: round.station.position, radiusM: settings.zoneRadiusM };
+    return approachOf(seekers.map((p) => this.tracks.get(p.id) ?? []), zone, now);
+  }
+
+  /** Weckt das versteckte Team, wenn es die Endphase starten kann. */
+  private remind(approach: Approach | null, now: number): void {
+    if (!approach?.ready) {
+      this.reminded = false;
+    } else if (!this.reminded && now >= this.nextReminder) {
+      this.reminded = true;
+      this.nextReminder = now + REMINDER_PAUSE_MS;
+      this.parts.notify(this.id, approachNotice(this.current));
+    }
   }
 
   /** Trennt alle Handys, zum Beispiel weil der Host das Spiel gelöscht hat. */
   close(reason?: 'unknown'): void {
-    this.cancelTimer();
+    this.cancelAlarm();
     for (const connection of this.connections.keys()) {
       if (reason) connection.send({ t: 'bye', reason });
       connection.close();
@@ -251,22 +323,39 @@ export class Game {
     this.connections.clear();
   }
 
-  /** Speichert Ereignisse und in derselben Transaktion, was `alongside` dazu schreibt. */
-  private record(at: number, events: GameEvent[], alongside = () => {}): void {
-    const { store } = this.parts;
-    const recorded: RecordedEvent[] = events.map((event) => ({ at, event }));
-    const state = recorded.reduce(reduce, this.current);
+  /**
+   * Speichert Ereignisse und in derselben Transaktion, was `alongside` dazu schreibt. `by`:
+   * Wer sie ausgelöst hat, bekommt dazu keine Push-Nachricht.
+   */
+  private record(
+    at: number,
+    events: GameEvent[],
+    by: string | null,
+    alongside = () => {},
+  ): void {
+    const { store, notify } = this.parts;
+    const before = this.current;
+    const notices: Notice[] = [];
+    let state = before;
+    for (const event of events) {
+      const notice = noticeFor(event, state, by);
+      if (notice) notices.push(notice);
+      state = reduce(state, { at, event });
+    }
     const photos = photosIn(state);
+    const players = new Set(state.players.map((p) => p.id));
     store.atomic(() => {
-      store.addEvents(this.id, this.eventCount, recorded);
+      store.addEvents(this.id, this.eventCount, events.map((event) => ({ at, event })));
       alongside();
       // Ersetzt, oder die Runde ist vorbei
-      for (const id of photosIn(this.current)) if (!photos.has(id)) store.removePhoto(id);
+      for (const id of photosIn(before)) if (!photos.has(id)) store.removePhoto(id);
+      for (const { id } of before.players) if (!players.has(id)) store.removeRecipients(this.id, id);
     });
     // Erst wenn alles gespeichert ist, gilt der neue Stand.
     this.current = state;
-    this.eventCount += recorded.length;
-    if (recorded.length > 0) this.lastEventAt = at;
+    this.eventCount += events.length;
+    if (events.length > 0) this.lastEventAt = at;
+    if (this.now() - at < NEWS_MS) for (const notice of notices) notify(this.id, notice);
   }
 
   /** Auch wenn die Uhr des Servers zurückgestellt wird, laufen Ereignisse nie rückwärts. */

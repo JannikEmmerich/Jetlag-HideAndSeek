@@ -24,6 +24,7 @@ import { openDb, type Db } from '../../apps/server/src/db.ts';
 import { readEnv } from '../../apps/server/src/env.ts';
 import type { Time } from '../../apps/server/src/time.ts';
 import { config } from './job.ts';
+import { FakePushServices, type PushDevice } from './push.ts';
 import { tinyRegion } from './region.ts';
 
 /** Der echte Server mit echten WebSockets, aber gestellter Uhr und festem Zufall. */
@@ -82,41 +83,74 @@ export interface HttpAnswer {
   body: string;
 }
 
+/** Was einen Neustart des Servers übersteht */
+interface Surroundings {
+  time: ManualTime;
+  random: (size: number) => Buffer;
+  push: FakePushServices;
+}
+
+function newSurroundings(): Surroundings {
+  const time = new ManualTime();
+  return { time, random: repeatableRandom(), push: new FakePushServices(time.now) };
+}
+
 export class GameServer {
   readonly app: FastifyInstance;
   readonly db: Db;
-  readonly time: ManualTime;
   readonly url: string;
+  private readonly directory: string;
+  readonly surroundings: Surroundings;
   readonly phones: Phone[] = [];
   private cookie = '';
   private quiet = false;
 
-  private constructor(app: FastifyInstance, db: Db, time: ManualTime) {
+  private constructor(
+    app: FastifyInstance,
+    db: Db,
+    directory: string,
+    surroundings: Surroundings,
+  ) {
     this.app = app;
     this.db = db;
-    this.time = time;
+    this.directory = directory;
+    this.surroundings = surroundings;
     this.url = `http://127.0.0.1:${(app.server.address() as AddressInfo).port}`;
   }
 
-  /** Startet auf dem Ordner. Lief dort schon ein Server, geht sein Stand weiter. */
   static async start(
     directory: string,
-    time = new ManualTime(),
-    random = repeatableRandom(),
+    surroundings: Surroundings = newSurroundings(),
   ): Promise<GameServer> {
+    const { time, random, push } = surroundings;
     const db = openDb(join(directory, 'spiel.db'));
     const env = readEnv({ HOST_PASSWORT: PASSWORD, DATEN_ORDNER: directory });
-    const app = await buildApp({ env, config, db, time, random });
+    const app = await buildApp({ env, config, db, time, random, sendPush: push.post });
     await app.listen({ port: 0, host: '127.0.0.1' });
-    const server = new GameServer(app, db, time);
+    const server = new GameServer(app, db, directory, surroundings);
     const login = await server.fetch('/api/login', { body: { password: PASSWORD } });
     server.cookie = login.headers['set-cookie'].split(';')[0];
     return server;
   }
 
+  get time(): ManualTime {
+    return this.surroundings.time;
+  }
+
+  get push(): FakePushServices {
+    return this.surroundings.push;
+  }
+
   async stop(): Promise<void> {
     await this.app.close();
     this.db.close();
+  }
+
+  /** Beendet den Server und startet ihn nach einer Weile auf denselben Daten neu. */
+  async restart(after = 0): Promise<GameServer> {
+    await this.stop();
+    this.time.advance(after);
+    return GameServer.start(this.directory, this.surroundings);
   }
 
   async fetch(
@@ -185,6 +219,13 @@ export class GameServer {
     const answer = await this.fetch('/api/join', { body: { code, name, team } });
     if (answer.status !== 200) throw new Error(answer.body);
     return (JSON.parse(answer.body) as JoinResult).key;
+  }
+
+  /** Meldet ein neues Gerät dieser Person für Push-Nachrichten an. */
+  async subscribe(key: string, device: PushDevice = this.push.device()): Promise<PushDevice> {
+    const answer = await this.fetch('/api/play/push', { key, body: device.target });
+    if (answer.status !== 200) throw new Error(answer.body);
+    return device;
   }
 
   async connect(key: string): Promise<Phone> {

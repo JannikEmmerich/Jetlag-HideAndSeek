@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import sharp from 'sharp';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
-import type { Action, GameSummary, Topic } from '@app/spiel';
+import type { Action, GameList, SeekerView, Topic } from '@app/spiel';
 import {
   GameServer,
   MINUTE,
@@ -56,9 +56,7 @@ describe('Fragen über den Server', () => {
     expect(cem.questions).toEqual(anna.questions);
     expect(cem.questions).toMatchObject([{ id: 'q1', status: 'open', topic: RADAR, at: HERE }]);
 
-    await server.stop();
-    time.advance(MINUTE);
-    server = await GameServer.start(directory, time);
+    server = await server.restart(MINUTE);
     const later = await server.connect(keys.cem);
     expect(later.questions).toEqual(cem.questions);
     const answer: Action = { type: 'answer', round: 1, question: 'q1', answer: { choice: 'yes' } };
@@ -70,9 +68,7 @@ describe('Fragen über den Server', () => {
   test('läuft die Antwortzeit ab, während der Server aus ist, stimmt der Zeitpunkt trotzdem', async () => {
     const { keys, anna } = await searching();
     await ask(anna, RADAR);
-    await server.stop();
-    time.advance(45 * MINUTE);
-    server = await GameServer.start(directory, time);
+    server = await server.restart(45 * MINUTE);
     const { view } = await server.connect(keys.anna);
     const counted = [{ from: 30 * MINUTE, to: 35 * MINUTE }];
     expect(view).toMatchObject({ round: { counted, questions: [{ late: true }] } });
@@ -183,13 +179,42 @@ describe('Fotos', () => {
     expect(stored('photos')).toBe(0);
   });
 
+  test('ein Fluch mit Foto kommt bei beiden Seiten an, bis zum Ende der Runde', async () => {
+    const { code, keys, anna, cem } = await searching();
+    const curse = { type: 'sendCurse', text: 'Baut das hier nach', minutes: 15 };
+    const file = await cameraPhoto(HERE);
+    expect((await server.sendPhoto(keys.anna, file, curse)).body).toContain('nur das versteckte Team');
+    expect(stored('photos')).toBe(0);
+    expect((await server.sendPhoto(keys.cem, file, curse)).body).toBe('{"error":null}');
+    const { photo, ...rest } = (anna.view as SeekerView).round.curses[0];
+    expect(rest).toEqual({
+      id: 'c1',
+      text: 'Baut das hier nach',
+      by: 'p2',
+      sentAt: time.now(),
+      endsAt: 45 * MINUTE,
+      doneBy: null,
+    });
+    expect(cem.view).toMatchObject({ round: { curses: [{ id: 'c1', photo }] } });
+
+    const eva = await server.join(code, 'Eva', { id: 't2' });
+    const load = async (key: string) => server.fetch(`/api/play/photos/${photo}`, { key });
+    const [own, theirs, waiting] = await Promise.all([keys.cem, keys.anna, eva].map(load));
+    expect(own.headers['content-type']).toBe('image/jpeg');
+    expect(theirs).toEqual(own);
+    expect(waiting.status).toBe(404);
+    await anna.do({ type: 'abortRound' });
+    expect((await load(keys.anna)).status).toBe(404);
+    expect(stored('photos')).toBe(0);
+  });
+
   test('löscht der Host das Spiel, ist auch von Fragen und Fotos nichts mehr da', async () => {
     const { keys, anna } = await searching();
     await ask(anna, TREE);
     await server.sendPhoto(keys.cem, await cameraPhoto(HERE));
     const tables = ['photos', 'game_events', 'game_actions', 'game_keys'];
     for (const table of tables) expect(stored(table)).toBeGreaterThan(0);
-    const [{ id }] = await server.asHost<GameSummary[]>('/api/games');
+    const { games: [{ id }] } = await server.asHost<GameList>('/api/games');
     await server.asHost(`/api/games/${id}`, { method: 'DELETE' });
     for (const table of tables) expect(stored(table)).toBe(0);
   });

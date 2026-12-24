@@ -72,6 +72,28 @@ const MIGRATIONS = [
     data BLOB NOT NULL
   ) STRICT;
   `,
+  `
+  CREATE TABLE server_values (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+  ) STRICT;
+
+  CREATE TABLE push_targets (
+    endpoint TEXT PRIMARY KEY,
+    game_id TEXT NOT NULL REFERENCES games (id) ON DELETE CASCADE,
+    player TEXT NOT NULL,
+    p256dh TEXT NOT NULL,
+    auth TEXT NOT NULL,
+    contact TEXT NOT NULL
+  ) STRICT;
+
+  CREATE TABLE finished_games (
+    id TEXT PRIMARY KEY,
+    ended_at INTEGER NOT NULL,
+    region TEXT NOT NULL,
+    results TEXT NOT NULL
+  ) STRICT;
+  `,
 ];
 
 export function openDb(path: string): Db {

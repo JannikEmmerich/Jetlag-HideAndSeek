@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { adminLevelSchema, idSchema, type AdminCountryConfig, type PlaceReference } from './config.ts';
+import type { Result } from './game/results.ts';
 import type { GameSize, SizeDefaults } from './game/settings.ts';
 import type { Round, Team } from './game/state.ts';
 import type { Bbox, LonLat, MultiPolygonCoords } from './geo.ts';
@@ -14,6 +15,8 @@ export interface AppInfo {
   mapStyle: string;
   /** Startwerte je Spielgröße */
   sizes: SizeDefaults;
+  /** Öffentlicher Schlüssel, mit dem Browser Push-Nachrichten dieses Servers erkennen */
+  pushKey: string;
   /**
    * Adresse des Servers im eigenen Netz, wenn die Seite über „localhost“ geöffnet ist.
    * Mit „localhost“ im Link kämen Handys nicht ins Spiel.
@@ -98,7 +101,12 @@ export interface RegionSummary {
   places: number;
 }
 
-/** Spiel in der Liste des Hosts. Ein Versteck steht hier nie. */
+/** Alle Spiele auf dem Server, die neuesten zuerst. Ein Versteck steht hier nie. */
+export interface GameList {
+  games: GameSummary[];
+  finished: FinishedGame[];
+}
+
 export interface GameSummary {
   id: string;
   code: string;
@@ -109,6 +117,15 @@ export interface GameSummary {
   players: number;
   /** null: gerade läuft keine Runde */
   phase: Round['phase'] | null;
+  ended: boolean;
+}
+
+/** Was von einem Spiel übrig bleibt, wenn alles andere gelöscht ist */
+export interface FinishedGame {
+  id: string;
+  region: string;
+  endedAt: string;
+  results: Omit<Result, 'station'>[];
 }
 
 /** Was jemand mit dem Spielcode vor dem Beitritt sieht */
@@ -119,6 +136,7 @@ export interface JoinInfo {
   teams: (Team & { members: string[] })[];
   /** Das Team, das sich gerade versteckt */
   hidingTeam: string | null;
+  ended: boolean;
 }
 
 /** Der persönliche Schlüssel. Wer ihn hat, spielt als diese Person. */
