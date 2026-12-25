@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { mkdir, readFile } from 'node:fs/promises';
 import type { AddressInfo } from 'node:net';
+import { networkInterfaces } from 'node:os';
 import { join } from 'node:path';
 import cookie from '@fastify/cookie';
 import fastifyStatic from '@fastify/static';
@@ -53,6 +54,17 @@ const HOST_COOKIE = 'host';
 /** So viel muss auch ein Proxy davor durchlassen, siehe docs/etappe-5.md. */
 const MAX_UPLOAD_BYTES = 60 * 1024 * 1024;
 
+/**
+ * Nur ein Proxy in diesen Netzen darf die Adresse der Mitspielenden weitergeben. Mit IPv6 hat
+ * auch das Netz von Docker manchmal öffentliche Adressen, also zählen die eigenen Netze dazu.
+ */
+function proxyNetworks(): string[] {
+  const own = Object.values(networkInterfaces())
+    .flatMap((entries) => entries ?? [])
+    .flatMap(({ family, cidr }) => (family === 'IPv6' && cidr ? [cidr] : []));
+  return ['loopback', 'linklocal', 'uniquelocal', ...own];
+}
+
 export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   const { env, config, db, time = systemTime, random = randomBytes } = options;
   const extractDir = join(env.dataDir, 'auszuege');
@@ -61,8 +73,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   const app = Fastify({
     logger: options.logger ? { level: 'warn' } : false,
     bodyLimit: 20 * 1024 * 1024,
-    // Nur ein Proxy im eigenen Netz darf die Adresse der Mitspielenden weitergeben.
-    trustProxy: ['loopback', 'linklocal', 'uniquelocal'],
+    trustProxy: proxyNetworks(),
     // Browser halten Verbindungen auf Vorrat offen. Darauf soll das Beenden nicht warten.
     forceCloseConnections: true,
   });
@@ -158,7 +169,9 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
 
   /** Hinter einem Proxy und in einem Container wäre die Adresse falsch. Dort ist `ip` eine andere. */
   const lanOrigin = (request: FastifyRequest) => {
-    const direct = request.ip === '127.0.0.1' && ['localhost', '127.0.0.1'].includes(request.hostname);
+    const direct =
+      ['127.0.0.1', '::ffff:127.0.0.1', '::1'].includes(request.ip) &&
+      ['localhost', '127.0.0.1', '[::1]'].includes(request.hostname);
     if (!options.webDir || !direct) return null;
     const address = lanAddress();
     const { port } = app.server.address() as AddressInfo;

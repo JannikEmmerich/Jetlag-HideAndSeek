@@ -14,10 +14,13 @@ import { lanAddress } from '../src/install.ts';
 // So prüft der Test auch auf Rechnern etwas, die in keinem WLAN sind.
 vi.mock('node:os', async (original) => ({
   ...(await original<typeof import('node:os')>()),
-  networkInterfaces: () => ({ wlan: [entry('192.168.1.20')] }),
+  networkInterfaces: () => ({
+    wlan: [entry('192.168.1.20')],
+    docker: [entry('2001:db8:5::2', { family: 'IPv6', cidr: '2001:db8:5::2/64' })],
+  }),
 }));
 
-const entry = (address: string, changes: Partial<NetworkInterfaceInfo> = {}) =>
+const entry = (address: string, changes: object = {}) =>
   ({ address, family: 'IPv4', internal: false, ...changes }) as NetworkInterfaceInfo;
 
 const KEY = 'k'.repeat(43);
@@ -83,12 +86,38 @@ describe('Adressen', () => {
   test('nur wer am selben Rechner sitzt, erfährt die Adresse im WLAN', async () => {
     const lanOrigin = async (...request: [object, string?]) =>
       (await get('/api/info', ...request)).json<AppInfo>().lanOrigin;
-    expect(await lanOrigin({ host: 'localhost:3000' })).toMatch(/^http:\/\/192\.168\.1\.20:\d+$/);
+    // Über IPv6 kommt derselbe Browser unter anderen Adressen an.
+    for (const [host, ip] of [
+      ['localhost:3000', '127.0.0.1'],
+      ['localhost:3000', '::ffff:127.0.0.1'],
+      ['[::1]:3000', '::1'],
+    ]) {
+      expect(await lanOrigin({ host }, ip)).toMatch(/^http:\/\/192\.168\.1\.20:\d+$/);
+    }
     expect(await lanOrigin({ host: 'spiel.example' })).toBeNull();
     // Läuft die App in einem Container, ist ihre eigene Adresse von außen nicht zu erreichen.
     expect(await lanOrigin({ host: 'localhost' }, '172.18.0.3')).toBeNull();
     const forwarded = { host: 'localhost', 'x-forwarded-for': '172.18.0.1' };
     expect(await lanOrigin(forwarded, '172.18.0.3')).toBeNull();
+  });
+
+  test('nur einem Proxy im eigenen Netz glaubt die App, wer da kommt', async () => {
+    const cookie = async (proxy: string) => {
+      const response = await app.inject({
+        method: 'POST',
+        url: '/api/login',
+        payload: { password: 'geheim-genug' },
+        headers: { 'x-forwarded-proto': 'https' },
+        remoteAddress: proxy,
+      });
+      return response.headers['set-cookie'];
+    };
+    for (const proxy of ['172.18.0.3', '::ffff:172.18.0.3', 'fd00::3', '2001:db8:5::3']) {
+      expect(await cookie(proxy), proxy).toMatch(/Secure/);
+    }
+    for (const stranger of ['203.0.113.7', '2001:db8:6::3']) {
+      expect(await cookie(stranger), stranger).not.toMatch(/Secure/);
+    }
   });
 
   test('wer über einen Proxy ohne HTTPS kommt, landet bei HTTPS', async () => {
@@ -109,7 +138,7 @@ describe('Adressen', () => {
     ['WLAN vor Docker', { docker0: [entry('172.17.0.1')], en0: [entry('192.168.1.20')] }, '192.168.1.20'],
     ['Firmennetz', { en0: [entry('10.1.2.3')] }, '10.1.2.3'],
     ['nur Schleife', { lo: [entry('127.0.0.1', { internal: true })] }, null],
-    ['nur öffentlich oder IPv6', { en0: [entry('203.0.113.7'), entry('fe80::1', { family: 'IPv6' } as never)] }, null],
+    ['nur öffentlich oder IPv6', { en0: [entry('203.0.113.7'), entry('fe80::1', { family: 'IPv6' })] }, null],
   ])('%s', (_name, interfaces, expected) => {
     expect(lanAddress(interfaces)).toBe(expected);
   });

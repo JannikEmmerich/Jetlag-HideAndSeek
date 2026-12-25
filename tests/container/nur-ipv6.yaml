@@ -1,0 +1,6 @@
+# Ein Docker-Netz ganz ohne IPv4. Auf GitHub laufen die Tests damit ein zweites Mal, siehe
+# .github/workflows/tests.yml.
+networks:
+  default:
+    enable_ipv4: false
+    enable_ipv6: true

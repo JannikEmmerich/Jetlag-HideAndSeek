@@ -57,3 +57,8 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - name: Image bauen, mit Caddy starten und darin spielen
         run: npm run e2e:container -- --trace off
+      - name: Dasselbe in einem Docker-Netz ohne IPv4
+        run: npm run e2e:container -- --trace off
+        env:
+          COMPOSE_FILE: compose.yaml:tests/container/nur-ipv6.yaml
+          BIND_ADRESSE: '::1'

@@ -136,10 +136,10 @@ test('im Image steckt nur, was der Server braucht, und er läuft ohne besondere 
   ]);
 });
 
-test('für einen eigenen Proxy hört die App auf 127.0.0.1', async ({ request }) => {
+test('ein eigener Proxy auf dem Server erreicht die App', async ({ request }) => {
   const env = { HTTPS_WEG: 'selbst', PORT: '3999' };
   await compose(['up', '--detach', '--wait', '--remove-orphans'], { env });
-  expect((await request.get('http://127.0.0.1:3999/api/info')).ok()).toBe(true);
+  expect((await request.get('http://localhost:3999/api/info')).ok()).toBe(true);
 });
 
 /** Welche Container jeder Weg startet und welche Ports sie öffnen */
@@ -156,7 +156,7 @@ interface Service {
 for (const file of readdirSync(`${root}/https`)) {
   test(`https/${file} öffnet nur, was der Weg braucht`, async () => {
     const way = file.replace('.yaml', '');
-    const env = { HTTPS_WEG: way, TUNNEL_TOKEN: 'geheim', PORT: '' };
+    const env = { HTTPS_WEG: way, TUNNEL_TOKEN: 'geheim', PORT: '', BIND_ADRESSE: '' };
     const config = await compose(['config', '--format', 'json'], { env });
     const { services } = JSON.parse(config.toString()) as { services: Record<string, Service> };
     const open = Object.entries(services).map(([name, { ports = [] }]) => [
