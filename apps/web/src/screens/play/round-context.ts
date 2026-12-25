@@ -10,6 +10,7 @@ import type {
   SeekerView,
 } from '@app/spiel';
 import type { BoardInfo, Overview } from '../../game/board.ts';
+import type { Shown } from './shown/items.ts';
 
 /** Was alle Ansichten einer laufenden Runde brauchen, ob Karte oder Bedienfeld */
 
@@ -38,6 +39,8 @@ export interface RoundTools {
   /** Liegen gerade alle Ausschlüsse zusammen auf der Karte? */
   exclusionsShown: boolean;
   showExclusions: (on: boolean) => void;
+  /** Eingeblendete Orte, Grenzen und Linien */
+  shown: Shown;
 }
 
 export const RoundContext = createContext<RoundTools | null>(null);

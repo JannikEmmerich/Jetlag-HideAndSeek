@@ -73,10 +73,12 @@ interface MapViewProps {
   styleUrl: string;
   /** Ausschnitt beim Öffnen */
   bounds: Bbox;
+  /** Hinweise, die sich oben links stapeln */
+  notes?: ReactNode;
   children?: ReactNode;
 }
 
-export function MapView({ styleUrl, bounds, children }: MapViewProps) {
+export function MapView({ styleUrl, bounds, notes, children }: MapViewProps) {
   const container = useRef<HTMLDivElement>(null);
   const firstBounds = useRef(bounds);
   const [map, setMap] = useState<MapLibreMap | null>(null);
@@ -150,11 +152,14 @@ export function MapView({ styleUrl, bounds, children }: MapViewProps) {
     <div className="map">
       <div ref={container} className="map__canvas" />
       {map && <MapContext value={map}>{children}</MapContext>}
-      {problem && (
-        <p className="map__message" role="status">
-          {problem}
-        </p>
-      )}
+      <div className="map__notes">
+        {problem && (
+          <p className="map__message" role="status">
+            {problem}
+          </p>
+        )}
+        {map && <MapContext value={map}>{notes}</MapContext>}
+      </div>
     </div>
   );
 }

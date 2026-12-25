@@ -27,25 +27,26 @@ export function polygons(area: MultiPolygonCoords, properties?: Properties): Fea
 
 /**
  * Legt eine Quelle mit ihren Ebenen an und hält die Daten aktuell. Reihenfolge und
- * Aussehen der Ebenen stehen beim ersten Anzeigen fest. Neue liegen ganz oben oder, falls
- * es sie schon gibt, unter der Ebene `below`.
+ * Aussehen der Ebenen stehen beim ersten Anzeigen fest. Neue liegen unter der ersten Ebene
+ * aus `below`, die es schon gibt, sonst ganz oben.
  */
 export function useLayers(
   source: string,
   data: FeatureCollection,
   layers: OwnLayer[],
-  below?: string,
+  below: string[] = [],
 ): void {
   const map = useMap();
   useEffect(() => {
     map.addSource(source, { type: 'geojson', data: collection([]) });
     const font = labelFont(map);
     const usable = layers.filter((l) => l.type !== 'symbol' || font);
+    const above = below.find((id) => map.getLayer(id));
     for (const layer of usable) {
       const layout = layer.type === 'symbol' ? { 'text-font': font!, ...layer.layout } : layer.layout;
       map.addLayer(
         { ...layer, source, ...(layout && { layout }) } as LayerSpecification,
-        below && map.getLayer(below) ? below : undefined,
+        above,
       );
     }
     return () => {

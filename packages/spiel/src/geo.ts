@@ -245,6 +245,22 @@ export function polygonAreaM2(polygon: PolygonCoords): number {
   return polygon.reduce((sum, ring, i) => sum + (i === 0 ? 1 : -1) * ringAreaM2(ring), 0);
 }
 
+/** Ein Punkt für den Namen: der Schwerpunkt der größten Teilfläche */
+export function middleOf(area: MultiPolygonCoords): LonLat {
+  const largest = area.reduce((a, b) => (polygonAreaM2(b) > polygonAreaM2(a) ? b : a));
+  const ring = largest[0];
+  let sum = 0;
+  let x = 0;
+  let y = 0;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const w = ring[j][0] * ring[i][1] - ring[i][0] * ring[j][1];
+    sum += w;
+    x += (ring[j][0] + ring[i][0]) * w;
+    y += (ring[j][1] + ring[i][1]) * w;
+  }
+  return sum === 0 ? ring[0] : [x / (3 * sum), y / (3 * sum)];
+}
+
 export function multiPolygonAreaM2(area: MultiPolygonCoords): number {
   return area.reduce((sum, polygon) => sum + polygonAreaM2(polygon), 0);
 }

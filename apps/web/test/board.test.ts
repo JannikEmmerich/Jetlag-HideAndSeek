@@ -73,6 +73,37 @@ describe('Wo etwas liegt', () => {
   });
 });
 
+describe('Was sich auf der Karte zeigen lässt', () => {
+  test('Orte kommen auch von außerhalb des Gebiets, aussortierte fehlen', () => {
+    const [dorfpark, waldpark] = [
+      { id: 'w1', name: 'Dorfpark', position: [8.03, 49.03] },
+      { id: 'w2', name: 'Waldpark', position: [8.2, 49.03] },
+    ];
+    expect(board.placesOfType('park')).toEqual({ sites: [dorfpark, waldpark], courses: [] });
+    const without = boardWith({ placesOff: [PARKS[0]] });
+    expect(without.placesOfType('park').sites).toEqual([waldpark]);
+  });
+
+  test('von einem Gewässer kommt der ganze Verlauf', () => {
+    const { sites, courses } = board.placesOfType('gewaesser');
+    expect(sites).toEqual([]);
+    expect(courses.map((c) => c.name)).toEqual(['Bach', 'Fluss']);
+    expect(courses[0].lines).toEqual([
+      [[8, 49.05], [8.1, 49.06]],
+      [[8.1, 49.06], [8.2, 49.06]],
+    ]);
+  });
+
+  test('ein Gebiet bringt seine Grenze mit und die Stelle für seinen Namen', () => {
+    const [{ name, middle, border }, ...others] = board.districtsOf('stadtteil');
+    expect(others).toEqual([]);
+    expect(name).toBe('Oberdorf');
+    expect(border).toEqual(region.adminLevels[0].areas[0].area[0]);
+    expect(middle[0]).toBeCloseTo(8.05, 6);
+    expect(middle[1]).toBeCloseTo(49.05, 6);
+  });
+});
+
 describe('Überblick über die Fragen', () => {
   test('möglich bleibt, was zu allen Antworten passt und nicht von Hand gestrichen ist', () => {
     const { remaining } = board.overview(ZONE_M, [RADAR], ['n1']);

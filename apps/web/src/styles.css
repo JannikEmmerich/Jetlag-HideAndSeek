@@ -679,14 +679,26 @@ input[role='switch']:checked::before {
   inset: 0;
 }
 
-.map__message {
+/* Hinweise untereinander. Rechts daneben liegen die Knöpfe zum Zoomen. */
+.map__notes {
   position: absolute;
   z-index: 2;
   top: max(0.6rem, env(safe-area-inset-top));
   left: 0.6rem;
-  right: 3.6rem;
-  width: fit-content;
-  max-width: 30rem;
+  display: grid;
+  justify-items: start;
+  gap: 0.5rem;
+  max-width: min(100% - 5rem, 30rem);
+  pointer-events: none;
+}
+
+.map__notes button,
+.map__key ul {
+  pointer-events: auto;
+}
+
+.map__message {
+  margin: 0;
   padding: 0.5rem 0.8rem;
   border-radius: 10px;
   background: #0d1f1d;
@@ -694,26 +706,87 @@ input[role='switch']:checked::before {
   font-size: 0.95rem;
 }
 
+/* Eine Zeile, die sich auf schmalen Handys seitlich schieben lässt. So bleibt mehr Karte frei. */
 .map__tools {
   position: absolute;
   z-index: 2;
-  left: 0.6rem;
-  bottom: 2.4rem;
+  left: 0;
+  bottom: calc(2.4rem - 2px);
   display: flex;
-  flex-wrap: wrap;
   gap: 0.5rem;
+  max-width: 100%;
+  /* Oben und unten Platz für den Rand der Knöpfe, sonst wäre er abgeschnitten. */
+  padding: 2px 0.6rem;
+  overflow-x: auto;
+  scrollbar-width: none;
 }
 
-/* Was die getönte Fläche bedeutet. Rechts daneben liegen die Knöpfe zum Zoomen. */
+.map__tools > * {
+  flex: none;
+}
+
+/* Immer nur eine Zeile, auch wenn alles eingeblendet ist. Sie lässt sich seitlich schieben. */
+.map__key {
+  display: flex;
+  max-width: 100%;
+  overflow: hidden;
+  border-radius: 10px;
+  background: #ffffff;
+  box-shadow: 0 0 0 2px rgb(0 0 0 / 12%);
+  color: #0d1f1d;
+  font-size: 0.95rem;
+}
+
+.map__key ul {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  margin: 0;
+  padding: 0 1rem 0 0.75rem;
+  overflow-x: auto;
+  /* Am rechten Rand läuft die Zeile aus, dann ist zu sehen, dass es weitergeht. */
+  mask-image: linear-gradient(to left, transparent, #000 1rem);
+  list-style: none;
+  white-space: nowrap;
+}
+
+.map__key li {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.map__key .icon-button {
+  flex: none;
+  height: 38px;
+  color: inherit;
+}
+
+/* Orte, Verläufe und Grenzen sehen hier aus wie auf der Karte. */
+.map-symbol {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 1.5px solid #ffffff;
+  border-radius: 50%;
+  color: #ffffff;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.map-symbol--line {
+  height: 7px;
+  border-radius: 4px;
+}
+
+/* Was die getönte Fläche bedeutet */
 .map__legend {
-  position: absolute;
-  z-index: 2;
-  top: 0.6rem;
-  left: 0.6rem;
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  max-width: calc(100% - 5rem);
   padding-left: 0.75rem;
   border-radius: 10px;
   background: #ffffff;

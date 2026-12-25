@@ -1,11 +1,10 @@
 import { useEffect, useMemo } from 'react';
 import type { MapMouseEvent } from 'maplibre-gl';
 import {
+  middleOf,
   placeKey,
-  polygonAreaM2,
   type ActiveStation,
   type LonLat,
-  type MultiPolygonCoords,
   type Region,
   type RegionEdits,
   type Station,
@@ -340,20 +339,4 @@ export function SplitLayers({
     };
   }, [map, onToggle]);
   return null;
-}
-
-/** Ein Punkt für den Namen: der Schwerpunkt der größten Teilfläche */
-function middleOf(area: MultiPolygonCoords): LonLat {
-  const largest = area.reduce((a, b) => (polygonAreaM2(b) > polygonAreaM2(a) ? b : a));
-  const ring = largest[0];
-  let sum = 0;
-  let x = 0;
-  let y = 0;
-  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-    const w = ring[j][0] * ring[i][1] - ring[i][0] * ring[j][1];
-    sum += w;
-    x += (ring[j][0] + ring[i][0]) * w;
-    y += (ring[j][1] + ring[i][1]) * w;
-  }
-  return sum === 0 ? ring[0] : [x / (3 * sum), y / (3 * sum)];
 }

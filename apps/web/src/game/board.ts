@@ -18,6 +18,7 @@ import {
   intersection,
   landmarksAt,
   metersOutside,
+  middleOf,
   Narrowing,
   Nearest,
   QUESTION_KINDS,
@@ -93,6 +94,19 @@ export interface OwnOptions {
   nearest: (OwnOption & { position: LonLat | null })[];
 }
 
+/** Alles von einem Ortstyp. Entweder hat er Mittelpunkte oder Verläufe. */
+export interface PlacesOfType {
+  sites: Pick<Site, 'id' | 'name' | 'position'>[];
+  courses: { name: string | null; lines: LonLat[][] }[];
+}
+
+export interface BorderedDistrict {
+  name: string;
+  /** Hier steht der Name. */
+  middle: LonLat;
+  border: LonLat[][];
+}
+
 /** Weiter weg sucht niemand, und die Liste bleibt lesbar. */
 const MAX_OPTIONS = 30;
 
@@ -140,6 +154,26 @@ export class Board {
 
   locate(position: LonLat): LocatedIn[] {
     return districtsAt([...this.world.adminLevels.values()], position);
+  }
+
+  /** Alles, was bei Fragen nach diesem Ortstyp zählt, für die Karte */
+  placesOfType(type: string): PlacesOfType {
+    const { world } = this;
+    if (world.placeTypes.get(type)?.reference === 'course') {
+      const courses = world.courses(type).values;
+      return { sites: [], courses: courses.map(({ name, lines }) => ({ name, lines })) };
+    }
+    const sites = world.sites(type).values;
+    return { sites: sites.map(({ id, name, position }) => ({ id, name, position })), courses: [] };
+  }
+
+  /** Alle Gebiete einer Verwaltungsebene, für die Karte */
+  districtsOf(level: string): BorderedDistrict[] {
+    return this.world.districts(level).map(({ name, area }) => ({
+      name,
+      middle: middleOf(area),
+      border: area.flat(),
+    }));
   }
 
   /**

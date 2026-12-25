@@ -13,6 +13,7 @@ import {
   extentM,
   inBbox,
   meanOf,
+  middleOf,
   pointInPolygon,
   polygonAreaM2,
   ringAreaM2,
@@ -145,6 +146,19 @@ describe('Rechtecke und Flächen', () => {
         ];
         const contains = areaTester([polygon]);
         for (const p of points) expect(contains(p)).toBe(pointInPolygon(p, polygon));
+      }),
+    );
+  });
+
+  test('der Name eines Gebiets steht im Schwerpunkt der größten Teilfläche', async () => {
+    const small: PolygonCoords = [star([9, 50], [0.001, 0.001, 0.001])];
+    await fc.assert(
+      fc.property(nearKarlsruhe, nearKarlsruhe, nearKarlsruhe, (a, b, c) => {
+        const triangle: PolygonCoords = [[a, b, c, a]];
+        fc.pre(polygonAreaM2(triangle) > 1e6);
+        const [lon, lat] = middleOf([small, triangle]);
+        expect(lon).toBeCloseTo((a[0] + b[0] + c[0]) / 3, 6);
+        expect(lat).toBeCloseTo((a[1] + b[1] + c[1]) / 3, 6);
       }),
     );
   });

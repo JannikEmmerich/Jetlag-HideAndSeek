@@ -57,7 +57,16 @@ export function Switch({ checked, onChange, label, hint, hideLabel = false }: Sw
 }
 
 /** Auswahl zum Antippen, zum Beispiel für Verkehrsmittel */
-export function Chip({ checked, onChange, children }: Pick<SwitchProps, 'checked' | 'onChange'> & { children: ReactNode }) {
+export function Chip({
+  checked,
+  onChange,
+  mark = <span className="chip__mark" aria-hidden="true" />,
+  children,
+}: Pick<SwitchProps, 'checked' | 'onChange'> & {
+  /** Zeichen vor dem Text, sonst ein Kreis zum Ankreuzen */
+  mark?: ReactNode;
+  children: ReactNode;
+}) {
   return (
     <label className="chip">
       <input
@@ -66,7 +75,7 @@ export function Chip({ checked, onChange, children }: Pick<SwitchProps, 'checked
         checked={checked}
         onChange={(event) => onChange(event.target.checked)}
       />
-      <span className="chip__mark" aria-hidden="true" />
+      {mark}
       {children}
     </label>
   );

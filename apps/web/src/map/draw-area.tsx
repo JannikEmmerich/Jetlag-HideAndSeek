@@ -157,9 +157,11 @@ export function DrawArea({ onChange }: { onChange: (area: MultiPolygonCoords | n
 
   return (
     <>
-      <p className="map__message" role="status">
-        {hint}
-      </p>
+      <div className="map__notes">
+        <p className="map__message" role="status">
+          {hint}
+        </p>
+      </div>
       {(corners > 0 || closed) && (
         <div className="map__tools">
           {!closed && <Button onClick={() => draw.current?.undo()}>Punkt zurück</Button>}
