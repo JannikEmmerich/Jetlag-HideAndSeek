@@ -19,7 +19,7 @@ async function buildServer() {
   // Eigener Code wird gebündelt, Pakete kommen zur Laufzeit aus node_modules.
   await build({
     ...common,
-    entryPoints: ['apps/server/src/main.ts', 'apps/server/src/import-worker.ts'],
+    entryPoints: ['main', 'import-worker', 'backup-cli'].map((name) => `apps/server/src/${name}.ts`),
     outdir: 'apps/server/dist',
     outExtension: { '.js': '.mjs' },
     plugins: [

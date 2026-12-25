@@ -2,6 +2,10 @@ import Database from 'better-sqlite3';
 
 export type Db = Database.Database;
 
+export class DbError extends Error {
+  override name = 'DbError';
+}
+
 /** Jeder Eintrag bringt die Datenbank eine Version weiter. Alte Einträge nie ändern. */
 const MIGRATIONS = [
   `
@@ -96,8 +100,9 @@ const MIGRATIONS = [
   `,
 ];
 
-export function openDb(path: string): Db {
-  const db = new Database(path);
+/** `source`: Pfad der Datei oder ihr Inhalt. Der Inhalt bleibt im Arbeitsspeicher. */
+export function openDb(source: string | Buffer): Db {
+  const db = new Database(source);
   db.pragma('journal_mode = WAL');
   db.pragma('foreign_keys = ON');
   // Gelöschte Standorte sollen auch in der Datei nicht stehen bleiben.
@@ -105,7 +110,7 @@ export function openDb(path: string): Db {
   const version = db.pragma('user_version', { simple: true }) as number;
   if (version > MIGRATIONS.length) {
     db.close();
-    throw new Error(`Die Datenbank ${path} stammt von einer neueren Version der App.`);
+    throw new DbError('Die Datenbank stammt von einer neueren Version der App.');
   }
   for (let next = version; next < MIGRATIONS.length; next++) {
     db.transaction(() => {

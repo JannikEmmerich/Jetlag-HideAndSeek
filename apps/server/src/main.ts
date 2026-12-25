@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { APP_NAME } from '@app/spiel';
 import { buildApp } from './app.ts';
 import { ConfigError, loadConfig } from './config.ts';
-import { openDb } from './db.ts';
+import { DbError, openDb } from './db.ts';
 import { EnvError, loadEnvFile, readEnv } from './env.ts';
 
 async function main(): Promise<void> {
@@ -44,7 +44,7 @@ async function main(): Promise<void> {
 }
 
 main().catch((error: unknown) => {
-  const known = error instanceof EnvError || error instanceof ConfigError;
+  const known = [EnvError, ConfigError, DbError].some((kind) => error instanceof kind);
   const inUse = (error as { code?: string }).code === 'EADDRINUSE';
   if (inUse) console.error('Der Port ist schon belegt. Trage in .env einen anderen PORT ein.');
   else console.error(known ? (error as Error).message : error);
