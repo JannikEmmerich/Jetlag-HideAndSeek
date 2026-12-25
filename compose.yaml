@@ -3,22 +3,8 @@
 # Unter diesem Namen legt Docker die Daten ab. Mit einem anderen fängt die App leer an.
 name: spiel
 
+# Als Liste, denn so darf der Weg ins Netz auch die App selbst ergänzen.
 include:
-  - https/${HTTPS_WEG:?Trage in .env ein, wie die App ins Netz kommt}.yaml
-
-services:
-  app:
-    build: .
-    restart: unless-stopped
-    environment:
-      HOST_PASSWORT: ${HOST_PASSWORT:?fehlt in der Datei .env}
-      # Diese gelten so, wie sie in .env stehen. Fehlen sie dort, gilt die Voreinstellung.
-      KARTENSTIL_URL:
-      NOMINATIM_URL:
-      OVERPASS_URL:
-      USER_AGENT:
-    volumes:
-      - daten:/app/daten
-
-volumes:
-  daten:
+  - path:
+      - compose.app.yaml
+      - https/${HTTPS_WEG:?Trage in .env ein, wie die App ins Netz kommt}.yaml

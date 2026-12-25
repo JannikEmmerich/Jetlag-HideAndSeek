@@ -50,6 +50,7 @@ export interface AppOptions {
 }
 
 const HOST_COOKIE = 'host';
+/** So viel muss auch ein Proxy davor durchlassen, siehe docs/etappe-5.md. */
 const MAX_UPLOAD_BYTES = 60 * 1024 * 1024;
 
 export async function buildApp(options: AppOptions): Promise<FastifyInstance> {

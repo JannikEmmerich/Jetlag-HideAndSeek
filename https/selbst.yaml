@@ -1,0 +1,6 @@
+# Eigener Reverse Proxy auf demselben Server. Er leitet an http://127.0.0.1:3000 weiter.
+services:
+  app:
+    ports:
+      # Ohne die 127.0.0.1 stünde der Port im Internet offen, auch an ufw vorbei.
+      - '127.0.0.1:${PORT:-3000}:3000'

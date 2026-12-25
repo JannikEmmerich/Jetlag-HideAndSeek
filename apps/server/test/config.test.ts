@@ -160,7 +160,7 @@ describe('Umgebungsvariablen', () => {
     expect(explained.sort()).toEqual([...known, ...onlyDocker].sort());
 
     const fixedInImage = ['PORT', 'DATEN_ORDNER', 'CONFIG_ORDNER'];
-    const { services } = parse(read('compose.yaml')) as {
+    const { services } = parse(read('compose.app.yaml')) as {
       services: { app: { environment: object } };
     };
     const passedOn = Object.keys(services.app.environment);
