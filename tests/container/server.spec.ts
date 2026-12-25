@@ -136,11 +136,33 @@ test('im Image steckt nur, was der Server braucht, und er läuft ohne besondere 
   ]);
 });
 
+test('für einen eigenen Proxy hört die App auf 127.0.0.1', async ({ request }) => {
+  const env = { HTTPS_WEG: 'selbst', PORT: '3999' };
+  await compose(['up', '--detach', '--wait', '--remove-orphans'], { env });
+  expect((await request.get('http://127.0.0.1:3999/api/info')).ok()).toBe(true);
+});
+
+/** Welche Container jeder Weg startet und welche Ports sie öffnen */
+const WAYS: Record<string, Record<string, string[]>> = {
+  caddy: { app: [], caddy: ['80', '443', '443'] },
+  cloudflare: { app: [], cloudflared: [] },
+  selbst: { app: ['127.0.0.1:3000'] },
+};
+
+interface Service {
+  ports?: { host_ip?: string; published: string }[];
+}
+
 for (const file of readdirSync(`${root}/https`)) {
-  test(`https/${file} passt zur Compose-Datei`, async () => {
-    const env = { HTTPS_WEG: file.replace('.yaml', ''), TUNNEL_TOKEN: 'geheim' };
-    const services = (await compose(['config', '--services'], { env })).toString().trim().split('\n');
-    expect(services).toHaveLength(2);
-    expect(services).toContain('app');
+  test(`https/${file} öffnet nur, was der Weg braucht`, async () => {
+    const way = file.replace('.yaml', '');
+    const env = { HTTPS_WEG: way, TUNNEL_TOKEN: 'geheim', PORT: '' };
+    const config = await compose(['config', '--format', 'json'], { env });
+    const { services } = JSON.parse(config.toString()) as { services: Record<string, Service> };
+    const open = Object.entries(services).map(([name, { ports = [] }]) => [
+      name,
+      ports.map((port) => [port.host_ip, port.published].filter(Boolean).join(':')),
+    ]);
+    expect(Object.fromEntries(open)).toEqual(WAYS[way]);
   });
 }

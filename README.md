@@ -8,7 +8,7 @@ Web-App fürs Handy, mit der wir das gekaufte Kartenspiel draußen spielen. Sie 
 | 2. Lobby, Teams, Echtzeit, Timer | fertig, hier [ausprobieren](docs/etappe-2.md) |
 | 3. Fragen und Eingrenzung | fertig, hier [ausprobieren](docs/etappe-3.md) |
 | 4. Flüche, Endphase, Umzug, Wertung, Push | fertig, hier [ausprobieren](docs/etappe-4.md) |
-| 5. Server mit HTTPS, auch als Tunnel über Cloudflare | fertig, hier [einrichten](docs/etappe-5.md) |
+| 5. Server mit HTTPS: Caddy, Tunnel über Cloudflare oder eigener Reverse Proxy | fertig, hier [einrichten](docs/etappe-5.md) |
 
 Alle Regeln, Entscheidungen und Etappen stehen in [PLAN.md](PLAN.md).
 
@@ -57,7 +57,7 @@ Die Dateien in `config/` sind kommentiert. Änderungen gelten nach einem Neustar
 | `npm run check` | Typen prüfen |
 | `npm test` | Unit-Tests, ohne Netz |
 | `npm run e2e` | Browsertests, ohne Netz. Beim ersten Mal vorher `npx playwright install chromium` |
-| `npm run e2e:container` | baut das Image, startet es mit Caddy auf <https://localhost> und spielt darin. Braucht Docker und die Ports 80 und 443 |
+| `npm run e2e:container` | baut das Image, startet es mit Caddy auf <https://localhost> und spielt darin. Braucht Docker und die Ports 80, 443 und 3999 |
 
 Auf GitHub laufen alle Tests bei jedem Pull Request.
 

@@ -266,7 +266,7 @@ Endpunkte und User-Agent sind Umgebungsvariablen. Eine Kontaktadresse im User-Ag
 | Fotos und Push | `sharp` 0.35, `web-push` 4 |
 | OSM-Auszüge lesen | eigener Leser auf Basis von `pbf` 5. Er überspringt, was das Gebiet nicht braucht |
 | Eingaben prüfen | `zod` 4 |
-| Ins Netz | Docker mit Compose, dazu Caddy 2 oder der Tunnel `cloudflared` |
+| Ins Netz | Docker mit Compose, dazu Caddy 2, der Tunnel `cloudflared` oder ein eigener Reverse Proxy |
 | Tests | Vitest 5, `fast-check`, Playwright 1.63 |
 
 ```
@@ -275,7 +275,7 @@ packages/spiel/    Geometrie, Fragen, Spielregeln, Nachrichtentypen
 packages/import/   OSM-Import für Server und Skript
 apps/server/       HTTP, WebSocket, SQLite, Timer, Push
 apps/web/          Oberfläche
-https/             die zwei Wege ins Netz: Caddy oder Tunnel über Cloudflare
+https/             die drei Wege ins Netz: Caddy, Tunnel über Cloudflare oder eigener Reverse Proxy
 tests/e2e/         Tests im Browser, auch mit mehreren Handys und über ganze Runden
 tests/container/   Test des fertigen Images mit Caddy davor
 tests/daten/       kleiner Ausschnitt echter OSM-Daten, damit die Tests ohne Netz laufen
@@ -302,7 +302,7 @@ Bezeichner im Code auf Englisch, Oberfläche und Anleitungen auf Deutsch.
 
 **Löschen:** Live-Standorte und Fotos verschwinden schon am Ende der Runde, Standorte spätestens nach 24 Stunden. 24 Stunden nach Spielende werden auch Fragen samt dem Ort, an dem sie gestellt wurden, Haltestellen, Flüche und Push-Adressen gelöscht. Es bleiben Teamnamen und Zeiten. Dazu das Datum und der Name des Gebiets, sonst ließen sich die Ergebnisse nicht zuordnen. Spiele ohne Aktivität enden nach 48 Stunden automatisch, vor der ersten Runde erst nach 14 Tagen, damit die Einladungen früh rausgehen können. Der Host kann ein Spiel auf der Startseite auch sofort löschen. Es verschwindet dann auch auf den anderen Geräten aus „Weiterspielen“.
 
-**Server im Netz:** `compose.yaml` startet die App und je nach `HTTPS_WEG` in `.env` entweder Caddy oder den Tunnel von Cloudflare. Das Image baut der Server selbst aus dem Repository, denn ein fertiges bräuchte dort einen zweiten Zugang zu GitHub. `config/` steckt mit im Image, so passen Einstellungen und Code immer zusammen. Die Daten liegen in einem eigenen Speicher von Docker und überstehen jedes Update. Der Port der App ist nur für den Proxy erreichbar.
+**Server im Netz:** `compose.yaml` startet die App und je nach `HTTPS_WEG` in `.env` Caddy, den Tunnel von Cloudflare oder keins von beiden. Dann übernimmt ein eigener Reverse Proxy. Das Image baut der Server selbst aus dem Repository, denn ein fertiges bräuchte dort einen zweiten Zugang zu GitHub. `config/` steckt mit im Image, so passen Einstellungen und Code immer zusammen. Die Daten liegen in einem eigenen Speicher von Docker und überstehen jedes Update. Von außen ist der Port der App nie erreichbar. Nur für den eigenen Proxy öffnet sie ihn auf `127.0.0.1`.
 
 **Hinter dem Proxy:** Wer ohne HTTPS kommt, wird umgeleitet, denn der Tunnel macht das nicht von selbst. Fehlversuche bei Passwort und Spielcode zählen je Anschluss: bei IPv4 je Adresse, bei IPv6 je Block, weil dort jeder seine Adresse ständig wechseln kann.
 
@@ -351,8 +351,8 @@ Bezeichner im Code auf Englisch, Oberfläche und Anleitungen auf Deutsch.
 
 ### Etappe 5: Server mit HTTPS
 - **Stand:** gebaut am 25.12.2026, auf deinen Wunsch gleich im Anschluss.
-- **Umfang:** Dockerfile und Compose-Datei, Caddy mit eigener Domain, auf deinen Wunsch auch ein Tunnel über Cloudflare, Update, Sicherung, Anleitung vom leeren Mietserver bis zum ersten Spiel.
-- **Tests:** Auf GitHub baut ein Test das Image, startet es mit Caddy und spielt mit zwei Browsern über HTTPS mit GPS. Er tauscht mitten in der Runde beide Container aus und bringt eine Sicherung auf einen leeren Server. Die Befehle der Anleitung habe ich auf einem frischen Debian 13 durchgespielt, die Installation von Docker auch auf Ubuntu 26.04. Nicht prüfen konnte ich ein echtes Zertifikat, die Strecke über Cloudflare, Docker Desktop und Server mit ARM-Prozessor.
+- **Umfang:** Dockerfile und Compose-Datei, Caddy mit eigener Domain, auf deinen Wunsch auch ein Tunnel über Cloudflare und der Betrieb hinter einem eigenen Reverse Proxy, Update, Sicherung, Anleitung vom leeren Mietserver bis zum ersten Spiel.
+- **Tests:** Auf GitHub baut ein Test das Image, startet es mit Caddy und spielt mit zwei Browsern über HTTPS mit GPS. Er tauscht mitten in der Runde beide Container aus und bringt eine Sicherung auf einen leeren Server. Die Befehle der Anleitung habe ich auf einem frischen Debian 13 durchgespielt, die Installation von Docker auch auf Ubuntu 26.04. Mit der Vorlage für nginx lief eine Runde hinter dem nginx aus Debian 13. Nicht prüfen konnte ich ein echtes Zertifikat, die Strecke über Cloudflare, Docker Desktop und Server mit ARM-Prozessor.
 - **Ausprobieren:** Server einrichten, dann die Checkliste für echte Handys draußen: GPS, wach bleiben, Push, Funkloch. Schritt für Schritt steht das in [docs/etappe-5.md](docs/etappe-5.md).
 
 ### Deine Abnahmekriterien
@@ -399,7 +399,7 @@ Am 23.12.2026 im Original gelesen:
 - **Regeln** (von Fans gepflegte Seiten, nicht das gedruckte Heft): [Fragen stellen](https://jet-lag-web.pages.dev/docs/quick_start_guide/asking_questions), [Matching](https://jet-lag-web.pages.dev/docs/seeking/matching_questions), [Measuring](https://jet-lag-web.pages.dev/docs/seeking/measuring_questions), [Thermometer](https://jet-lag-web.pages.dev/docs/seeking/thermometer_questions), [Tentakel](https://jet-lag-web.pages.dev/docs/seeking/tentacle_questions), [Sonderkarten](https://jet-lag-web.pages.dev/docs/hiding/the_hider_deck/powerups), [Zonen](https://jet-lag-web.pages.dev/docs/hiding/hiding_zones), [Endphase](https://jet-lag-web.pages.dev/docs/quick_start_guide/the_end_game)
 - **Kartendienste:** [Nominatim-Nutzungsregeln](https://operations.osmfoundation.org/policies/nominatim/), [OpenFreeMap-Bedingungen](https://openfreemap.org/tos/)
 - **iPhone:** [Web Push für Home-Bildschirm-Apps](https://webkit.org/blog/13878/web-push-for-web-apps-on-ios-and-ipados/)
-- **Server,** am 25.12.2026 gelesen: [Docker auf Debian](https://docs.docker.com/engine/install/debian/), [Caddy mit Docker](https://caddyserver.com/docs/running), [Tunnel anlegen](https://developers.cloudflare.com/tunnel/get-started/), [Fehler beim Tunnel](https://developers.cloudflare.com/tunnel/troubleshooting/), [Kopfzeilen von Cloudflare](https://developers.cloudflare.com/fundamentals/reference/http-headers/), [Zwischenspeicher von Cloudflare](https://developers.cloudflare.com/cache/how-to/edge-browser-cache-ttl/), [Schlüssel für GitHub](https://docs.github.com/en/authentication/connecting-to-github-with-ssh/managing-deploy-keys)
+- **Server,** am 25.12.2026 gelesen: [Docker auf Debian](https://docs.docker.com/engine/install/debian/), [Caddy mit Docker](https://caddyserver.com/docs/running), [Tunnel anlegen](https://developers.cloudflare.com/tunnel/get-started/), [Fehler beim Tunnel](https://developers.cloudflare.com/tunnel/troubleshooting/), [Kopfzeilen von Cloudflare](https://developers.cloudflare.com/fundamentals/reference/http-headers/), [Zwischenspeicher von Cloudflare](https://developers.cloudflare.com/cache/how-to/edge-browser-cache-ttl/), [Schlüssel für GitHub](https://docs.github.com/en/authentication/connecting-to-github-with-ssh/managing-deploy-keys), [Compose-Dateien zusammenführen](https://docs.docker.com/compose/how-tos/multiple-compose-files/include/), [Docker und Firewalls](https://docs.docker.com/engine/network/packet-filtering-firewalls/), [WebSockets mit nginx](https://nginx.org/en/docs/http/websocket.html)
 - **OSM-Daten:** [BBBike-Auszüge](https://download.bbbike.org/osm/bbbike/), Stand 19.12.2026, und Overpass, Stand 23.12.2026
 
 Nur aus Suchergebnissen: [Overpass API im OSM-Wiki](https://wiki.openstreetmap.org/wiki/Overpass_API), [Sperre von Azure und AWS](https://community.openstreetmap.org/t/overpass-api-will-block-azure-and-aws-for-some-time/136817), [Display wach halten auf dem iPhone](https://bugs.webkit.org/show_bug.cgi?id=254545), [getrennter Speicher auf dem iPhone](https://bugs.webkit.org/show_bug.cgi?id=181849), [Zuschnitt der Geofabrik-Auszüge](https://download.geofabrik.de/technical.html)

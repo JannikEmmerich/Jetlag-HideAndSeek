@@ -1,21 +1,23 @@
 # Etappe 5: Eigener Server mit HTTPS
 
-Danach läuft die App unter eurer eigenen Adresse, und die Handys geben ihren Standort heraus. Dafür gibt es zwei Wege:
+Danach läuft die App unter eurer eigenen Adresse, und die Handys geben ihren Standort heraus. Dafür gibt es drei Wege:
 
-| | A: Caddy | B: Tunnel über Cloudflare |
-|---|---|---|
-| Du brauchst | einen Mietserver und eine Domain | eine Domain bei Cloudflare. Statt eines Mietservers reicht auch ein Rechner zu Hause |
-| Offene Ports | 80 und 443 | keine |
-| Wer mitlesen könnte | niemand unterwegs | Cloudflare, auch Standorte und Fotos. Die Verschlüsselung der Handys endet dort |
-| Was ich testen konnte | alles außer dem echten Zertifikat | alles bis auf die Strecke über Cloudflare |
+| | A: Caddy | B: Tunnel über Cloudflare | C: Eigener Reverse Proxy |
+|---|---|---|---|
+| Du brauchst | einen Mietserver und eine Domain | eine Domain bei Cloudflare. Statt eines Mietservers reicht auch ein Rechner zu Hause | eine Domain und einen Server, auf dem schon ein Proxy mit HTTPS läuft |
+| Offene Ports | 80 und 443 | keine | die von deinem Proxy |
+| Wer mitlesen könnte | niemand unterwegs | Cloudflare, auch Standorte und Fotos. Die Verschlüsselung der Handys endet dort | niemand unterwegs |
+| Was ich testen konnte | alles außer dem echten Zertifikat | alles bis auf die Strecke über Cloudflare | mit nginx alles außer dem echten Zertifikat |
 
-Mietest du einen Server, nimm Caddy. Der Tunnel lohnt sich, wenn die App zu Hause laufen soll. Wechseln kannst du später jederzeit. Docker Desktop und Server mit ARM-Prozessor müssten auch gehen, ausprobieren konnte ich beides nicht.
+Mietest du einen Server, nimm Caddy. Der Tunnel lohnt sich, wenn die App zu Hause laufen soll. Weg C passt, wenn auf dem Server schon ein eigener Proxy läuft, zum Beispiel nginx. Wechseln kannst du später jederzeit. Docker Desktop und Server mit ARM-Prozessor müssten auch gehen, ausprobieren konnte ich beides nicht.
 
 Willst du nur einmal kurz mit echten Handys testen, reicht der [schnelle Tunnel aus Etappe 2](etappe-2.md#4-mit-gps-draußen-ohne-eigenen-server), ohne Server und Domain.
 
 ## 1. Server vorbereiten
 
 **Zu Hause** entfällt dieser Schritt. Du brauchst nur [Docker Desktop](https://docs.docker.com/get-started/get-docker/) und den Ordner, in dem die App schon läuft, samt deiner `.env`. Der Rechner darf während des Spiels nicht einschlafen.
+
+**Läuft auf deinem Server schon Docker** ab Version 25, fang bei Punkt 3 an. Machst du von diesem Server Backups, nimm `/var/lib/docker/volumes/spiel_daten` davon aus. Darin würden Standorte länger als 24 Stunden liegen.
 
 1. Miete einen kleinen Server mit Debian 13 oder Ubuntu 26.04. Ein Kern, 2 GB Arbeitsspeicher und 10 GB freier Platz reichen, auch für ganz Baden-Württemberg. Hinterleg beim Bestellen deinen SSH-Schlüssel. Backups und Snapshots des Anbieters lass aus, darin würden Standorte länger als 24 Stunden liegen. [Sichern](#sichern) geht anders.
 2. Melde dich mit `ssh root@SERVER` an und installier Docker:
@@ -33,7 +35,7 @@ Willst du nur einmal kurz mit echten Handys testen, reicht der [schnelle Tunnel 
    cat ~/.ssh/id_ed25519.pub
    ```
 
-   Die ausgegebene Zeile kommt auf GitHub ins Repository, unter „Settings“, „Deploy keys“, „Add deploy key“. „Allow write access“ bleibt aus.
+   Fragt der erste Befehl, ob er etwas überschreiben soll, antworte mit `n`. Dann nimmst du den Schlüssel, den es schon gibt. Die ausgegebene Zeile kommt auf GitHub ins Repository, unter „Settings“, „Deploy keys“, „Add deploy key“. „Allow write access“ bleibt aus.
 4. Hol die App:
 
    ```sh
@@ -92,6 +94,65 @@ Willst du nur einmal kurz mit echten Handys testen, reicht der [schnelle Tunnel 
 5. Öffne den Tunnel bei Cloudflare und wähl „Routes“, „Add route“, „Published application“. Als Hostname nimmst du zum Beispiel `spiel` und deine Domain, als „Service URL“ genau `http://app:3000`.
 6. Öffne die neue Adresse mit `https://` davor.
 
+### Weg C: Eigener Reverse Proxy
+
+Die App ist dann nur auf dem Server selbst erreichbar. Um Domain, Zertifikat und die Weiterleitung kümmerst du dich.
+
+1. Ergänze in `.env`:
+
+   ```
+   HTTPS_WEG=selbst
+   ```
+
+   Ist Port 3000 schon belegt, trag dazu einen anderen ein, zum Beispiel `PORT=3001`.
+2. Starte die App. Beim ersten Mal dauert das ein, zwei Minuten, danach antwortet sie unter `http://127.0.0.1:3000`.
+
+   ```sh
+   docker compose up -d
+   ```
+
+3. Leite in deinem Proxy eine eigene Adresse dorthin weiter, zum Beispiel `spiel.example.org`. Ein Unterordner wie `example.org/spiel` geht nicht. Darauf kommt es an:
+
+   | Der Proxy muss | Sonst |
+   |---|---|
+   | WebSockets durchlassen | bleibt das Spiel bei „Verbinde mit dem Server“ stehen |
+   | `Host` unverändert weitergeben | scheitern auf manchen Handys Verbindung und Push |
+   | in `X-Forwarded-For` die Adresse des Besuchers ergänzen | sperrt ein Fremder mit falschen Passwörtern euch alle aus |
+   | `X-Forwarded-Proto` auf `https` setzen | leitet die App endlos um, falls dort `http` steht |
+   | Uploads bis 60 MB erlauben | scheitern große Gebiete mit „Fehler 413“ |
+   | die Antworten packen | laden die Handys beim ersten Öffnen das Dreifache |
+   | keine Adressen mitschreiben | stehen die persönlichen Links der Mitspielenden im Protokoll |
+
+   In nginx sieht das so aus:
+
+   ```nginx
+   server {
+       listen 443 ssl;
+       server_name spiel.example.org;
+       ssl_certificate /etc/letsencrypt/live/spiel.example.org/fullchain.pem;
+       ssl_certificate_key /etc/letsencrypt/live/spiel.example.org/privkey.pem;
+
+       access_log off;
+       client_max_body_size 60m;
+       gzip on;
+       gzip_types application/javascript application/json image/svg+xml text/css text/javascript;
+
+       location / {
+           proxy_pass http://127.0.0.1:3000;
+           proxy_http_version 1.1;
+           proxy_set_header Host $host;
+           proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+           proxy_set_header X-Forwarded-Proto $scheme;
+           proxy_set_header Upgrade $http_upgrade;
+           proxy_set_header Connection "upgrade";
+       }
+   }
+   ```
+
+4. Öffne die neue Adresse mit `https://` davor.
+
+Läuft dein Proxy selbst in Docker, erreicht er `127.0.0.1` nicht. Häng ihn dann in das Netz `spiel_default` und nimm als Ziel `http://spiel-app-1:3000`.
+
 ## 3. Gebiete mitnehmen
 
 Unter der neuen Adresse fängt die App leer an. Deine fertigen Gebiete nimmst du mit: Öffne in der bisherigen App ein Gebiet und tippe ganz unten auf „Gebietsdatei sichern“. In der neuen meldest du dich als Host an und tippst auf „Gebietsdatei hochladen“. Deine Änderungen sind dabei.
@@ -122,7 +183,7 @@ Alle Befehle gelten im Ordner `spiel`.
 | Vorhaben | Befehl |
 |---|---|
 | Änderungen in `.env` oder `config/` übernehmen | `docker compose up -d --build` |
-| Zwischen Caddy und Tunnel wechseln | `HTTPS_WEG` ändern, dann `docker compose up -d --remove-orphans` |
+| Den Weg ins Netz wechseln | `HTTPS_WEG` ändern, dann `docker compose up -d --remove-orphans` |
 | Nachsehen, ob alles läuft | `docker compose ps` |
 | Meldungen lesen | `docker compose logs` |
 | Anhalten und wieder starten | `docker compose stop` und `docker compose start` |
@@ -171,7 +232,7 @@ Nimm für beide Befehle unter Windows die Eingabeaufforderung. PowerShell besch�
 | Problem | Abhilfe |
 |---|---|
 | „fehlt in der Datei .env“ | Davor steht, welcher Wert fehlt. Vor der Zeile darf kein `#` mehr stehen. |
-| „no such file or directory“ mit `https/` davor | In `HTTPS_WEG` ist ein Tippfehler. Es gibt `caddy` und `cloudflare`. |
+| „no such file or directory“ mit `https/` davor | In `HTTPS_WEG` ist ein Tippfehler. Es gibt `caddy`, `cloudflare` und `selbst`. |
 | „container spiel-app-1 is unhealthy“ | `docker compose logs app` nennt den Grund, zum Beispiel ein zu kurzes Passwort oder einen Fehler in `config/`. |
 | A: Die Seite lädt nicht oder gilt als unsicher | Zeigt der A-Eintrag schon auf den Server? Das kann eine Stunde dauern. Sind 80 und 443 offen? `docker compose logs caddy` nennt den Grund. |
 | A: Die Domain liegt bei Cloudflare | Stell den A-Eintrag dort auf „DNS only“, die graue Wolke. |
@@ -179,6 +240,8 @@ Nimm für beide Befehle unter Windows die Eingabeaufforderung. PowerShell besch�
 | B: „502 Bad Gateway“ | Bei Cloudflare steht die falsche „Service URL“. Es muss `http://app:3000` sein. |
 | B: Es gibt schon einen Eintrag mit diesem Namen | Lösch ihn bei Cloudflare unter „DNS“ und leg die Route noch einmal an. |
 | B: Die Seite lädt, aber die App meldet Fehler | Schalte bei Cloudflare den „Bot Fight Mode“ aus, falls er für die Domain an ist. |
+| C: „address already in use“ oder „port is already allocated“ | Port 3000 ist belegt. Trag in `.env` einen anderen ein, zum Beispiel `PORT=3001`, und leite auch den Proxy dorthin. |
+| C: „502 Bad Gateway“ | Der Proxy erreicht die App nicht. `docker compose ps` zeigt, ob sie läuft und unter welchem Port. |
 | Kein Standort | Erlaub ihn in den Einstellungen des Browsers für diese Seite, und dem Browser in den Einstellungen des Handys. |
 | `git pull` bricht ab, weil Änderungen verloren gingen | Du hast auf dem Server etwas in `config/` geändert. Leg es mit `git stash` beiseite und hol es nach dem `git pull` mit `git stash pop` zurück. |
 | Passwort vergessen | Trag in `.env` ein neues ein und starte `docker compose up -d`. Wer als Host angemeldet war, meldet sich neu an. |
