@@ -48,7 +48,7 @@ Jede Person schaltet sie auf ihrem Gerät ein: in der Lobby unter „Handy vorbe
 
 ## Gut zu wissen
 
-- **Was der Server löscht:** Standorte und Fotos am Ende jeder Runde. 24 Stunden nach „Spiel beenden“ auch alles andere, also Fragen samt Ort, Haltestellen, Flüche, Namen und die Adressen für Benachrichtigungen. Auf der Startseite bleiben unter „Frühere Spiele“ nur Gebiet, Datum, Teamnamen und Zeiten.
+- **Was der Server löscht:** Standorte und Fotos am Ende jeder Runde. 24 Stunden nach „Spiel beenden“ auch alles andere, also Fragen samt Ort, Haltestellen, Flüche, Namen und die Adressen für Benachrichtigungen. Auf der Startseite bleiben unter „Frühere Spiele“ nur Gebiet, Datum, Teamnamen und Zeiten. Gelöschte Spiele verschwinden auch auf den Handys aus „Weiterspielen“, sobald dort jemand die Startseite öffnet.
 - **Vergessene Spiele** enden von selbst, wenn zwei Tage lang nichts passiert. Vor der ersten Runde sind es zwei Wochen, damit du früh einladen kannst.
 - **Benachrichtigungen nennen nur das Ereignis,** zum Beispiel „Neue Antwort“. Sie laufen je nach Browser über Google, Apple, Mozilla oder Microsoft und sind verschlüsselt. Außer Fragen, Antworten und Flüchen meldet die App auch den Wechsel der Spielphasen, Pausen, „Gefunden?“ und eine abgelaufene Antwortzeit.
 - **Umzugszeit:** Die 10, 20 und 60 Minuten für S, M und L sind geschätzt. Steht auf eurer Karte etwas anderes, ändere es in `config/startwerte.yaml` oder für ein einzelnes Spiel in den Einstellungen.

@@ -27,7 +27,7 @@ interface Removal {
 }
 
 /** Alle Spiele auf dem Server, für den Host */
-export function GamesSection() {
+export function GamesSection({ onRemoved }: { onRemoved: () => void }) {
   const [state, reload] = useLoad(api.games);
   const [removing, setRemoving] = useState<Removal | null>(null);
   const { games, finished } =
@@ -83,6 +83,7 @@ export function GamesSection() {
           onRemoved={() => {
             setRemoving(null);
             reload();
+            onRemoved();
           }}
         />
       )}

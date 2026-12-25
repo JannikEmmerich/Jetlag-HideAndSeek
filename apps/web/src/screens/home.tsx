@@ -1,6 +1,6 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import type { AppInfo } from '@app/spiel';
-import { listAccess, switchAccess } from '../game/access.ts';
+import { forgetDeleted, listAccess, switchAccess } from '../game/access.ts';
 import { api } from '../lib/api.ts';
 import { formatCode } from '../lib/format.ts';
 import { Link, navigate } from '../lib/router.tsx';
@@ -13,6 +13,7 @@ import { RegionsSection } from './regions.tsx';
 /** Startseite: weiterspielen, mitspielen und für den Host Spiele und Gebiete */
 export function HomeScreen({ info, onLogout }: { info: AppInfo; onLogout: () => void }) {
   const { error, run } = useAction();
+  const [deletions, setDeletions] = useState(0);
   const logout = () =>
     void run(async () => {
       await api.logout();
@@ -31,8 +32,8 @@ export function HomeScreen({ info, onLogout }: { info: AppInfo; onLogout: () => 
         )}
       </header>
       {error && <Notice kind="error">{error}</Notice>}
-      <Resume />
-      {info.host && <GamesSection />}
+      <Resume key={deletions} />
+      {info.host && <GamesSection onRemoved={() => setDeletions((n) => n + 1)} />}
       {info.host && <RegionsSection />}
       <JoinByCode main={!info.host} />
       {!info.host && (
@@ -44,8 +45,18 @@ export function HomeScreen({ info, onLogout }: { info: AppInfo; onLogout: () => 
   );
 }
 
+/** Alle Spiele dieses Geräts. Was es nicht mehr gibt, verschwindet von allein. */
 function Resume() {
-  const [games] = useState(listAccess);
+  const [games, setGames] = useState(listAccess);
+  useEffect(() => {
+    const check = () => {
+      if (document.visibilityState !== 'visible') return;
+      void forgetDeleted().then(() => setGames(listAccess()));
+    };
+    check();
+    document.addEventListener('visibilitychange', check);
+    return () => document.removeEventListener('visibilitychange', check);
+  }, []);
   if (games.length === 0) return null;
   const open = (key: string) => {
     switchAccess(key);

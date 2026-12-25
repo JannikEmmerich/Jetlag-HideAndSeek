@@ -1,4 +1,5 @@
 import type { AccessInfo } from '@app/spiel';
+import { api, ApiError } from '../lib/api.ts';
 import { deviceStorage, readJson, windowStorage, writeJson } from '../lib/storage.ts';
 import { forgetStored } from './connection.ts';
 
@@ -81,4 +82,13 @@ export function describeAccess(key: string, details: AccessInfo): void {
 export function forgetAccess(key: string): void {
   update(key, { gone: true });
   forgetStored(deviceStorage, key);
+}
+
+/** Vergisst die Spiele, die es auf dem Server nicht mehr gibt. Im Funkloch bleiben alle stehen. */
+export async function forgetDeleted(): Promise<void> {
+  const check = ({ key }: Access) =>
+    api.access(key).catch((error: unknown) => {
+      if (error instanceof ApiError && error.status === 403) forgetAccess(key);
+    });
+  await Promise.all(listAccess().map(check));
 }

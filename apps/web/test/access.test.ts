@@ -4,6 +4,7 @@ import {
   describeAccess,
   enterGame,
   forgetAccess,
+  forgetDeleted,
   isKnown,
   lastName,
   listAccess,
@@ -72,6 +73,24 @@ describe('Zugänge auf einem Gerät', () => {
     expect(isKnown('ben')).toBe(true);
     openStartKey('ben');
     expect(currentKey()).toBe('ben');
+  });
+
+  test('was der Server nicht mehr kennt, verschwindet, alles andere bleibt', async () => {
+    const answers: Record<string, () => Response> = {
+      läuft: () => Response.json(details('Anna')),
+      gelöscht: () => Response.json({ message: 'Diesen Zugang gibt es nicht mehr.' }, { status: 403 }),
+      kaputt: () => new Response('', { status: 502 }),
+      funkloch: () => {
+        throw new TypeError('Failed to fetch');
+      },
+    };
+    vi.stubGlobal('fetch', async (_: string, { headers }: { headers: Headers }) =>
+      answers[headers.get('Authorization')!.replace('Bearer ', '')](),
+    );
+    for (const key of Object.keys(answers)) switchAccess(key);
+    await forgetDeleted();
+    expect(listAccess().map((access) => access.key)).toEqual(['funkloch', 'kaputt', 'läuft']);
+    vi.unstubAllGlobals();
   });
 
   test('alte Zugänge machen irgendwann Platz', () => {
