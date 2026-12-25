@@ -1,5 +1,5 @@
 /** Ändert sich, wenn alte Oberflächen den Server nicht mehr verstehen. */
-export const PROTOCOL_VERSION = 3;
+export const PROTOCOL_VERSION = 4;
 
 export const GAME_SIZES = ['S', 'M', 'L'] as const;
 export type GameSize = (typeof GAME_SIZES)[number];

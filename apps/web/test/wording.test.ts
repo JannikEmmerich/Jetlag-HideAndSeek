@@ -1,12 +1,21 @@
 import { describe, expect, test } from 'vitest';
-import { defaultEdits, type Answer, type LonLat, type Question, type Topic } from '@app/spiel';
+import {
+  defaultEdits,
+  type Answer,
+  type LonLat,
+  type PreselectingTopic,
+  type Question,
+  type Topic,
+} from '@app/spiel';
 import { threeStations } from '../../../tests/helpers/game-server.ts';
 import { Board } from '../src/game/board.ts';
 import {
   cardsText,
   choiceText,
   effectText,
+  ignoredText,
   nearestText,
+  optionText,
   priceText,
   resultText,
   sentenceOf,
@@ -129,6 +138,49 @@ describe('Jede Frageart', () => {
     ],
   ])('%o', (topic, expected) => {
     expect(textsOf(topic)).toEqual(expected);
+  });
+});
+
+describe('Eigene Wahl statt der Vorauswahl', () => {
+  test('beide Seiten lesen, was bei dieser Frage nicht zählt', () => {
+    const text = (...ignored: (string | null)[]) =>
+      ignoredText(ignored)?.replace('Bei dieser Frage ', '') ?? null;
+    expect([
+      text(),
+      text('Stadtpark'),
+      text('Stadtpark', 'Zoo'),
+      text('A', 'B', 'C', 'D', null),
+      text(null, 'Stadtpark'),
+      text(null),
+      text(null, null),
+    ]).toEqual([
+      null,
+      'zählt „Stadtpark“ nicht.',
+      'zählen „Stadtpark“ und „Zoo“ nicht.',
+      'zählen „A“, „B“, „C“ und 2 weitere nicht.',
+      'zählen „Stadtpark“ und 1 weiterer nicht.',
+      'zählt 1 Ort ohne Namen nicht.',
+      'zählen 2 Orte ohne Namen nicht.',
+    ]);
+  });
+
+  test('in der Liste steht, wo etwas liegt, auch ohne Namen', () => {
+    const lines = (topic: PreselectingTopic, from = at) =>
+      board.ownOptions(topic, from).nearest.map((option) => {
+        const { title, where } = optionText(topic, from, option, terrain);
+        return `${title}: ${where}`.replaceAll('\u00a0', ' ');
+      });
+    expect(lines({ kind: 'match', place: 'park' })).toEqual([
+      'Dorfpark: 360 m östlich',
+      'Bahnhof ohne Namen: 1,6 km südwestlich',
+      'Bahnhof ohne Namen: 2,3 km südlich',
+      'Waldpark: 12,8 km östlich',
+    ]);
+    expect(lines({ kind: 'measure', place: 'gewaesser' })[0]).toBe('Bach: 2,5 km entfernt');
+    expect(lines({ kind: 'match', level: 'stadtteil' })).toEqual(['Oberdorf: laut deinem Standort']);
+    expect(lines({ kind: 'match', level: 'stadtteil' }, [8.12, 49.05])).toEqual([
+      'Oberdorf: 1,5 km entfernt',
+    ]);
   });
 });
 

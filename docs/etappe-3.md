@@ -32,6 +32,7 @@ Bei „Wärmer oder kälter?“ setzt du zuerst einen Startpunkt, gehst mindeste
 
 ## 2. Was ihr sonst noch testen könnt
 
+- **Vorauswahl ändern:** Bei „Gleich oder anders?“ und „Näher dran?“ steht vor dem Abschicken, womit verglichen wird, zum Beispiel mit dem nächsten Museum oder eurem Stadtteil. Stimmt das nicht, tippe auf „Stimmt das nicht? Ändern“ und wähl etwas anderes aus der Liste. Was näher liegt als eure Wahl, zählt bei dieser Frage für beide Seiten nicht. Das steht dann auch beim versteckten Team. Geht es um eine Grenze, setzt ihr stattdessen euren Standort von Hand.
 - **Von Hand ausschließen:** Tippe auf „… von … möglich“ und such nach einem Namen oder einer Linie. Ausschließen kannst du einzelne oder alle Treffer. Unter „Von Hand raus“ holst du sie zurück.
 - **Fläche auf der Karte:** Tippe unter „Fragen“ eine Antwort an und dann auf „Auf der Karte zeigen“. Rosa ist, was sie ausschließt.
 - **Alle Ausschlüsse auf einmal:** Nach der ersten Antwort steht unten auf der Karte der Knopf „Ausschlüsse“. Rosa ist dann alles, wo nach allen Antworten keine Haltestelle mehr möglich ist. Eine einzelne Antwort schließt hier einen Zonenradius weniger aus als in ihrer eigenen Ansicht, denn das versteckte Team kann ja von seiner Haltestelle dorthin gelaufen sein. Graue Haltestellen im freien Teil sind von Hand ausgeschlossen oder durch eine Frage nach einer Linie.
@@ -63,6 +64,7 @@ Die Regelseiten nennen nur Meilen, die Kilometer sind gerundete Umrechnungen. Ve
 |---|---|
 | Ein Ortstyp fehlt in der Liste | Im geladenen Gebiet gibt es keinen solchen Ort, oder er ist abgewählt: für dieses Spiel in den Einstellungen, für alle in `config/fragen.yaml`. |
 | „Hier gibt es dafür nichts Passendes“ | Bei „Welcher Ort?“ liegt keiner dieser Orte im Umkreis. Fragt von woanders oder etwas anderes. |
+| Die App vergleicht mit dem falschen Ort oder Stadtteil | Tippe beim Fragen auf „Stimmt das nicht? Ändern“. Das versteckte Team kann bei jeder Antwort von sich aus eine andere wählen als die vorgeschlagene. |
 | Beim Antworten fehlt der Vorschlag | Die App kennt deinen Standort nicht. Setz ihn im selben Fenster über „Ich bin an einer Haltestelle“. |
 | Eine Haltestelle ist grau, und du weißt nicht, warum | Tippe sie an. Dort steht, welche Frage sie ausgeschlossen hat. |
 | Es bleiben viele Nachbarn übrig | In der Stadt ist das normal, denn dort überlappen sich fast alle Zonen. |

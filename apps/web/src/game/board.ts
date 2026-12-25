@@ -15,12 +15,12 @@ import {
   everythingBut,
   expandBbox,
   intersection,
+  landmarksAt,
   metersOutside,
   Narrowing,
   Nearest,
   QUESTION_KINDS,
   suggest,
-  toVec,
   World,
   type ActiveStation,
   type AdminLevelInfo,
@@ -30,10 +30,13 @@ import {
   type Drawing,
   type Evaluation,
   type KnownQuestion,
+  type Landmark,
   type Line,
   type LonLat,
   type MultiPolygonCoords,
+  type OwnOption,
   type PlaceTypeInfo,
+  type PreselectingTopic,
   type Preview,
   type QuestionSettings,
   type Region,
@@ -58,7 +61,7 @@ export interface BoardInfo {
 export interface Facts {
   own: Evaluation['own'];
   answers: { answer: AnswerKey; name: string | null }[];
-  /** Orte, um die es geht: der nächste oder alle, die zur Wahl stehen */
+  /** Orte, um die es geht: der eigene oder alle, die zur Wahl stehen */
   places: Pick<Site, 'id' | 'name' | 'position'>[];
 }
 
@@ -75,10 +78,21 @@ export interface Overview {
 /** Vorschlag für eine Antwort und was am eigenen Standort dahintersteckt */
 export interface Hint extends Suggestion {
   /** Der eigene nächste Ort oder das eigene Gebiet */
-  here: Evaluation['own'];
+  here: Landmark | null;
   /** So weit steht jemand außerhalb der eigenen Zone. */
   outsideM: number;
 }
+
+/** Was sich als eigener Ort oder eigenes Gebiet nehmen lässt */
+export interface OwnOptions {
+  /** Was die App von sich aus nimmt. null: Hier gibt es nichts. */
+  preselected: string | null;
+  /** Das Nächste zuerst. Einen Verlauf oder ein Gebiet gibt es nicht an nur einer Stelle. */
+  nearest: (OwnOption & { position: LonLat | null })[];
+}
+
+/** Weiter weg sucht niemand, und die Liste bleibt lesbar. */
+const MAX_OPTIONS = 30;
 
 /** So weit reicht eine gezeichnete Fläche über das Gebiet hinaus, gemessen an dessen Größe. */
 const DRAWING_MARGIN = 0.25;
@@ -137,7 +151,7 @@ export class Board {
       const asked = { topic, at, from };
       const { own, outcomes } = narrowing.evaluation(asked);
       const answers = outcomes.map(({ answer, name }) => ({ answer, name }));
-      return [id, { own, answers, places: this.placesOf(asked, answers) }];
+      return [id, { own, answers, places: this.placesOf(topic, { own, answers }) }];
     });
     const clues = cluesOf(questions);
     const byHand = new Set(crossedOut);
@@ -165,7 +179,19 @@ export class Board {
   ): Preview & Pick<Facts, 'places'> {
     const narrowing = this.narrowingOf(radiusM);
     const preview = narrowing.preview(asked, cluesOf(questions), excluded, endgame);
-    return { ...preview, places: this.placesOf(asked, preview.answers) };
+    return { ...preview, places: this.placesOf(asked.topic, preview) };
+  }
+
+  /** Woraus die Suchenden wählen, wenn die Vorauswahl nicht stimmt */
+  ownOptions(topic: PreselectingTopic, at: LonLat): OwnOptions {
+    const automatic = { topic: { ...topic, own: undefined }, at, from: null };
+    const sites = 'place' in topic ? this.world.sites(topic.place).values : [];
+    const positions = new Map(sites.map((site) => [site.id, site.position]));
+    const nearest = landmarksAt(this.world, topic, at).slice(0, MAX_OPTIONS);
+    return {
+      preselected: evaluate(this.world, automatic).own?.id ?? null,
+      nearest: nearest.map((one) => ({ ...one, position: positions.get(one.id) ?? null })),
+    };
   }
 
   /**
@@ -201,22 +227,25 @@ export class Board {
     return (
       suggestion && {
         ...suggestion,
-        here: evaluate(this.world, { ...asked, at: position }).own,
+        here: evaluation.landmarkAt(position),
         outsideM: me && chosen ? metersOutside(me.position, chosen, radiusM) : 0,
       }
     );
   }
 
   /** Die Fläche, die eine Antwort ausschließt. null: Sie hängt nur an der Haltestelle. */
-  excluded({ topic, at, from }: Asked, answer: AnswerKey): Drawing | null {
+  excluded(asked: Asked, answer: AnswerKey): Drawing | null {
+    const { topic } = asked;
+    const { own, outcomes } = evaluate(this.world, asked);
     if (topic.kind === 'match' && 'level' in topic) {
       // Diese Fläche ist schon ein Polygon, genauer geht es nicht.
-      const here = toVec(at);
-      const own = this.world.districts(topic.level).find((d) => d.contains(here));
-      if (!own) return null;
-      return { area: answer === 'yes' ? everythingBut(own.area) : own.area, lines: own.area.flat() };
+      const district = this.world.districts(topic.level).find((d) => d.id === own?.id);
+      if (!district) return null;
+      return {
+        area: answer === 'yes' ? everythingBut(district.area) : district.area,
+        lines: district.area.flat(),
+      };
     }
-    const { outcomes } = evaluate(this.world, { topic, at, from });
     const area = outcomes.find((o) => o.answer === answer)?.area;
     return area ? drawArea((p) => -area.margin(p), this.window) : null;
   }
@@ -235,12 +264,13 @@ export class Board {
     return this.exclusions.value;
   }
 
-  private placesOf({ topic, at }: Asked, answers: { answer: AnswerKey }[]): Facts['places'] {
+  private placesOf(
+    topic: Topic,
+    { own, answers }: { own: Evaluation['own']; answers: { answer: AnswerKey }[] },
+  ): Facts['places'] {
     if (!('place' in topic)) return [];
-    const sites = this.world.sites(topic.place);
-    const nearest = topic.kind === 'tentacle' ? null : sites.find(toVec(at));
-    const named = new Set(answers.map(({ answer }) => answer));
-    const places = nearest ? [nearest.value] : sites.values.filter((site) => named.has(site.id));
+    const named = new Set([own?.id, ...answers.map(({ answer }) => answer)]);
+    const places = this.world.sites(topic.place).values.filter((site) => named.has(site.id));
     return places.map(({ id, name, position }) => ({ id, name, position }));
   }
 

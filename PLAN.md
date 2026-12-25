@@ -75,6 +75,7 @@ Geprüft wird direkt mit Entfernungen, nicht mit gezeichneten Polygonen. Das ist
 | Linie | Haltestelle liegt an der Linie | Haltestelle liegt nicht an der Linie |
 
 - $\delta_{ab}(h) = R \arcsin \left( h \cdot \frac{b-a}{\lVert b-a \rVert} \right)$ ist der Abstand von $h$ zur Mittelsenkrechten zwischen $a$ und $b$, positiv auf der Seite von $b$. Punkte sind Einheitsvektoren, $R$ ist der Erdradius.
+- **Eigene Wahl:** Nehmen die Fragenden bei $s$ statt des nächsten Ortes einen anderen als $x_0$, zählen bei dieser Frage nur die Orte mit $d(s,x_i) \ge d(s,x_0)$. Das gilt für beide Seiten, sonst passten Frage und Antwort nicht zusammen. Bei Verwaltungsgrenzen zählt das gewählte Gebiet.
 - $V_k$ ist die Voronoi-Zelle von $x_k$, $K(s,N)$ der Kreis um $s$ mit Radius $N$. Beim Tentakel zählen für die Zellen nur die Orte innerhalb des Kreises.
 - **So rechnet die App:** Zu jeder Fläche $A$ gehört der Randabstand $m_A(p)$ in Metern, innen positiv und außen negativ. Pro Meter Weg ändert er sich um höchstens einen Meter. Bei $m_A(h) \ge 0$ berührt die Zone die Fläche, bei $m_A(h) \lt -r$ nicht. Dazwischen ist der Randabstand nicht bei jeder Fläche der genaue Weg, zum Beispiel an den Ecken einer Zelle. Dort viertelt die App die Zone so lange, bis sie einen Punkt der Fläche findet oder kein Viertel mehr infrage kommt. Im Zweifel bleibt die Haltestelle möglich, der Spielraum ist 1 m.
 - **Endphase:** Dasselbe Verfahren mit $\min(m_{E_1}, \dots, m_{E_m})$. Ist die Schnittmenge leer, meldet die App einen Widerspruch, statt alles auszuschließen.
@@ -146,6 +147,7 @@ Einstellungen lassen sich nur zwischen den Runden ändern.
 - **Pause:** Jede Person kann sie starten und beenden. Sie hält alles an, auch Antwortzeit und Fluch-Timer.
 - **Haltestelle:** Das versteckte Team wählt sie während der Versteckzeit und kann bis zu deren Ende wechseln. Fehlt sie dann noch, schlägt die App die nächstgelegene vor. Die gezählte Zeit bleibt bei null, bis eine gewählt ist.
 - **Frage stellen:** Das Handy ortet neu, zeigt Genauigkeit und Vorschau, dann wird gesendet. Eine zweite Frage lehnt der Server ab, solange eine offen ist. Das versteckte Team sieht immer, von wo gefragt wurde, auch wenn die Suchenden sonst unsichtbar sind.
+- **Vorauswahl ändern:** Den Ort oder das Gebiet, womit eine Frage vergleicht, können die Suchenden vor dem Abschicken selbst wählen. Beide Seiten sehen, was gewählt ist und was deshalb nicht zählt. Das versteckte Team ändert in so einem Fall nur seine Antwort. Welcher Ort bei ihm der nächste ist, würde verraten, wo es steht.
 - **Thermometer:** Eine Person speichert den Startpunkt, dieselbe Person fragt am Ziel. Dazwischen sind andere Fragen erlaubt. Die App verlangt mindestens die gewählte Distanz in Luftlinie. Das versteckte Team sieht den Startpunkt, bei unsichtbaren Suchenden erst mit der Frage.
 - **Antworten:** Jede Person im versteckten Team kann antworten, es zählt der Standort ihres Handys. Liegt die Grenze näher als die GPS-Genauigkeit, warnt die App.
 - **Antwort überfällig:** Die gezählte Zeit steht ab Ablauf still, bis die Antwort da ist. Keine Karten.

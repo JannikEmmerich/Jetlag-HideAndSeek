@@ -4,6 +4,7 @@ import {
   defaultEdits,
   placeKey,
   type KnownQuestion,
+  type PreselectingTopic,
   type RegionEdits,
   type Topic,
 } from '@app/spiel';
@@ -86,7 +87,7 @@ describe('Überblick über die Fragen', () => {
     const { facts, remaining } = board.overview(ZONE_M, [asked('q1', PARK)], null);
     expect(remaining).toBeNull();
     expect(facts.q1).toEqual({
-      own: { name: 'Dorfpark', distanceM: expect.closeTo(2660, -1) as number },
+      own: { id: 'w1', name: 'Dorfpark', distanceM: expect.closeTo(2660, -1) as number, ignored: [] },
       answers: [
         { answer: 'yes', name: null },
         { answer: 'no', name: null },
@@ -208,6 +209,56 @@ describe('Vorschlag für die Antwort', () => {
     expect(board.hint(ZONE_M, RADAR, null, 'n1')).toBeNull();
     const photo = asked('q1', { kind: 'photo', text: 'Ein Baum' });
     expect(board.hint(ZONE_M, photo, near(ANGER), 'n1')).toBeNull();
+  });
+});
+
+describe('Eigene Wahl statt der Vorauswahl', () => {
+  const FOREST: PreselectingTopic = { kind: 'match', place: 'park', own: 'w2' };
+  const DISTRICT: PreselectingTopic = { kind: 'match', level: 'stadtteil' };
+  /** Östlich vom Gebiet, dort gibt es keinen Stadtteil. */
+  const OUTSIDE: [number, number] = [8.12, 49.05];
+
+  test('zur Wahl steht das Nächste zuerst, und die Seite erfährt, was die App nähme', () => {
+    const dorfpark = { id: 'w1', name: 'Dorfpark', position: [8.03, 49.03] };
+    const waldpark = { id: 'w2', name: 'Waldpark', position: [8.2, 49.03] };
+    // Auch nach einer eigenen Wahl führt die Liste wieder zurück.
+    for (const topic of [{ kind: 'match', place: 'park' } as const, FOREST]) {
+      const options = board.ownOptions(topic, ANGER);
+      expect(options).toMatchObject({ preselected: 'w1', nearest: [dorfpark, waldpark] });
+    }
+    const waters = board.ownOptions({ kind: 'measure', place: 'gewaesser' }, ANGER);
+    expect(waters.nearest).toMatchObject([
+      { name: 'Bach', position: null },
+      { name: 'Fluss', position: null },
+    ]);
+  });
+
+  test('wo die App nichts findet, lässt sich trotzdem etwas wählen', () => {
+    expect(board.ownOptions(DISTRICT, ANGER)).toMatchObject({
+      preselected: 'r9',
+      nearest: [{ name: 'Oberdorf', distanceM: 0 }],
+    });
+    const { preselected, nearest } = board.ownOptions(DISTRICT, OUTSIDE);
+    expect(preselected).toBeNull();
+    expect(nearest).toMatchObject([{ id: 'r9', distanceM: expect.closeTo(1457, -1) }]);
+  });
+
+  test('Angaben, Karte und Vorschlag gehen von der eigenen Wahl aus', () => {
+    const { facts } = board.overview(ZONE_M, [asked('q1', FOREST)], null);
+    expect(facts.q1).toMatchObject({
+      own: { name: 'Waldpark', ignored: ['Dorfpark'] },
+      places: [{ id: 'w2', name: 'Waldpark', position: [8.2, 49.03] }],
+    });
+    // Wer im Dorfpark steht, ist trotzdem dem Waldpark am nächsten, denn der andere zählt nicht.
+    const hint = board.hint(ZONE_M, asked('q1', FOREST), { position: [8.03, 49.03], accuracyM: 5 }, 'n2');
+    expect(hint).toMatchObject({ answer: 'yes', here: { name: 'Waldpark' } });
+  });
+
+  test('die Fläche ist das gewählte Gebiet, auch wenn niemand darin steht', () => {
+    const [district] = region.adminLevels[0].areas;
+    const excluded = (topic: Topic) => board.excluded({ topic, at: OUTSIDE, from: null }, 'no');
+    expect(excluded(DISTRICT)).toBeNull();
+    expect(excluded({ ...DISTRICT, own: 'r9' })?.area).toEqual(district.area);
   });
 });
 

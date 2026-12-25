@@ -9,6 +9,16 @@ import {
   type LonLat,
 } from '../../src/index.ts';
 
+/** Punkte und längere Linien, bunt gemischt */
+function someLines(dice: Dice): LonLat[][] {
+  return Array.from({ length: dice.whole(1, 40) }, () => {
+    const at: LonLat = [dice.number(8, 9), dice.number(48, 49)];
+    return dice.number() < 0.5 ? [at] : Array.from({ length: 30 }, () => dice.near(at, 3000));
+  });
+}
+
+const index = (lines: LonLat[][]) => new Nearest(lines, (line) => [line]);
+
 describe('Nächster Ort', () => {
   test('findet dasselbe wie ein Vergleich mit allen', async () => {
     await fc.assert(
@@ -24,7 +34,7 @@ describe('Nächster Ort', () => {
           }
           return line;
         });
-        const nearest = new Nearest(lines, (line) => [line]);
+        const nearest = index(lines);
         for (let i = 0; i < 20; i++) {
           const p = dice.number() < 0.5 ? spot() : dice.near(dice.pick(dice.pick(lines)), 500);
           const away = (line: LonLat[]) =>
@@ -43,9 +53,51 @@ describe('Nächster Ort', () => {
     );
   });
 
+  test('sortiert alles nach Entfernung', async () => {
+    await fc.assert(
+      fc.property(fc.integer({ min: 0, max: 2 ** 31 }), (seed) => {
+        const dice = new Dice(seed);
+        const lines = someLines(dice);
+        const p = toVec([dice.number(8, 9), dice.number(48, 49)]);
+        const ranked = index(lines).ranked(p);
+        expect(ranked[0]).toEqual(index(lines).find(p));
+        expect(new Set(ranked.map((r) => r.value))).toEqual(new Set(lines));
+        const away = ranked.map((r) => r.distanceM);
+        expect(away).toEqual([...away].sort((a, b) => a - b));
+        for (const { value, distanceM } of ranked) {
+          expect(index([value]).distance(p)).toBe(distanceM);
+        }
+      }),
+    );
+  });
+
+  test('ohne einige davon ist es, als hätte es sie nie gegeben', async () => {
+    await fc.assert(
+      fc.property(fc.integer({ min: 0, max: 2 ** 31 }), (seed) => {
+        const dice = new Dice(seed);
+        const lines = someLines(dice);
+        const share = dice.pick([0, 0.2, 0.8, 1]);
+        const gone = new Set(lines.filter(() => dice.number() < share));
+        const all = index(lines);
+        const rest = all.without(gone);
+        const rebuilt = index(lines.filter((line) => !gone.has(line)));
+        expect(rest.values).toEqual(rebuilt.values);
+        for (let i = 0; i < 10; i++) {
+          const p = toVec([dice.number(8, 9), dice.number(48, 49)]);
+          expect(rest.find(p)).toEqual(rebuilt.find(p));
+          expect(rest.distance(p)).toBe(rebuilt.distance(p));
+          expect(rest.ranked(p)).toEqual(rebuilt.ranked(p));
+          // Den anderen fehlt danach nichts.
+          expect(all.distance(p)).toBe(index(lines).distance(p));
+        }
+      }),
+    );
+  });
+
   test('ohne Orte gibt es keinen nächsten', () => {
     const nothing = new Nearest<LonLat>([], (p) => [[p]]);
     expect(nothing.find(toVec([8, 49]))).toBeNull();
+    expect(nothing.ranked(toVec([8, 49]))).toEqual([]);
     expect(nothing.distance(toVec([8, 49]))).toBe(Infinity);
   });
 });

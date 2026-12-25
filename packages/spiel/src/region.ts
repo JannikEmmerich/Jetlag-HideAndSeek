@@ -45,7 +45,7 @@ export const areaSchema = multiPolygon.superRefine((area, ctx) => {
 });
 
 const text = z.string().max(300);
-const osmId = z.string().regex(/^[nwr]\d{1,18}$/, 'ist keine OSM-Kennung');
+export const osmId = z.string().regex(/^[nwr]\d{1,18}$/, 'ist keine OSM-Kennung');
 /** Haltestellen, die der Host selbst abgetrennt hat, heißen x1, x2 und so weiter. */
 export const stationIdSchema = z.string().regex(/^[nwrx]\d{1,18}$/, 'ist keine Haltestelle');
 

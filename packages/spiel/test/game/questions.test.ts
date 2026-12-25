@@ -140,9 +140,24 @@ describe('Frage stellen', () => {
     ['unbekannte Grenze', { kind: 'measure', level: 'bezirk' }, {}],
     ['Linie, die nicht mitspielt', { kind: 'match', line: 'r9/9', variant: 'r91' }, {}],
     ['unbekannte Fahrt', { kind: 'match', line: 'r1/1', variant: 'r99' }, {}],
+    ['selbst gewählter Ort, den es nicht gibt', { kind: 'match', place: 'park', own: 'w99' }, {}],
+    ['selbst gewählter Ort eines anderen Typs', { kind: 'measure', place: 'park', own: 'w3' }, {}],
+    ['selbst gewähltes Gebiet einer anderen Ebene', { kind: 'match', level: 'gemeinde', own: 'r3' }, {}],
   ])('%s: die Frage gibt es nicht', (_name, topic, options) => {
     const { ben, ask } = searching(options);
     expect(() => ask(ben, topic)).toThrow('Diese Frage gibt es in eurem Spiel nicht.');
+  });
+
+  test('stimmt die Vorauswahl nicht, zählt für beide Seiten, was die Suchenden nehmen', () => {
+    const { match, ben, cem, ask, answer } = searching();
+    const topic: Topic = { kind: 'match', level: 'gemeinde', own: 'r2' };
+    ask(ben, topic, kmNorth(1));
+    expect(match.hider(cem).round.questions[0]).toMatchObject({ topic, at: kmNorth(1) });
+    expect(match.seeker(ben).round.questions[0].topic).toEqual(topic);
+    answer(cem, 'q1', { choice: 'yes' });
+    // Norddorf reicht von 5 bis 8 km, die Zonen haben 400 m Radius.
+    const { stations } = new Narrowing(world, 400).remaining(cluesOf(match.state.round!.questions));
+    expect(stations).toEqual(['n105', 'n106', 'n107', 'n108']);
   });
 
   test('gibt es keinen passenden Ort, ist die Frage beantwortet, und es gibt Karten', () => {
@@ -185,6 +200,9 @@ describe('Karten', () => {
     expect(draws(radar(5), kmNorth(9))).toBe(2);
     expect(draws(radar(8), kmNorth(0))).toBe(1);
     expect(draws(radar(5), kmNorth(4))).toBe(3);
+    // Mit einem anderen eigenen Ort bleibt es dieselbe Frage.
+    expect(draws(PARK, kmNorth(1))).toBe(1);
+    expect(draws({ ...PARK, own: 'w2' }, kmNorth(1))).toBe(2);
     // Bei Linien ist es egal, um welche es geht.
     expect(draws({ kind: 'match', line: 'r1/1', variant: 'r11' }, kmNorth(0))).toBe(1);
     expect(draws({ kind: 'match', line: 'r2/2', variant: 'r21' }, kmNorth(0))).toBe(2);
@@ -477,6 +495,13 @@ describe('Ablehnen und Austauschen', () => {
       { kind: 'match', level: 'gemeinde' },
       { kind: 'match', level: 'kreis' },
     ]);
+  });
+
+  test('mit einem anderen eigenen Ort bleibt es dieselbe Frage, sie wird nicht ausgelost', () => {
+    const { match, ben, cem, ask, swap } = searching();
+    ask(ben, { ...PARK, own: 'w2' }, kmNorth(3));
+    swap(cem, 'q1');
+    expect(last(match).topic).toEqual({ kind: 'match', place: 'museum' });
   });
 
   test('ist keine andere Frage übrig, bleibt die alte offen', () => {
