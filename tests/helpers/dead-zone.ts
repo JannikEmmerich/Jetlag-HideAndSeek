@@ -7,6 +7,8 @@ export interface DeadZone {
   enter: () => void;
   /** Was stecken geblieben ist, ist verloren. Neue Verbindungen gehen wieder. */
   leave: () => void;
+  /** Der Server kommt über WebSockets verspätet an, alles andere bleibt schnell. */
+  delaySockets: (ms: number) => void;
   close: () => Promise<void>;
 }
 
@@ -14,10 +16,12 @@ export interface DeadZone {
 export async function deadZone(target: () => string): Promise<DeadZone> {
   const sockets = new Set<Socket>();
   let blocked = false;
+  let delayMs = 0;
   const server = createServer((phone) => {
     const { hostname, port } = new URL(target());
     const upstream = connect(Number(port), hostname);
     let lost = blocked;
+    let webSocket = false;
     for (const [from, to] of [
       [phone, upstream],
       [upstream, phone],
@@ -25,7 +29,10 @@ export async function deadZone(target: () => string): Promise<DeadZone> {
       sockets.add(from);
       from.on('data', (data) => {
         lost ||= blocked;
-        if (!lost) to.write(data);
+        if (lost) return;
+        webSocket ||= from === upstream && data.includes('101 Switching Protocols');
+        if (webSocket && from === upstream && delayMs > 0) setTimeout(() => to.write(data), delayMs);
+        else to.write(data);
       });
       from.on('error', () => {});
       from.on('close', () => {
@@ -42,6 +49,9 @@ export async function deadZone(target: () => string): Promise<DeadZone> {
     },
     leave: () => {
       blocked = false;
+    },
+    delaySockets: (ms) => {
+      delayMs = ms;
     },
     close: () =>
       new Promise((resolve) => {

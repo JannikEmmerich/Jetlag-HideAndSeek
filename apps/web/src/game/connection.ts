@@ -78,6 +78,8 @@ interface Waiting extends Entry {
   giveUp?: ReturnType<typeof setTimeout>;
   /** Das Foto ist gerade unterwegs. */
   uploading?: boolean;
+  /** Seit wann der Server das Foto hat. Sein neuer Stand fehlt dann vielleicht noch. */
+  arrivedAt?: number;
 }
 
 /** Was das Handy für ein Neuladen ohne Netz aufhebt */
@@ -237,6 +239,9 @@ export class GameConnection {
         ];
         // Die schnellste Antwort verrät den Unterschied der Uhren am genauesten.
         this.offset = this.samples.reduce((a, b) => (b.delay <= a.delay ? b : a)).offset;
+        for (const { id, arrivedAt = Infinity } of this.waiting) {
+          if (arrivedAt <= message.sent) this.settle(id, null);
+        }
         break;
       }
       case 'bye':
@@ -291,7 +296,16 @@ export class GameConnection {
       }
       error = failure.message;
     }
-    if (!this.closed) this.settle(entry.id, error);
+    if (this.closed) return;
+    if (error !== null) {
+      this.settle(entry.id, error);
+      return;
+    }
+    // Der neue Stand kommt über den WebSocket und manchmal später als diese Bestätigung. Die
+    // Frage sähe bis dahin wieder offen aus. Auf ein Lebenszeichen antwortet der Server erst
+    // nach dem Stand.
+    entry.arrivedAt = Date.now();
+    this.ping(this.timing.checkMs);
   }
 
   private settle(id: string, error: string | null): void {

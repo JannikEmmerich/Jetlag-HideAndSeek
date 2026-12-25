@@ -283,6 +283,17 @@ describe('Antworten', () => {
     sent.mockRestore();
   });
 
+  test('ein Foto gilt erst als gesendet, wenn es auch im Stand zu sehen ist', async () => {
+    const cem = phone(keys.cem);
+    await online(cem);
+    await ask(PHOTO);
+    await until(() => expect(roundOf(cem).questions).toHaveLength(1));
+    // Der Server bestätigt es über eine andere Leitung. Die ist hier schneller.
+    zone.delaySockets(30);
+    expect(await cem.do({ type: 'answer', round: 1, question: 'q1', answer: { photo } })).toBe(true);
+    expect(answers(cem)).toEqual([{ photo: expect.any(String) as string }]);
+  });
+
   test('ersetzte Fotos warten auch, jedes zu seiner Frage', async () => {
     const cem = phone(keys.cem);
     await online(cem);
