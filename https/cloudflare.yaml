@@ -1,0 +1,12 @@
+# Tunnel über Cloudflare. Er verbindet sich von innen nach außen, kein Port muss offen sein.
+# Bei Cloudflare gehört als Ziel http://app:3000 eingetragen.
+services:
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    depends_on:
+      app:
+        condition: service_healthy
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:?fehlt in der Datei .env}

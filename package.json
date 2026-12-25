@@ -18,7 +18,8 @@
     "wiederherstellen": "node apps/server/dist/backup-cli.mjs wiederherstellen",
     "check": "node scripts/check.mjs",
     "test": "vitest run",
-    "e2e": "node scripts/build.mjs && playwright test"
+    "e2e": "node scripts/build.mjs && playwright test",
+    "e2e:container": "playwright test --config tests/container/playwright.config.ts"
   },
   "devDependencies": {
     "@playwright/test": "1.63.0",

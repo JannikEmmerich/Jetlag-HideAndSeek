@@ -1,0 +1,35 @@
+# Eigener Server mit eigener Domain. Caddy holt das Zertifikat und erneuert es von selbst.
+services:
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on:
+      app:
+        condition: service_healthy
+    ports:
+      - '80:80'
+      - '443:443'
+      - '443:443/udp'
+    environment:
+      DOMAIN: ${DOMAIN:?fehlt in der Datei .env}
+    configs:
+      - source: caddyfile
+        target: /etc/caddy/Caddyfile
+    volumes:
+      # Hier liegt das Zertifikat. Für dieselbe Domain gibt es pro Woche nur wenige neue.
+      - caddy-daten:/data
+      - caddy-config:/config
+
+configs:
+  caddyfile:
+    # Das doppelte $ lässt die Variable für Caddy stehen. Stünde hier schon die Domain,
+    # würde Docker nicht merken, dass sie sich geändert hat.
+    content: |
+      {$$DOMAIN} {
+        encode
+        reverse_proxy app:3000
+      }
+
+volumes:
+  caddy-daten:
+  caddy-config:

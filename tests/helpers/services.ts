@@ -51,14 +51,13 @@ async function readBody(request: IncomingMessage): Promise<Buffer> {
 export const fakeOverpass = () => serve((_url, body) => answerFromRecording(body));
 
 /** Eine Hintergrundkarte aus einer einzigen Farbe */
-export const fakeMap = () =>
-  serve(() =>
-    Response.json({
-      version: 8,
-      sources: {},
-      layers: [{ id: 'land', type: 'background', paint: { 'background-color': '#e9efe9' } }],
-    }),
-  );
+export const BLANK_MAP = {
+  version: 8,
+  sources: {},
+  layers: [{ id: 'land', type: 'background', paint: { 'background-color': '#e9efe9' } }],
+};
+
+export const fakeMap = () => serve(() => Response.json(BLANK_MAP));
 
 /** Orte, die die nachgebaute Ortssuche kennt */
 const KNOWN: {

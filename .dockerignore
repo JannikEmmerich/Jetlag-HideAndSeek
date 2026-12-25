@@ -1,0 +1,13 @@
+# Ins Image kommt nur, was hier mit ! steht, also weder Passwörter noch Spieldaten.
+*
+!.npmrc
+!package.json
+!package-lock.json
+!tsconfig.base.json
+!apps
+!config
+!packages
+!scripts
+**/dist
+**/node_modules
+**/test
