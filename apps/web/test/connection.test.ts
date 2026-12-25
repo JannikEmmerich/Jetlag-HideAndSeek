@@ -359,6 +359,7 @@ describe('„Gefunden“ und Flüche', () => {
   });
 
   test('„Gefunden“ zählt ab dem Antippen, auch wenn es erst viel später ankommt', async () => {
+    await server.pass(MINUTE);
     const storage = new Storage();
     const ben = phone(keys.ben, storage);
     await online(ben);
@@ -378,8 +379,8 @@ describe('„Gefunden“ und Flüche', () => {
     await until(() => expect(roundOf(reloaded).claim).toMatchObject({ side: 'seeker' }));
     const [{ from, to }] = roundOf(reloaded).counted;
     expect(from).toBe(30 * MINUTE);
-    expect(to).toBeGreaterThanOrEqual(30 * MINUTE);
-    expect(to).toBeLessThan(31 * MINUTE);
+    expect(to).toBeGreaterThanOrEqual(31 * MINUTE);
+    expect(to).toBeLessThan(32 * MINUTE);
     await until(() => expect(reloaded.getSnapshot().unsentClaim).toBe(false));
   });
 
