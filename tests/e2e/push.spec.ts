@@ -44,20 +44,10 @@ async function connectToService(page: Page, app: RunningApp): Promise<PushDevice
 
 /** Gibt weiter, was beim Push-Dienst liegt, und liefert, was das Handy danach anzeigt. */
 async function deliver(page: Page, message: PushMessage): Promise<PushMessage[]> {
-  const cdp = await page.context().newCDPSession(page);
-  const registration = new Promise<string>((resolve) =>
-    cdp.on('ServiceWorker.workerRegistrationUpdated', ({ registrations }) =>
-      resolve(registrations[0].registrationId),
-    ),
-  );
-  await cdp.send('ServiceWorker.enable');
-  await cdp.send('ServiceWorker.deliverPushMessage', {
-    origin: new URL(page.url()).origin,
-    registrationId: await registration,
-    data: JSON.stringify(message),
-  });
-  await expect.poll(() => shown(page)).toContainEqual(message);
-  return shown(page);
+  await inWorker(page, 'push', message);
+  const messages = await shown(page);
+  expect(messages).toContainEqual(message);
+  return messages;
 }
 
 const shown = (page: Page) =>
@@ -67,36 +57,50 @@ const shown = (page: Page) =>
     return notifications.map(({ title, body, tag }) => ({ title, body, tag }));
   });
 
+/** Tippt auf die Benachrichtigung. Zurück kommt, ob ein Fenster nach vorn kam oder ein neues aufging. */
+const tap = (page: Page) => inWorker(page, 'notificationclick');
+
 /** Was der Test vom Service Worker braucht. Dessen Typen passen nicht zu denen der Seite. */
 interface WorkerScope extends EventTarget {
   registration: ServiceWorkerRegistration;
   clients: { openWindow: (url: string) => Promise<null> };
   WindowClient: { prototype: { focus: () => Promise<void> } };
+  PushEvent: new (type: string, init: { data: string }) => Event;
   NotificationEvent: new (type: string, init: { notification: Notification }) => Event;
 }
 
-/** Tippt auf die Benachrichtigung. Zurück kommt, ob ein Fenster nach vorn kam oder ein neues aufging. */
-async function tap(page: Page): Promise<string> {
+/**
+ * Löst im Service Worker ein Ereignis aus und wartet, bis er damit fertig ist. Das Warten ist
+ * wichtig: Wer nach Benachrichtigungen fragt, während Chromium gerade eine anzeigt, bringt es
+ * dazu, sie zu vergessen.
+ */
+async function inWorker(page: Page, type: 'push' | 'notificationclick', message?: PushMessage) {
   const [worker] = page.context().serviceWorkers();
-  return worker.evaluate(async () => {
-    const scope = self as unknown as WorkerScope;
-    let result = '';
-    // Beides erlaubt der Browser nur nach einem echten Antippen.
-    scope.WindowClient.prototype.focus = async () => {
-      result = 'nach vorn geholt';
-    };
-    scope.clients.openWindow = async (url) => {
-      result = `neu geöffnet: ${url}`;
-      return null;
-    };
-    const [notification] = await scope.registration.getNotifications();
-    const event = new scope.NotificationEvent('notificationclick', { notification });
-    let work: Promise<unknown> | null = null;
-    Object.defineProperty(event, 'waitUntil', { value: (promise: Promise<unknown>) => (work = promise) });
-    scope.dispatchEvent(event);
-    await work;
-    return result;
-  });
+  return worker.evaluate(
+    async ({ type, data }) => {
+      const scope = self as unknown as WorkerScope;
+      let result = '';
+      // Beides erlaubt der Browser nur nach einem echten Antippen.
+      scope.WindowClient.prototype.focus = async () => {
+        result = 'nach vorn geholt';
+      };
+      scope.clients.openWindow = async (url) => {
+        result = `neu geöffnet: ${url}`;
+        return null;
+      };
+      const [notification] = await scope.registration.getNotifications();
+      const event =
+        type === 'push'
+          ? new scope.PushEvent(type, { data })
+          : new scope.NotificationEvent(type, { notification });
+      let work: Promise<unknown> | null = null;
+      Object.defineProperty(event, 'waitUntil', { value: (promise: Promise<unknown>) => (work = promise) });
+      scope.dispatchEvent(event);
+      await work;
+      return result;
+    },
+    { type, data: JSON.stringify(message) },
+  );
 }
 
 test('einschalten, ausprobieren, antippen und wieder ausschalten', async ({ app, person }) => {
