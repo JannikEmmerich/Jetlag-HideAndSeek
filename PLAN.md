@@ -1,6 +1,6 @@
 # Plan: Begleit-App für „Hide and Seek“
 
-**Stand 25.12.2026:** Den Plan hast du am 23.12.2026 ohne Änderungen freigegeben. Etappe 1 bis 4 sind gebaut und übernommen, danach kamen vier Wünsche von dir dazu (Abschnitt 9). Zu jeder Etappe gibt es eine Anleitung: [Etappe 1](docs/etappe-1.md), [Etappe 2](docs/etappe-2.md), [Etappe 3](docs/etappe-3.md), [Etappe 4](docs/etappe-4.md). Als Nächstes kommt Etappe 5.
+**Stand 25.12.2026:** Den Plan hast du am 23.12.2026 ohne Änderungen freigegeben. Alle fünf Etappen sind gebaut, dazu vier Wünsche von dir (Abschnitt 9). Zu jeder Etappe gibt es eine Anleitung: [Etappe 1](docs/etappe-1.md), [Etappe 2](docs/etappe-2.md), [Etappe 3](docs/etappe-3.md), [Etappe 4](docs/etappe-4.md), [Etappe 5](docs/etappe-5.md). Als Nächstes seid ihr dran: draußen mit echten Handys spielen.
 
 Die Datei enthält auch alles, was eine neue Session zum Weitermachen braucht. Wo sich der Auftrag im Anhang und deine Entscheidungen aus Abschnitt 2 widersprechen, gelten die Entscheidungen.
 
@@ -266,6 +266,7 @@ Endpunkte und User-Agent sind Umgebungsvariablen. Eine Kontaktadresse im User-Ag
 | Fotos und Push | `sharp` 0.35, `web-push` 4 |
 | OSM-Auszüge lesen | eigener Leser auf Basis von `pbf` 5. Er überspringt, was das Gebiet nicht braucht |
 | Eingaben prüfen | `zod` 4 |
+| Ins Netz | Docker mit Compose, dazu Caddy 2 oder der Tunnel `cloudflared` |
 | Tests | Vitest 5, `fast-check`, Playwright 1.63 |
 
 ```
@@ -274,7 +275,9 @@ packages/spiel/    Geometrie, Fragen, Spielregeln, Nachrichtentypen
 packages/import/   OSM-Import für Server und Skript
 apps/server/       HTTP, WebSocket, SQLite, Timer, Push
 apps/web/          Oberfläche
+https/             die zwei Wege ins Netz: Caddy oder Tunnel über Cloudflare
 tests/e2e/         Tests im Browser, auch mit mehreren Handys und über ganze Runden
+tests/container/   Test des fertigen Images mit Caddy davor
 tests/daten/       kleiner Ausschnitt echter OSM-Daten, damit die Tests ohne Netz laufen
 docs/              Anleitungen
 ```
@@ -298,6 +301,12 @@ Bezeichner im Code auf Englisch, Oberfläche und Anleitungen auf Deutsch.
 - Wer einen persönlichen Link auf einem fremden Gerät öffnet, wird gefragt, ob er diese Person ist. So übernimmt niemand aus Versehen den Zugang von jemand anderem.
 
 **Löschen:** Live-Standorte und Fotos verschwinden schon am Ende der Runde, Standorte spätestens nach 24 Stunden. 24 Stunden nach Spielende werden auch Fragen samt dem Ort, an dem sie gestellt wurden, Haltestellen, Flüche und Push-Adressen gelöscht. Es bleiben Teamnamen und Zeiten. Dazu das Datum und der Name des Gebiets, sonst ließen sich die Ergebnisse nicht zuordnen. Spiele ohne Aktivität enden nach 48 Stunden automatisch, vor der ersten Runde erst nach 14 Tagen, damit die Einladungen früh rausgehen können. Der Host kann ein Spiel auf der Startseite auch sofort löschen. Es verschwindet dann auch auf den anderen Geräten aus „Weiterspielen“.
+
+**Server im Netz:** `compose.yaml` startet die App und je nach `HTTPS_WEG` in `.env` entweder Caddy oder den Tunnel von Cloudflare. Das Image baut der Server selbst aus dem Repository, denn ein fertiges bräuchte dort einen zweiten Zugang zu GitHub. `config/` steckt mit im Image, so passen Einstellungen und Code immer zusammen. Die Daten liegen in einem eigenen Speicher von Docker und überstehen jedes Update. Der Port der App ist nur für den Proxy erreichbar.
+
+**Hinter dem Proxy:** Wer ohne HTTPS kommt, wird umgeleitet, denn der Tunnel macht das nicht von selbst. Fehlversuche bei Passwort und Spielcode zählen je Anschluss: bei IPv4 je Adresse, bei IPv6 je Block, weil dort jeder seine Adresse ständig wechseln kann.
+
+**Sicherung:** Sie enthält nur Gebiete und Ergebnisse. Laufende Spiele fehlen, sonst lägen Standorte länger als 24 Stunden herum. Beim Wiederherstellen kommt nur dazu, was fehlt.
 
 **Testmodus:** Der Host schaltet ihn beim Anlegen ein. Standort per Tipp auf die Karte, Laufwege mit einstellbarem Tempo, Zeitraffer bis 60-fach. Alle sehen ein Banner, damit niemand damit schummelt.
 
@@ -341,9 +350,10 @@ Bezeichner im Code auf Englisch, Oberfläche und Anleitungen auf Deutsch.
 - **Ausprobieren:** Die Punkte stehen in den Anleitungen zu [Etappe 3](docs/etappe-3.md#2-was-ihr-sonst-noch-testen-könnt) und [Etappe 4](docs/etappe-4.md#gut-zu-wissen).
 
 ### Etappe 5: Server mit HTTPS
-- **Umfang:** Fertiges Image, Compose-Datei mit Caddy, Anleitung vom leeren Mietserver bis zum ersten Spiel, dazu Update und Sicherung. Caddy packt die Dateien der App, der Server selbst schickt sie ungepackt.
-- **Tests:** Image bauen, starten, Neustart ohne Datenverlust.
-- **Ausprobieren:** Checkliste für echte Handys draußen: GPS, wach bleiben, Push, Funkloch.
+- **Stand:** gebaut am 25.12.2026, auf deinen Wunsch gleich im Anschluss.
+- **Umfang:** Dockerfile und Compose-Datei, Caddy mit eigener Domain, auf deinen Wunsch auch ein Tunnel über Cloudflare, Update, Sicherung, Anleitung vom leeren Mietserver bis zum ersten Spiel.
+- **Tests:** Auf GitHub baut ein Test das Image, startet es mit Caddy und spielt mit zwei Browsern über HTTPS mit GPS. Er tauscht mitten in der Runde beide Container aus und bringt eine Sicherung auf einen leeren Server. Die Befehle der Anleitung habe ich auf einem frischen Debian 13 durchgespielt, die Installation von Docker auch auf Ubuntu 26.04. Nicht prüfen konnte ich ein echtes Zertifikat, die Strecke über Cloudflare, Docker Desktop und Server mit ARM-Prozessor.
+- **Ausprobieren:** Server einrichten, dann die Checkliste für echte Handys draußen: GPS, wach bleiben, Push, Funkloch. Schritt für Schritt steht das in [docs/etappe-5.md](docs/etappe-5.md).
 
 ### Deine Abnahmekriterien
 
@@ -360,14 +370,15 @@ Bezeichner im Code auf Englisch, Oberfläche und Anleitungen auf Deutsch.
 | Städte außerhalb Deutschlands | Verkehrsmittel und Verwaltungsebenen sind nur für Deutschland geprüft | sobald ihr dort spielen wollt. Beides steht in `config/` |
 | Umzugsdauer und Distanzen in Kilometern | die Regelseiten nennen keine Umzugsdauer und nur Meilen | ihr, mit euren Karten und Schritt 4 der [Anleitung zu Etappe 3](docs/etappe-3.md) |
 | iPhone: Beitritt über den Home-Bildschirm, Display wach halten, Foto aufnehmen, Push | geht nur auf einem echten Gerät. Ob ein QR-Code die installierte App oder Safari öffnet, ist nicht belegt | ihr, mit Schritt 5 der [Anleitung zu Etappe 2](docs/etappe-2.md) und Schritt 3 der Anleitungen zu [Etappe 3](docs/etappe-3.md) und [Etappe 4](docs/etappe-4.md) |
-| GPS auf echten Handys | im Testbrowser geprüft, draußen noch nicht. Es braucht HTTPS | ihr, mit Schritt 4 der Anleitung zu Etappe 2 oder nach Etappe 5 |
+| GPS und Akku auf echten Handys | im Testbrowser geprüft, draußen noch nicht | ihr, mit Schritt 4 der [Anleitung zu Etappe 5](docs/etappe-5.md) |
+| Zertifikat für die eigene Domain und Tunnel über Cloudflare | beides braucht eine echte Domain | ihr, mit Schritt 2 der [Anleitung zu Etappe 5](docs/etappe-5.md) |
 
 ## 11. Session wechseln
 
-1. Den Pull Request zu Etappe 4 vorher mit „Rebase and merge“ nach `master` übernehmen. Oder die neue Session auf dem Branch `claude/quirky-cray-61nnl1` starten, dort liegt Etappe 4 samt allen Etappen davor.
+1. Offene Pull Requests vorher mit „Rebase and merge“ nach `master` übernehmen, den älteren zuerst.
 2. Dort diesen Text senden:
 
-   > Lies PLAN.md komplett. Etappe 4 habe ich ausprobiert, mit diesem Ergebnis: … (oder: alles in Ordnung). Bau Etappe 5.
+   > Lies PLAN.md komplett. Wir haben draußen gespielt, mit diesem Ergebnis: …
 
 Die Historie bleibt linear: Branches mit `git rebase` nachziehen, keine Merge-Commits.
 
@@ -379,7 +390,7 @@ Hinweise zur Cloud-Umgebung, am 23. und 24.12.2026 ausprobiert:
 - **Playwright:** Vorinstalliert sind Node 22.24 und Playwright 1.63 mit Chromium. Andere Playwright-Versionen finden diesen Browser nicht. Also `@playwright/test` auf 1.63.0 festlegen oder `executablePath: '/opt/pw-browsers/chromium'` setzen.
 - **Karte:** MapLibre 6 zeichnet im Testbrowser die echte Hintergrundkarte mit den Karlsruher Haltestellen, die Quellenangabe erscheint. MapLibre 6 besteht nur aus ES-Modulen mit getrennter Worker-Datei, die mit ausgeliefert werden muss.
 - **Browsertests:** Seiten unter fremden Namen und deren WebSockets gehen durch den Proxy der Umgebung und scheitern. `localhost` und `0.0.0.0` gehen direkt, `0.0.0.0` gilt dabei wie eine WLAN-Adresse als unsicher.
-- **Docker:** Installiert, der Dienst läuft aber nicht von selbst. `dockerd` startet von Hand. Ein Image habe ich noch nicht gebaut.
+- **Docker:** Installiert, der Dienst läuft aber nicht von selbst. `dockerd` startet von Hand und braucht `HTTP_PROXY` und `HTTPS_PROXY`. Beim Bauen kennt npm die Prüfstelle des Proxys nicht. Es hilft ein eigenes Grundimage mit `NODE_EXTRA_CA_CERTS`, das eine zweite Compose-Datei unter `additional_contexts` für `node:26-slim` einsetzt.
 
 ## 12. Quellen
 
@@ -388,6 +399,7 @@ Am 23.12.2026 im Original gelesen:
 - **Regeln** (von Fans gepflegte Seiten, nicht das gedruckte Heft): [Fragen stellen](https://jet-lag-web.pages.dev/docs/quick_start_guide/asking_questions), [Matching](https://jet-lag-web.pages.dev/docs/seeking/matching_questions), [Measuring](https://jet-lag-web.pages.dev/docs/seeking/measuring_questions), [Thermometer](https://jet-lag-web.pages.dev/docs/seeking/thermometer_questions), [Tentakel](https://jet-lag-web.pages.dev/docs/seeking/tentacle_questions), [Sonderkarten](https://jet-lag-web.pages.dev/docs/hiding/the_hider_deck/powerups), [Zonen](https://jet-lag-web.pages.dev/docs/hiding/hiding_zones), [Endphase](https://jet-lag-web.pages.dev/docs/quick_start_guide/the_end_game)
 - **Kartendienste:** [Nominatim-Nutzungsregeln](https://operations.osmfoundation.org/policies/nominatim/), [OpenFreeMap-Bedingungen](https://openfreemap.org/tos/)
 - **iPhone:** [Web Push für Home-Bildschirm-Apps](https://webkit.org/blog/13878/web-push-for-web-apps-on-ios-and-ipados/)
+- **Server,** am 25.12.2026 gelesen: [Docker auf Debian](https://docs.docker.com/engine/install/debian/), [Caddy mit Docker](https://caddyserver.com/docs/running), [Tunnel anlegen](https://developers.cloudflare.com/tunnel/get-started/), [Fehler beim Tunnel](https://developers.cloudflare.com/tunnel/troubleshooting/), [Kopfzeilen von Cloudflare](https://developers.cloudflare.com/fundamentals/reference/http-headers/), [Zwischenspeicher von Cloudflare](https://developers.cloudflare.com/cache/how-to/edge-browser-cache-ttl/), [Schlüssel für GitHub](https://docs.github.com/en/authentication/connecting-to-github-with-ssh/managing-deploy-keys)
 - **OSM-Daten:** [BBBike-Auszüge](https://download.bbbike.org/osm/bbbike/), Stand 19.12.2026, und Overpass, Stand 23.12.2026
 
 Nur aus Suchergebnissen: [Overpass API im OSM-Wiki](https://wiki.openstreetmap.org/wiki/Overpass_API), [Sperre von Azure und AWS](https://community.openstreetmap.org/t/overpass-api-will-block-azure-and-aws-for-some-time/136817), [Display wach halten auf dem iPhone](https://bugs.webkit.org/show_bug.cgi?id=254545), [getrennter Speicher auf dem iPhone](https://bugs.webkit.org/show_bug.cgi?id=181849), [Zuschnitt der Geofabrik-Auszüge](https://download.geofabrik.de/technical.html)

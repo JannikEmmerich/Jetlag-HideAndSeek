@@ -1,6 +1,6 @@
 # Etappe 4 ausprobieren
 
-Eine Runde lässt sich jetzt von Anfang bis Ende spielen, mit Flüchen, Umzug, Endphase, „Gefunden“ und Rangliste. Auf Wunsch meldet sich das Handy, wenn etwas passiert. Es fehlt noch der eigene Server mit HTTPS, der kommt in Etappe 5.
+Eine Runde lässt sich jetzt von Anfang bis Ende spielen, mit Flüchen, Umzug, Endphase, „Gefunden“ und Rangliste. Auf Wunsch meldet sich das Handy, wenn etwas passiert. Den eigenen Server mit HTTPS richtest du in [Etappe 5](etappe-5.md) ein.
 
 Starte die App wie in der [README](../README.md#starten) beschrieben, auch `npm install` ist wieder nötig. Gebiete und Spiele aus Etappe 3 bleiben erhalten, sogar eine laufende Runde geht weiter. Vergessene Spiele räumt der Server jetzt von selbst weg, Näheres steht [unten](#gut-zu-wissen). Zurück zu Etappe 3 geht es mit denselben Daten nicht mehr. Kopier vorher den Ordner `daten`, falls du dort noch weitertesten willst.
 
@@ -35,7 +35,7 @@ Jede Person schaltet sie auf ihrem Gerät ein: in der Lobby unter „Handy vorbe
 
 **Am Rechner** reicht <http://localhost:3000> im normalen Fenster. Private Fenster bekommen keine.
 
-**Auf Handys** geht es nur über HTTPS. Nimm bis Etappe 5 den [Tunnel aus Etappe 2](etappe-2.md#4-mit-gps-draußen-wenn-ihr-nicht-warten-wollt). Mit einem Spiel im Testmodus könnt ihr dabei auf dem Sofa bleiben:
+**Auf Handys** geht es nur über HTTPS. Nimm den Server aus [Etappe 5](etappe-5.md) oder den [Tunnel aus Etappe 2](etappe-2.md#4-mit-gps-draußen-ohne-eigenen-server). Mit einem Spiel im Testmodus könnt ihr dabei auf dem Sofa bleiben:
 
 1. Tretet mit zwei Handys bei. Auf dem iPhone kommt das Spiel zuerst auf den Home-Bildschirm, die Lobby erklärt den Weg. Öffnet es ab dann nur noch dort.
 2. Tippt auf „Benachrichtigungen einschalten“, erlaubt sie und schickt eine Probe.

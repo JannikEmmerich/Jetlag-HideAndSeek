@@ -27,13 +27,13 @@ Achte darauf, dass das suchende Fenster nirgends verrät, wo sich das andere Tea
 
 Öffne das Spiel am Rechner und scanne den QR-Code aus der Lobby. Er enthält schon die WLAN-Adresse deines Rechners.
 
-Handys geben ihren Standort nur über HTTPS heraus, das kommt in Etappe 5. Bis dahin setzt ihr ihn von Hand: auf die Karte tippen, dann auf „Ich bin hier“. Auch das Display bleibt ohne HTTPS nicht von selbst an.
+Handys geben ihren Standort nur über HTTPS heraus, dafür gibt es den Server aus [Etappe 5](etappe-5.md). Ohne ihn setzt ihr den Standort von Hand: auf die Karte tippen, dann auf „Ich bin hier“. Auch das Display bleibt ohne HTTPS nicht von selbst an.
 
 Probiert auch ein Funkloch aus: In der Versteckzeit schaltet die versteckte Person den Flugmodus ein, wählt eine andere Haltestelle und schaltet ihn wieder aus. Die Uhren laufen solange weiter, und die Wahl kommt nachträglich an.
 
-## 4. Mit GPS draußen, wenn ihr nicht warten wollt
+## 4. Mit GPS draußen, ohne eigenen Server
 
-Ein Tunnel von Cloudflare macht deinen Rechner vorübergehend über HTTPS erreichbar.
+Ein Tunnel von Cloudflare macht deinen Rechner vorübergehend über HTTPS erreichbar. Für einen Abend reicht das, für eine feste Adresse gibt es [Etappe 5](etappe-5.md).
 
 1. [Installier `cloudflared`](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/) und starte es neben der App:
 
