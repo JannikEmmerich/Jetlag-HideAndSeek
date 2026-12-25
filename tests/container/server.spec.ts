@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process';
 import { readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { expect, test, type Browser } from '@playwright/test';
+import { expect, request, test, type Browser } from '@playwright/test';
 import { logIn, PASSWORD } from '../helpers/app.ts';
 import { button, gps, heading, hideAt, newGame, onMap, play, startRound } from '../helpers/phones.ts';
 import { BLANK_MAP } from '../helpers/services.ts';
@@ -13,7 +13,7 @@ const root = fileURLToPath(new URL('../..', import.meta.url));
 /** Läuft unter eigenem Namen und ohne `.env`, damit ein echtes Spiel daneben unberührt bleibt. */
 function compose(
   args: string[],
-  { input, env }: { input?: Buffer; env?: Record<string, string> } = {},
+  { input, env, stderr }: { input?: Buffer; env?: Record<string, string>; stderr?: boolean } = {},
 ): Promise<Buffer> {
   return new Promise((resolve, reject) => {
     const child = execFile(
@@ -33,11 +33,21 @@ function compose(
       },
       (error, out, messages) => {
         if (error) reject(new Error(`docker compose ${args.join(' ')}:\n${messages.toString()}`));
-        else resolve(out);
+        else resolve(stderr ? Buffer.concat([out, messages]) : out);
       },
     );
     child.stdin!.end(input);
   });
+}
+
+/** Compose wartet nur, bis die App antwortet. Caddy davor braucht manchmal etwas länger. */
+async function start(...options: string[]): Promise<void> {
+  await compose(['up', '--detach', '--wait', ...options]);
+  const visitor = await request.newContext({ ignoreHTTPSErrors: true });
+  await expect(async () => {
+    expect((await visitor.get('https://localhost/api/info')).ok()).toBe(true);
+  }).toPass({ timeout: 20_000 });
+  await visitor.dispose();
 }
 
 async function phone(browser: Browser, options = {}) {
@@ -54,11 +64,12 @@ test.describe.configure({ mode: 'serial' });
 test.beforeAll(async () => {
   test.setTimeout(10 * 60_000);
   await compose(['down', '--volumes']);
-  await compose(['up', '--detach', '--build', '--wait']);
+  await start('--build');
 });
 test.afterEach(async () => {
   const { status, expectedStatus } = test.info();
-  if (status !== expectedStatus) console.log((await compose(['logs'])).toString());
+  // Caddy schreibt sein Protokoll in die Fehlerausgabe.
+  if (status !== expectedStatus) console.log((await compose(['logs'], { stderr: true })).toString());
 });
 test.afterAll(async () => {
   await compose(['down', '--volumes']);
@@ -78,7 +89,7 @@ test('zwei Handys spielen über HTTPS mit GPS, auch wenn der Server neu startet'
   // Danach sind beide Container neu, wie nach einem Update.
   await compose(['down']);
   await expect(ben.getByText('Keine Verbindung.')).toBeVisible({ timeout: 30_000 });
-  await compose(['up', '--detach', '--wait']);
+  await start();
   for (const page of [anna, ben]) {
     await expect(page.getByText('Keine Verbindung.')).toBeHidden({ timeout: 20_000 });
   }
@@ -101,7 +112,7 @@ test('die Dateien der App kommen gepackt an', async ({ request }) => {
 test('eine Sicherung bringt die Gebiete auf einen leeren Server, aber kein Spiel', async ({ browser }) => {
   const file = await compose(['exec', '-T', 'app', 'npm', 'run', '-s', 'sichern']);
   await compose(['down', '--volumes']);
-  await compose(['up', '--detach', '--wait']);
+  await start();
 
   const host = await phone(browser);
   await logIn(host);
