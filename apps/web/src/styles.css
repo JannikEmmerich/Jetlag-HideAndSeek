@@ -1329,6 +1329,13 @@ dialog::backdrop {
   margin: -0.5rem -0.5rem 0 0;
 }
 
+/* Bricht möglichst nur zwischen zwei Angaben um. */
+.districts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.1rem 0.8rem;
+}
+
 .selection .actions {
   grid-column: 1 / -1;
 }

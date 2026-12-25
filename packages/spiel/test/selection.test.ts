@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest';
+import { rectangle } from '../../../tests/helpers/job.ts';
 import { tinyRegion } from '../../../tests/helpers/region.ts';
 import {
   activeAdminLevels,
@@ -8,7 +9,9 @@ import {
   activePlaceTypes,
   activeStations,
   defaultEdits,
+  districtsAt,
   placeKey,
+  type AdminLevelInfo,
   type RegionEdits,
 } from '../src/index.ts';
 
@@ -76,5 +79,35 @@ describe('Streichungen', () => {
 
   test('Verwaltungsgrenzen', () => {
     expect(activeAdminLevels(region, edits({ adminLevelsOff: ['stadtteil'] }))).toEqual([]);
+  });
+});
+
+describe('Worin ein Ort liegt', () => {
+  const level = (name: string, areas: AdminLevelInfo['areas']): AdminLevelInfo => ({
+    ...region.adminLevels[0],
+    name,
+    areas,
+  });
+  // Der Kreis besteht aus zwei Teilen, und mitten im ersten liegt eine fremde Stadt.
+  const [[around], [apart]] = [rectangle(8, 49, 8.1, 49.1), rectangle(8.3, 49, 8.4, 49.1)];
+  const [[city]] = rectangle(8.04, 49.04, 8.06, 49.06);
+  const levels = [
+    level('Kreis', [
+      { id: 'r1', name: 'Landkreis', area: [[...around, city], apart] },
+      { id: 'r2', name: 'Stadtkreis', area: [[city]] },
+    ]),
+    level('Stadtteil', [{ id: 'r3', name: 'Altstadt', area: [[city]] }]),
+  ];
+  const at = (lon: number, lat: number) =>
+    districtsAt(levels, [lon, lat]).map(({ level, name }) => `${level} ${name}`);
+
+  test('das Kleinste steht vorn', () => {
+    expect(at(8.05, 49.05)).toEqual(['Stadtteil Altstadt', 'Kreis Stadtkreis']);
+  });
+
+  test('Löcher und getrennte Teile zählen richtig, was es dort nicht gibt, fehlt', () => {
+    expect(at(8.01, 49.01)).toEqual(['Kreis Landkreis']);
+    expect(at(8.35, 49.05)).toEqual(['Kreis Landkreis']);
+    expect(at(8.2, 49.05)).toEqual([]);
   });
 });

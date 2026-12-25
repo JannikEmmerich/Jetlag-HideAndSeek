@@ -71,11 +71,12 @@ test('vom Passwort bis zum geprüften Gebiet', async ({ page }) => {
   await importExtract(page);
   await expect(page.locator('dd').first()).toHaveText('38');
 
-  await test.step('Name und Linien einer Haltestelle', async () => {
+  await test.step('Name, Stadtteil und Linien einer Haltestelle', async () => {
     await tab(page, 'Haltestellen');
     await page.getByLabel('Haltestelle suchen').fill('kronenpl');
     await page.getByRole('button', { name: /^Kronenplatz/ }).click();
     await expect(page.getByRole('heading', { name: 'Kronenplatz' })).toBeVisible();
+    await expect(page.getByText('Stadtteil: Innenstadt-Ost')).toBeVisible();
     await expect(page.getByText(/Zusammengefasst aus \d+ Bahnsteigen/)).toBeVisible();
     await expect(page.getByRole('button', { name: 'S2' })).toBeVisible();
   });

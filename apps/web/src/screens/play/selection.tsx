@@ -1,6 +1,7 @@
 import { distance, type SeekerView } from '@app/spiel';
 import { formatDistance } from '../../lib/format.ts';
 import { Button, IconButton, LineBadges } from '../../ui/controls.tsx';
+import { Districts } from '../../ui/districts.tsx';
 import { ActionButton, teamOf, usePlay } from './play.tsx';
 import { known, revealedIn, useRound, type InRound } from './round-context.ts';
 import type { Selection } from './round.tsx';
@@ -20,6 +21,7 @@ export function SelectionCard({
   const { terrain, chosen } = useRound();
   const station = 'station' in selection ? terrain.stations.get(selection.station) : undefined;
   const position = 'position' in selection ? selection.position : station?.position;
+  const locatedIn = useBoard('locate', position ? [position] : null);
   if (!position) return null;
   const from = own.position?.position;
   const { phase } = view.round;
@@ -37,6 +39,7 @@ export function SelectionCard({
         <strong>{station ? station.name : 'Punkt auf der Karte'}</strong>
         {station && <LineBadges lines={station.lines.map((id) => terrain.lines.get(id)!)} />}
         {from && <small>{formatDistance(distance(from, position))} von dir entfernt</small>}
+        {locatedIn && <Districts of={locatedIn} />}
         {wasThere ? (
           <small>
             {view.role === 'hider'
