@@ -355,6 +355,27 @@ test('ein persönlicher Link fragt auf einem fremden Gerät erst nach', async ({
   await expect(heading(anna, 'Weiterspielen')).toBeHidden();
 });
 
+test('ein gelöschtes Spiel verschwindet von allein aus „Weiterspielen“', async ({ person, request }) => {
+  const game = await newGame(request);
+  const anna = await play(await person(), game.anna, 'Anna');
+  const ben = await play(await person(), await game.join('Ben', { name: 'Blau' }), 'Ben');
+  await logIn(anna);
+  for (const page of [anna, ben]) {
+    const checked = page.waitForResponse('**/api/play/access');
+    await page.goto('/');
+    expect((await checked).status()).toBe(200);
+    await expect(heading(page, 'Weiterspielen')).toBeVisible();
+  }
+
+  await button(anna, 'Löschen').click();
+  await anna.getByRole('dialog').getByRole('button', { name: 'Löschen' }).click();
+  await expect(heading(anna, 'Weiterspielen')).toBeHidden();
+  // Ben holt seine App wieder nach vorn, ohne sie neu zu laden.
+  await expect(heading(ben, 'Weiterspielen')).toBeVisible();
+  await ben.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await expect(heading(ben, 'Weiterspielen')).toBeHidden();
+});
+
 test.describe('iPhone', () => {
   const { userAgent, viewport, isMobile, hasTouch } = devices['iPhone 15'];
   const iphone = { userAgent, viewport, isMobile, hasTouch };
