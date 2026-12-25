@@ -11,6 +11,8 @@ Danach läuft die App unter eurer eigenen Adresse, und die Handys geben ihren St
 
 Mietest du einen Server, nimm Caddy. Der Tunnel lohnt sich, wenn die App zu Hause laufen soll. Weg C passt, wenn auf dem Server schon ein eigener Proxy läuft, zum Beispiel nginx. Wechseln kannst du später jederzeit. Docker Desktop und Server mit ARM-Prozessor müssten auch gehen, ausprobieren konnte ich beides nicht.
 
+**Hat dein Server oder nur sein Docker kein IPv4,** geht das mit allen drei Wegen auch. Lies dann zuerst [Ohne IPv4](#ohne-ipv4).
+
 Willst du nur einmal kurz mit echten Handys testen, reicht der [schnelle Tunnel aus Etappe 2](etappe-2.md#4-mit-gps-draußen-ohne-eigenen-server), ohne Server und Domain.
 
 ## 1. Server vorbereiten
@@ -128,6 +130,7 @@ Die App ist dann nur auf dem Server selbst erreichbar. Um Domain, Zertifikat und
    ```nginx
    server {
        listen 443 ssl;
+       listen [::]:443 ssl;
        server_name spiel.example.org;
        ssl_certificate /etc/letsencrypt/live/spiel.example.org/fullchain.pem;
        ssl_certificate_key /etc/letsencrypt/live/spiel.example.org/privkey.pem;
@@ -152,6 +155,40 @@ Die App ist dann nur auf dem Server selbst erreichbar. Um Domain, Zertifikat und
 4. Öffne die neue Adresse mit `https://` davor.
 
 Läuft dein Proxy selbst in Docker, erreicht er `127.0.0.1` nicht. Häng ihn dann in das Netz `spiel_default` und nimm als Ziel `http://spiel-app-1:3000`.
+
+### Ohne IPv4
+
+Das geht mit Docker ab Version 28. Folge der Anleitung, nur diese Punkte sind anders. Hat dein Server selbst IPv4 und nur Docker keins, zählen für dich bloß die Punkte 3 und 4.
+
+1. **Docker umstellen:** Von allein gibt Docker den Containern nur IPv4. Damit kommen sie auf so einem Server nicht ins Internet, und schon der erste Start scheitert. Schreib deshalb nach der Installation diese Zeilen in `/etc/docker/daemon.json`. Gibt es die Datei schon, ergänze sie:
+
+   ```json
+   {
+     "ipv6": true,
+     "default-network-opts": {
+       "bridge": {
+         "com.docker.network.enable_ipv4": "false",
+         "com.docker.network.enable_ipv6": "true"
+       }
+     }
+   }
+   ```
+
+   Übernimm es mit `systemctl restart docker`. Lief die App schon, gib ihr mit `docker compose down` und `docker compose up -d` ein neues Netz. Spiele und Gebiete bleiben erhalten.
+2. **App holen:** GitHub ist nur über IPv4 erreichbar. Schick die App deshalb von deinem Rechner aus auf den Server. Dort legst du einmal den Ordner an:
+
+   ```sh
+   git init -b master spiel
+   git -C spiel config receive.denyCurrentBranch updateInstead
+   ```
+
+   Auf deinem Rechner startest du im Ordner der App `git push root@SERVER:spiel master`, nach jedem `git pull` noch einmal. Eine IPv6-Adresse als SERVER braucht dabei eckige Klammern. Das ersetzt die Punkte 3 und 4 unter „Server vorbereiten“ und später das `git pull` auf dem Server. Weiter geht es dort mit `cd spiel` und Punkt 5.
+3. **Weg A:** Leg statt des A-Eintrags einen AAAA-Eintrag mit der IPv6-Adresse des Servers an.
+4. **Weg C:** Ergänze in `.env` die Zeile `BIND_ADRESSE=::1` und leite den Proxy an `http://[::1]:3000` weiter. Unter `127.0.0.1` gibt Docker dann nichts frei, sagt das aber nicht.
+
+Bei Weg A brauchen dann auch die Handys IPv6, im Mobilfunk wie im WLAN. Bei Weg C gilt das nur, wenn der Server selbst kein IPv4 hat. Weg B geht mit jedem Handy, denn Cloudflare nimmt beides an.
+
+Ausprobiert habe ich das mit einem nachgestellten Server ohne IPv4, nicht im echten Internet.
 
 ## 3. Gebiete mitnehmen
 
@@ -241,7 +278,7 @@ Nimm für beide Befehle unter Windows die Eingabeaufforderung. PowerShell besch�
 | B: Es gibt schon einen Eintrag mit diesem Namen | Lösch ihn bei Cloudflare unter „DNS“ und leg die Route noch einmal an. |
 | B: Die Seite lädt, aber die App meldet Fehler | Schalte bei Cloudflare den „Bot Fight Mode“ aus, falls er für die Domain an ist. |
 | C: „address already in use“ oder „port is already allocated“ | Port 3000 ist belegt. Trag in `.env` einen anderen ein, zum Beispiel `PORT=3001`, und leite auch den Proxy dorthin. |
-| C: „502 Bad Gateway“ | Der Proxy erreicht die App nicht. `docker compose ps` zeigt, ob sie läuft und unter welchem Port. |
+| C: „502 Bad Gateway“ | Der Proxy erreicht die App nicht. `docker compose ps` zeigt, ob sie läuft und unter welcher Adresse. Steht dort nur `3000/tcp`, haben die Netze von Docker [kein IPv4](#ohne-ipv4). |
 | Kein Standort | Erlaub ihn in den Einstellungen des Browsers für diese Seite, und dem Browser in den Einstellungen des Handys. |
 | `git pull` bricht ab, weil Änderungen verloren gingen | Du hast auf dem Server etwas in `config/` geändert. Leg es mit `git stash` beiseite und hol es nach dem `git pull` mit `git stash pop` zurück. |
 | Passwort vergessen | Trag in `.env` ein neues ein und starte `docker compose up -d`. Wer als Host angemeldet war, meldet sich neu an. |
