@@ -133,6 +133,21 @@ describe('Zugang', () => {
     expect(blocked.json().message).toBe('Zu viele Versuche. Warte zehn Minuten.');
   });
 
+  test('hinter einem Proxy trifft die Sperre nur den, der falsch rät', async () => {
+    const login = (password: string, forwarded: string) =>
+      app.inject({
+        method: 'POST',
+        url: '/api/login',
+        payload: { password },
+        headers: { 'x-forwarded-for': forwarded },
+        remoteAddress: '172.18.0.3',
+      });
+    // Alles vor der letzten Adresse kann sich jemand ausgedacht haben, die letzte setzt der Proxy.
+    for (let i = 0; i < 10; i++) await login('falsch', `198.51.100.${i}, 203.0.113.7`);
+    expect((await login(PASSWORD, '203.0.113.7')).statusCode).toBe(429);
+    expect((await login(PASSWORD, '203.0.113.8')).statusCode).toBe(200);
+  });
+
   test('fremde Seiten können im Namen des Hosts nichts auslösen', async () => {
     const attempt = (site: string) =>
       asHost({ method: 'DELETE', url: '/api/import', headers: { 'sec-fetch-site': site } });

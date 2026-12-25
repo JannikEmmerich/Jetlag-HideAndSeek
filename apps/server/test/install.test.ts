@@ -3,13 +3,22 @@ import type { NetworkInterfaceInfo } from 'node:os';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { FastifyInstance } from 'fastify';
-import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest';
 import { APP_NAME, type AppInfo } from '@app/spiel';
 import { config } from '../../../tests/helpers/job.ts';
 import { buildApp } from '../src/app.ts';
 import { openDb } from '../src/db.ts';
 import { readEnv } from '../src/env.ts';
 import { lanAddress } from '../src/install.ts';
+
+// So prüft der Test auch auf Rechnern etwas, die in keinem WLAN sind.
+vi.mock('node:os', async (original) => ({
+  ...(await original<typeof import('node:os')>()),
+  networkInterfaces: () => ({ wlan: [entry('192.168.1.20')] }),
+}));
+
+const entry = (address: string, changes: Partial<NetworkInterfaceInfo> = {}) =>
+  ({ address, family: 'IPv4', internal: false, ...changes }) as NetworkInterfaceInfo;
 
 const KEY = 'k'.repeat(43);
 const directory = mkdtempSync(join(tmpdir(), 'web-'));
@@ -30,7 +39,8 @@ afterAll(async () => {
   rmSync(directory, { recursive: true });
 });
 
-const get = (url: string, headers = {}) => app.inject({ method: 'GET', url, headers });
+const get = (url: string, headers = {}, remoteAddress = '127.0.0.1') =>
+  app.inject({ method: 'GET', url, headers, remoteAddress });
 
 describe('App auf dem Home-Bildschirm', () => {
   test('das Manifest nennt Namen, Symbole und Startseite', async () => {
@@ -70,17 +80,30 @@ describe('Adressen', () => {
     );
   });
 
-  test('nur wer über localhost kommt, erfährt die Adresse im WLAN', async () => {
-    const info = async (host: string) => (await get('/api/info', { host })).json<AppInfo>();
-    expect((await info('spiel.example')).lanOrigin).toBeNull();
-    const own = lanAddress();
-    const { lanOrigin } = await info('localhost:3000');
-    if (own) expect(lanOrigin).toMatch(new RegExp(`^http://${own}:\\d+$`));
-    else expect(lanOrigin).toBeNull();
+  test('nur wer am selben Rechner sitzt, erfährt die Adresse im WLAN', async () => {
+    const lanOrigin = async (...request: [object, string?]) =>
+      (await get('/api/info', ...request)).json<AppInfo>().lanOrigin;
+    expect(await lanOrigin({ host: 'localhost:3000' })).toMatch(/^http:\/\/192\.168\.1\.20:\d+$/);
+    expect(await lanOrigin({ host: 'spiel.example' })).toBeNull();
+    // Läuft die App in einem Container, ist ihre eigene Adresse von außen nicht zu erreichen.
+    expect(await lanOrigin({ host: 'localhost' }, '172.18.0.3')).toBeNull();
+    const forwarded = { host: 'localhost', 'x-forwarded-for': '172.18.0.1' };
+    expect(await lanOrigin(forwarded, '172.18.0.3')).toBeNull();
   });
 
-  const entry = (address: string, changes: Partial<NetworkInterfaceInfo> = {}) =>
-    ({ address, family: 'IPv4', internal: false, ...changes }) as NetworkInterfaceInfo;
+  test('wer über einen Proxy ohne HTTPS kommt, landet bei HTTPS', async () => {
+    // Der Tunnel reicht auch Kopfzeilen durch, die sich jemand ausgedacht hat.
+    const visit = (proto: string) => {
+      const forwarded = { 'x-forwarded-proto': proto, 'x-forwarded-host': 'fremd.example' };
+      return get('/b/123456?x=1', { host: 'spiel.example', ...forwarded }, '172.18.0.3');
+    };
+    const { statusCode, headers } = await visit('http');
+    expect(statusCode).toBe(308);
+    expect(headers.location).toBe('https://spiel.example/b/123456?x=1');
+    expect((await visit('https')).statusCode).toBe(200);
+    // Im WLAN ohne Proxy gibt es kein HTTPS, dort bleibt es bei http.
+    expect((await get('/b/123456', { host: '192.168.0.5:3000' }, '192.168.0.7')).statusCode).toBe(200);
+  });
 
   test.each([
     ['WLAN vor Docker', { docker0: [entry('172.17.0.1')], en0: [entry('192.168.1.20')] }, '192.168.1.20'],

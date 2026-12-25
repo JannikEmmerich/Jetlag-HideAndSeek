@@ -117,6 +117,10 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   ].join('; ');
 
   app.addHook('onRequest', async (request, reply) => {
+    // Ohne HTTPS gibt es kein GPS. Caddy leitet selbst um, der Tunnel von Cloudflare nicht.
+    if (request.headers['x-forwarded-proto'] === 'http') {
+      return reply.redirect(`https://${request.headers.host}${request.url}`, 308);
+    }
     reply.headers({
       'Content-Security-Policy': csp(request.headers.host),
       'X-Content-Type-Options': 'nosniff',
@@ -151,10 +155,10 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
 
   const isHost = (request: FastifyRequest) => auth.isValid(request.cookies[HOST_COOKIE]);
 
+  /** Hinter einem Proxy und in einem Container wäre die Adresse falsch. Dort ist `ip` eine andere. */
   const lanOrigin = (request: FastifyRequest) => {
-    if (!options.webDir || !['localhost', '127.0.0.1', '[::1]'].includes(request.hostname)) {
-      return null;
-    }
+    const direct = request.ip === '127.0.0.1' && ['localhost', '127.0.0.1'].includes(request.hostname);
+    if (!options.webDir || !direct) return null;
     const address = lanAddress();
     const { port } = app.server.address() as AddressInfo;
     return address && `http://${address}:${port}`;
