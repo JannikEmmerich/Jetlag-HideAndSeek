@@ -35,6 +35,19 @@ test('nach zehn falschen Passwörtern ist die Adresse zehn Minuten gesperrt', ()
   expect(auth.isBlocked('1.1.1.1')).toBe(false);
 });
 
+test('mit IPv6 hilft es nicht, die Adresse zu wechseln', () => {
+  const auth = new HostAuth(openDb(':memory:'), 'geheim-genug');
+  for (let i = 0; i < 10; i++) auth.login('falsch', `2001:db8:7:${i}::${i}`);
+  expect(auth.isBlocked('2001:db8:7:abcd:1:2:3:4')).toBe(true);
+  expect(auth.isBlocked('2001:db8:8::1')).toBe(false);
+  expect(auth.isBlocked('2001:db8::7')).toBe(false);
+
+  // So schreibt mancher Proxy IPv4-Adressen.
+  for (let i = 0; i < 10; i++) auth.login('falsch', '::ffff:203.0.113.7');
+  expect(auth.isBlocked('::ffff:203.0.113.7')).toBe(true);
+  expect(auth.isBlocked('::ffff:203.0.113.8')).toBe(false);
+});
+
 test('nach einem Neustart bleibt man angemeldet, mit neuem Passwort nicht', () => {
   const db = openDb(':memory:');
   const token = new HostAuth(db, 'geheim-genug').login('geheim-genug', '1.1.1.1')!;
