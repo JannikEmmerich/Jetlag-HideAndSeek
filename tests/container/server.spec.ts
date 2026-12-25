@@ -1,0 +1,135 @@
+import { execFile } from 'node:child_process';
+import { readdirSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { expect, test, type Browser } from '@playwright/test';
+import { logIn, PASSWORD } from '../helpers/app.ts';
+import { button, gps, heading, hideAt, newGame, onMap, play, startRound } from '../helpers/phones.ts';
+import { BLANK_MAP } from '../helpers/services.ts';
+
+/** Der Server, wie er nach docs/etappe-5.md läuft: Image, Compose und Caddy mit HTTPS */
+
+const root = fileURLToPath(new URL('../..', import.meta.url));
+
+/** Läuft unter eigenem Namen und ohne `.env`, damit ein echtes Spiel daneben unberührt bleibt. */
+function compose(
+  args: string[],
+  { input, env }: { input?: Buffer; env?: Record<string, string> } = {},
+): Promise<Buffer> {
+  return new Promise((resolve, reject) => {
+    const child = execFile(
+      'docker',
+      ['compose', '--project-name', 'spiel-test', '--env-file', '/dev/null', ...args],
+      {
+        cwd: root,
+        env: {
+          ...process.env,
+          HOST_PASSWORT: PASSWORD,
+          HTTPS_WEG: 'caddy',
+          DOMAIN: 'localhost',
+          ...env,
+        },
+        encoding: 'buffer',
+        maxBuffer: 100 * 1024 * 1024,
+      },
+      (error, out, messages) => {
+        if (error) reject(new Error(`docker compose ${args.join(' ')}:\n${messages.toString()}`));
+        else resolve(out);
+      },
+    );
+    child.stdin!.end(input);
+  });
+}
+
+async function phone(browser: Browser, options = {}) {
+  const context = await browser.newContext(options);
+  await context.route(
+    ({ hostname }) => hostname !== 'localhost',
+    (route) => route.fulfill({ json: BLANK_MAP }),
+  );
+  return context.newPage();
+}
+
+test.describe.configure({ mode: 'serial' });
+
+test.beforeAll(async () => {
+  test.setTimeout(10 * 60_000);
+  await compose(['down', '--volumes']);
+  await compose(['up', '--detach', '--build', '--wait']);
+});
+test.afterEach(async () => {
+  const { status, expectedStatus } = test.info();
+  if (status !== expectedStatus) console.log((await compose(['logs'])).toString());
+});
+test.afterAll(async () => {
+  await compose(['down', '--volumes']);
+});
+
+test('zwei Handys spielen über HTTPS mit GPS, auch wenn der Server neu startet', async ({ browser }) => {
+  const anna = await phone(browser, gps([8.41, 49.0]));
+  const ben = await phone(browser);
+  const { anna: annasKey, join } = await newGame(anna.request);
+  await play(anna, annasKey, 'Anna');
+  await play(ben, await join('Ben', { name: 'Blau' }), 'Ben');
+  await startRound(anna, 'Blau');
+  await hideAt(ben, 'Anger');
+  await expect(onMap(anna, 'Du')).toBeVisible();
+  await expect(onMap(ben, 'Anna')).toBeVisible();
+
+  // Danach sind beide Container neu, wie nach einem Update.
+  await compose(['down']);
+  await expect(ben.getByText('Keine Verbindung.')).toBeVisible({ timeout: 30_000 });
+  await compose(['up', '--detach', '--wait']);
+  for (const page of [anna, ben]) {
+    await expect(page.getByText('Keine Verbindung.')).toBeHidden({ timeout: 20_000 });
+  }
+  await expect(ben.locator('.station')).toContainText('Anger');
+  await button(anna, 'Pause').click();
+  await expect(ben.getByText('Pause von Anna. Alle Uhren stehen.')).toBeVisible();
+});
+
+test('ohne HTTPS geht es gleich zur richtigen Adresse', async ({ request }) => {
+  const response = await request.get('http://localhost/b/123456', { maxRedirects: 0 });
+  expect(response.status()).toBe(308);
+  expect(response.headers().location).toBe('https://localhost/b/123456');
+});
+
+test('die Dateien der App kommen gepackt an', async ({ request }) => {
+  const headers = (await request.get('/sw.js')).headers();
+  expect(headers['content-encoding']).toMatch(/gzip|zstd/);
+});
+
+test('eine Sicherung bringt die Gebiete auf einen leeren Server, aber kein Spiel', async ({ browser }) => {
+  const file = await compose(['exec', '-T', 'app', 'npm', 'run', '-s', 'sichern']);
+  await compose(['down', '--volumes']);
+  await compose(['up', '--detach', '--wait']);
+
+  const host = await phone(browser);
+  await logIn(host);
+  await host.goto('/');
+  await expect(heading(host, 'Spielgebiete')).toBeVisible();
+  await expect(host.getByText('Testdorf')).toBeHidden();
+  await compose(['exec', '-T', 'app', 'npm', 'run', '-s', 'wiederherstellen'], { input: file });
+  await host.reload();
+  await expect(host.getByText('Testdorf')).toHaveCount(1);
+});
+
+test('im Image steckt nur, was der Server braucht, und er läuft ohne besondere Rechte', async () => {
+  const run = ['run', '--rm', '-T', '--no-deps', '--entrypoint', 'sh', 'app', '-c', 'id -u; ls -A'];
+  expect((await compose(run)).toString().trim().split('\n')).toEqual([
+    '1000',
+    'apps',
+    'config',
+    'daten',
+    'node_modules',
+    'package.json',
+  ]);
+});
+
+for (const file of readdirSync(`${root}/https`)) {
+  test(`https/${file} passt zur Compose-Datei`, async () => {
+    const env = { HTTPS_WEG: file.replace('.yaml', ''), TUNNEL_TOKEN: 'geheim' };
+    const services = (await compose(['config', '--services'], { env })).toString().trim().split('\n');
+    expect(services).toHaveLength(2);
+    expect(services).toContain('app');
+  });
+}

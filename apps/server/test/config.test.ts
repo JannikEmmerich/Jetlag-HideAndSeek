@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, describe, expect, test } from 'vitest';
+import { parse } from 'yaml';
 import { DEFAULT_USER_AGENT } from '@app/spiel';
 import { config, CONFIG_DIR } from '../../../tests/helpers/job.ts';
 import { loadConfig } from '../src/config.ts';
@@ -146,6 +147,24 @@ describe('Umgebungsvariablen', () => {
       port: 3000,
       nominatimUrl: null,
     });
+  });
+
+  test('alle sind erklärt und kommen auch im Container an', () => {
+    const read = (path: string) =>
+      readFileSync(new URL(`../../../${path}`, import.meta.url), 'utf8');
+    const names = (path: string, pattern: RegExp) =>
+      [...read(path).matchAll(pattern)].map(([, name]) => name);
+    const known = names('apps/server/src/env.ts', /^ {2}([A-Z_]+):/gm);
+    const onlyDocker = ['HTTPS_WEG', 'DOMAIN', 'TUNNEL_TOKEN'];
+    const explained = names('.env.example', /^#?([A-Z_]+)=/gm);
+    expect(explained.sort()).toEqual([...known, ...onlyDocker].sort());
+
+    const fixedInImage = ['PORT', 'DATEN_ORDNER', 'CONFIG_ORDNER'];
+    const { services } = parse(read('compose.yaml')) as {
+      services: { app: { environment: object } };
+    };
+    const passedOn = Object.keys(services.app.environment);
+    expect([...passedOn, ...fixedInImage].sort()).toEqual(known.sort());
   });
 
   test.each([
