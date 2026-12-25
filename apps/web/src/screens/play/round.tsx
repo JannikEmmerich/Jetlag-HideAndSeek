@@ -24,13 +24,16 @@ import { RoundHead } from './round-head.tsx';
 import { RoundMap } from './round-map.tsx';
 import { SeekerPanel } from './seeker-panel.tsx';
 import { SelectionCard } from './selection.tsx';
+import { useShown } from './shown/use-shown.ts';
 import { Situation } from './situation.tsx';
 import { Strips } from './strips.tsx';
 import { useBoard } from './use-board.ts';
 import { useStickyHead } from './use-sticky-head.ts';
 
 /** Was auf der Karte angetippt ist */
-export type Selection = { station: string } | { position: LonLat };
+export type Selection =
+  | { station: string }
+  | { position: LonLat; place?: { name: string | null; type: string } };
 
 /** Was die eigene Seite als Nächstes angeht: neuer Abschnitt, „Gefunden“ oder eine Frage an sie */
 function decisionOf({ role, round }: InRound): string {
@@ -44,7 +47,7 @@ export default function Round({ view }: { view: InRound }) {
   const [info, reload] = useLoad(useCallback(() => board.ask('info'), [board]));
   const [selection, setSelection] = useState<Selection | null>(null);
   const [camera, setCamera] = useState<Bbox | null>(null);
-  const [shown, showQuestion] = useState<string | null>(null);
+  const [wantedQuestion, showQuestion] = useState<string | null>(null);
   const [allShown, setAllShown] = useState(false);
   const wakeLock = useWakeLock();
   const { panel, head } = useStickyHead(decisionOf(view));
@@ -66,7 +69,8 @@ export default function Round({ view }: { view: InRound }) {
   const { questions } = view.round;
   // Eine abgelehnte oder ausgetauschte Frage hat auf der Karte nichts mehr zu zeigen.
   const shownQuestion =
-    questions.find((q) => q.id === shown && ['open', 'answered'].includes(q.status))?.id ?? null;
+    questions.find((q) => q.id === wantedQuestion && ['open', 'answered'].includes(q.status))?.id ??
+    null;
   const crossedOut = view.role === 'seeker' ? view.round.crossedOut : null;
   const overview =
     useBoard(
@@ -74,6 +78,7 @@ export default function Round({ view }: { view: InRound }) {
       data && [zoneRadiusM, questions.map(known), crossedOut, revealedIn(view)],
     ) ?? NO_OVERVIEW;
 
+  const shown = useShown(view, terrain);
   const tools = useMemo<RoundTools>(
     () => ({
       terrain,
@@ -92,8 +97,9 @@ export default function Round({ view }: { view: InRound }) {
         showQuestion(null);
         setAllShown(on);
       },
+      shown,
     }),
-    [terrain, overview, chosen, zoneRadiusM, shownQuestion, allShown],
+    [terrain, overview, chosen, zoneRadiusM, shownQuestion, allShown, shown],
   );
 
   return (

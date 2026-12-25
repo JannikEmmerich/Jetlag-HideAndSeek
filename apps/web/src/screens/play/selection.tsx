@@ -20,6 +20,7 @@ export function SelectionCard({
   const { game, own } = usePlay();
   const { terrain, chosen } = useRound();
   const station = 'station' in selection ? terrain.stations.get(selection.station) : undefined;
+  const place = 'position' in selection ? selection.place : undefined;
   const position = 'position' in selection ? selection.position : station?.position;
   const locatedIn = useBoard('locate', position ? [position] : null);
   if (!position) return null;
@@ -36,9 +37,18 @@ export function SelectionCard({
   return (
     <div className="selection">
       <div className="selection__what">
-        <strong>{station ? station.name : 'Punkt auf der Karte'}</strong>
+        <strong>
+          {station?.name ?? (place ? (place.name ?? 'Ohne Namen') : 'Punkt auf der Karte')}
+        </strong>
         {station && <LineBadges lines={station.lines.map((id) => terrain.lines.get(id)!)} />}
-        {from && <small>{formatDistance(distance(from, position))} von dir entfernt</small>}
+        {(place || from) && (
+          <small>
+            {[
+              ...(place ? [terrain.placeTypes.get(place.type)?.name] : []),
+              ...(from ? [`${formatDistance(distance(from, position))} von dir entfernt`] : []),
+            ].join(', ')}
+          </small>
+        )}
         {locatedIn && <Districts of={locatedIn} />}
         {wasThere ? (
           <small>

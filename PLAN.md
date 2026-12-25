@@ -1,6 +1,6 @@
 # Plan: Begleit-App für „Hide and Seek“
 
-**Stand 24.12.2026:** Den Plan hast du am 23.12.2026 ohne Änderungen freigegeben. Etappe 1 bis 4 sind gebaut, die ersten drei hast du geprüft und übernommen. Zu jeder gibt es eine Anleitung: [Etappe 1](docs/etappe-1.md), [Etappe 2](docs/etappe-2.md), [Etappe 3](docs/etappe-3.md), [Etappe 4](docs/etappe-4.md). Etappe 5 beginnt erst, wenn du es sagst.
+**Stand 25.12.2026:** Den Plan hast du am 23.12.2026 ohne Änderungen freigegeben. Etappe 1 bis 4 sind gebaut und übernommen, danach kamen vier Wünsche von dir dazu (Abschnitt 9). Zu jeder Etappe gibt es eine Anleitung: [Etappe 1](docs/etappe-1.md), [Etappe 2](docs/etappe-2.md), [Etappe 3](docs/etappe-3.md), [Etappe 4](docs/etappe-4.md). Als Nächstes kommt Etappe 5.
 
 Die Datei enthält auch alles, was eine neue Session zum Weitermachen braucht. Wo sich der Auftrag im Anhang und deine Entscheidungen aus Abschnitt 2 widersprechen, gelten die Entscheidungen.
 
@@ -148,6 +148,7 @@ Einstellungen lassen sich nur zwischen den Runden ändern.
 - **Haltestelle:** Das versteckte Team wählt sie während der Versteckzeit und kann bis zu deren Ende wechseln. Fehlt sie dann noch, schlägt die App die nächstgelegene vor. Die gezählte Zeit bleibt bei null, bis eine gewählt ist.
 - **Frage stellen:** Das Handy ortet neu, zeigt Genauigkeit und Vorschau, dann wird gesendet. Eine zweite Frage lehnt der Server ab, solange eine offen ist. Das versteckte Team sieht immer, von wo gefragt wurde, auch wenn die Suchenden sonst unsichtbar sind.
 - **Vorauswahl ändern:** Den Ort oder das Gebiet, womit eine Frage vergleicht, können die Suchenden vor dem Abschicken selbst wählen. Beide Seiten sehen, was gewählt ist und was deshalb nicht zählt. Das versteckte Team ändert in so einem Fall nur seine Antwort. Welcher Ort bei ihm der nächste ist, würde verraten, wo es steht.
+- **Orte einblenden:** Jede Person kann sich alles auf der Karte zeigen lassen, wonach man in diesem Spiel fragen kann. Das bleibt auf ihrem Handy.
 - **Thermometer:** Eine Person speichert den Startpunkt, dieselbe Person fragt am Ziel. Dazwischen sind andere Fragen erlaubt. Die App verlangt mindestens die gewählte Distanz in Luftlinie. Das versteckte Team sieht den Startpunkt, bei unsichtbaren Suchenden erst mit der Frage.
 - **Antworten:** Jede Person im versteckten Team kann antworten, es zählt der Standort ihres Handys. Liegt die Grenze näher als die GPS-Genauigkeit, warnt die App.
 - **Antwort überfällig:** Die gezählte Zeit steht ab Ablauf still, bis die Antwort da ist. Keine Karten.
@@ -328,6 +329,16 @@ Bezeichner im Code auf Englisch, Oberfläche und Anleitungen auf Deutsch.
 - **Umfang:** Flüche, Hinweis und Knopf für die Endphase, direkter Schnitt der Endphasen-Antworten, Umziehen, „Gefunden“, Zeitboni, Rangliste, nächste Runde, Push, automatisches Löschen.
 - **Tests:** Ganze Runde mit zwei Browsern und simuliertem GPS. Geheimhaltungstest über die ganze Runde samt Endphase und Umzug. Löschen nach 24 Stunden.
 - **Ausprobieren:** Eine Runde am Rechner, dann eine kurze im Testmodus mit echten Handys, dabei Push auf dem iPhone prüfen. Schritt für Schritt steht das in [docs/etappe-4.md](docs/etappe-4.md).
+
+### Nach Etappe 4: vier Wünsche
+- **Stand:** gebaut am 25.12.2026, zusammen in einem Pull Request.
+- **Umfang:**
+  - Bei „Gleich oder anders?“ und „Näher dran?“ lässt sich der vorausgewählte Ort oder das Gebiet ändern.
+  - Gelöschte Spiele verschwinden auf allen Geräten aus „Weiterspielen“.
+  - Wer eine Haltestelle oder einen Punkt antippt, sieht Stadtteil, Gemeinde und Kreis, im Spiel und in der Prüfansicht.
+  - Alles, wonach man fragen kann, lässt sich auf der Karte einblenden: Orte, Gewässer, Grenzen und Linien.
+- **Tests:** Dieselben Zufallstests wie in Etappe 3, jetzt auch mit eigener Wahl. Je ein Browsertest zu jedem Wunsch.
+- **Ausprobieren:** Die Punkte stehen in den Anleitungen zu [Etappe 3](docs/etappe-3.md#2-was-ihr-sonst-noch-testen-könnt) und [Etappe 4](docs/etappe-4.md#gut-zu-wissen).
 
 ### Etappe 5: Server mit HTTPS
 - **Umfang:** Fertiges Image, Compose-Datei mit Caddy, Anleitung vom leeren Mietserver bis zum ersten Spiel, dazu Update und Sicherung. Caddy packt die Dateien der App, der Server selbst schickt sie ungepackt.

@@ -10,39 +10,56 @@ const MAX_SHOWN = 30;
 
 /** Fragt, in welcher Linie die Suchenden sitzen und wohin sie fährt. */
 export function LineChoice({ onPick }: { onPick: (topic: Topic) => void }) {
-  const { own } = usePlay();
   const { terrain } = useRound();
-  const [picked, setPicked] = useState<Entry | null>(null);
-  const [query, setQuery] = useState('');
-  const from = own.position?.position;
-  const entries = useMemo(() => entriesOf(terrain, from), [terrain, from]);
-
-  if (picked) {
-    const { line, ways } = picked;
+  const [picked, setPicked] = useState<Line | null>(null);
+  if (!picked) {
     return (
       <div className="stack">
-        <h3>Wohin fährt die Linie {line.ref}?</h3>
-        <ul className="list">
-          {ways.map(({ id, ends, stations }) => (
-            <li key={id}>
-              <button
-                type="button"
-                className="list__open"
-                onClick={() => onPick({ kind: 'match', line: line.id, variant: id })}
-              >
-                <span className="list__name">{ends.join(' → ')}</span>
-                <small>{count(stations, 'Haltestelle', 'Haltestellen')} im Gebiet</small>
-              </button>
-            </li>
-          ))}
-        </ul>
+        <h3>In welcher Linie sitzt ihr?</h3>
+        <LineSearch onPick={(id) => setPicked(terrain.lines.get(id)!)} />
       </div>
     );
   }
+  return (
+    <div className="stack">
+      <h3>Wohin fährt die Linie {picked.ref}?</h3>
+      <ul className="list">
+        {waysOf(picked, terrain).map(({ id, ends, stations }) => (
+          <li key={id}>
+            <button
+              type="button"
+              className="list__open"
+              onClick={() => onPick({ kind: 'match', line: picked.id, variant: id })}
+            >
+              <span className="list__name">{ends.join(' → ')}</span>
+              <small>{count(stations, 'Haltestelle', 'Haltestellen')} im Gebiet</small>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/** Die Linien in der Nähe und eine Suche über alle */
+export function LineSearch({
+  max = MAX_SHOWN,
+  marked,
+  onPick,
+}: {
+  max?: number;
+  /** Linien, bei denen dieser Text dabeisteht */
+  marked?: { ids: string[]; text: string };
+  onPick: (line: string) => void;
+}) {
+  const { own } = usePlay();
+  const { terrain } = useRound();
+  const [query, setQuery] = useState('');
+  const from = own.position?.position;
+  const entries = useMemo(() => entriesOf(terrain, from), [terrain, from]);
   const hits = search(entries, query);
   return (
     <div className="stack">
-      <h3>In welcher Linie sitzt ihr?</h3>
       <input
         className="input"
         type="search"
@@ -53,21 +70,30 @@ export function LineChoice({ onPick }: { onPick: (topic: Topic) => void }) {
       />
       {hits.length === 0 && <p className="muted">Keine Linie gefunden.</p>}
       <ul className="list">
-        {hits.slice(0, MAX_SHOWN).map((entry) => (
-          <li key={entry.line.id}>
-            <button type="button" className="list__open" onClick={() => setPicked(entry)}>
-              <span className="list__name">
-                <LineBadge line={entry.line} /> {entry.ways[0].ends.join(' – ')}
-              </span>
-              {Number.isFinite(entry.away) && (
-                <small>nächster Halt {formatDistance(entry.away)} von dir</small>
-              )}
-            </button>
-          </li>
-        ))}
+        {hits.slice(0, max).map(({ line, ways, away }) => {
+          const isMarked = marked?.ids.includes(line.id);
+          return (
+            <li key={line.id}>
+              <button
+                type="button"
+                className="list__open"
+                aria-pressed={isMarked}
+                onClick={() => onPick(line.id)}
+              >
+                <span className="list__name">
+                  <LineBadge line={line} /> {ways[0].ends.join(' – ')}
+                  {isMarked && <span className="tag">{marked?.text}</span>}
+                </span>
+                {Number.isFinite(away) && (
+                  <small>nächster Halt {formatDistance(away)} von dir</small>
+                )}
+              </button>
+            </li>
+          );
+        })}
       </ul>
-      {hits.length > MAX_SHOWN && (
-        <p className="muted">Und {hits.length - MAX_SHOWN} weitere, such nach Nummer oder Ziel.</p>
+      {hits.length > max && (
+        <p className="muted">Und {hits.length - max} weitere, such nach Nummer oder Ziel.</p>
       )}
     </div>
   );

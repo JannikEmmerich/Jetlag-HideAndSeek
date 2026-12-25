@@ -133,7 +133,7 @@ function Shown({ view, bounds, onCamera, question }: AreaProps & { question: Que
       },
       { id: 'frage-orte-name', type: 'symbol', layout: label, paint: { ...labelPaint, 'text-color': DARK } },
     ],
-    BELOW,
+    ['haltestellen'],
   );
 
   const number = view.round.questions.indexOf(question) + 1;
@@ -220,7 +220,7 @@ export function EndgameArea({
         paint: { 'line-color': DARK, 'line-width': 2.5 },
       },
     ],
-    'haltestellen',
+    ['genauigkeit'],
   );
   if (!drawing || shownQuestion || exclusionsShown) return null;
   return (
@@ -254,9 +254,6 @@ function Legend({
   );
 }
 
-/** Die Fläche kommt nachträglich dazu und muss trotzdem unter den Haltestellen liegen. */
-const BELOW = 'zonen-flaeche';
-
 function useTint(drawing: Drawing | null): void {
   const area = useMemo(() => shapeOf(drawing), [drawing]);
   useLayers(
@@ -280,7 +277,7 @@ function useTint(drawing: Drawing | null): void {
         },
       },
     ],
-    BELOW,
+    ['zonen-flaeche'],
   );
 }
 

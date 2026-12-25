@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { MapMouseEvent } from 'maplibre-gl';
 import {
   bboxOf,
@@ -6,11 +6,19 @@ import {
   circlePolygon,
   type ActiveStation,
   type Bbox,
+  type LonLat,
   type MultiPolygonCoords,
 } from '@app/spiel';
 import { useServerTime } from '../../game/use-server-time.ts';
 import { formatAge, teamColour } from '../../lib/format.ts';
-import { collection, nearestFeature, point, polygons, useLayers } from '../../map/layers.ts';
+import {
+  collection,
+  nearestFeature,
+  point,
+  polygons,
+  useLayers,
+  type Properties,
+} from '../../map/layers.ts';
 import {
   byState,
   DARK,
@@ -30,6 +38,9 @@ import { nameOf, teamOf, usePlay } from './play.tsx';
 import { EndgameArea, excludingIn, QuestionArea, zoneBox } from './questions/area.tsx';
 import { useRound, type InRound } from './round-context.ts';
 import type { Selection } from './round.tsx';
+import { ShowDialog } from './shown/dialog.tsx';
+import { ShownKey } from './shown/key.tsx';
+import { placesLayer, ShownLayers } from './shown/layers.tsx';
 
 /** Ab diesem Alter gilt ein Standort als alt. */
 export const OLD_POSITION_MS = 60_000;
@@ -49,19 +60,26 @@ interface RoundMapProps {
 export function RoundMap(props: RoundMapProps) {
   const { area, camera, onCamera, view } = props;
   const { info, own } = usePlay();
-  const { chosen, exclusionsShown, showExclusions } = useRound();
+  const { chosen, exclusionsShown, showExclusions, shown } = useRound();
+  const [choosing, setChoosing] = useState(false);
   const bounds = useMemo(() => bboxOfArea(area), [area]);
   const me = own.position?.position;
-  return (
-    <MapView styleUrl={info.mapStyle} bounds={bounds}>
-      <Outline area={area} />
+  const notes = (
+    <>
       <QuestionArea view={view} bounds={bounds} onCamera={onCamera} />
-      <Zones {...props} />
       {view.role === 'seeker' && view.round.phase === 'endgame' && (
         <EndgameArea view={view} onCamera={onCamera} />
       )}
+      <ShownKey />
+    </>
+  );
+  return (
+    <MapView styleUrl={info.mapStyle} bounds={bounds} notes={notes}>
+      <Outline area={area} />
+      <Zones {...props} />
       <OwnAccuracy />
       <Stations {...props} />
+      <ShownLayers />
       <People view={view} />
       {props.selection && 'position' in props.selection && (
         <MapMarker position={props.selection.position}>
@@ -93,6 +111,15 @@ export function RoundMap(props: RoundMapProps) {
           className="map__tool"
           onClick={() => onCamera([...bounds])}
         />
+        {shown.offered.length > 0 && (
+          <button
+            type="button"
+            className="map__tool map__tool--text"
+            onClick={() => setChoosing(true)}
+          >
+            Orte
+          </button>
+        )}
         {excludingIn(view.round.questions).length > 0 && (
           <button
             type="button"
@@ -104,6 +131,7 @@ export function RoundMap(props: RoundMapProps) {
           </button>
         )}
       </div>
+      {choosing && <ShowDialog onClose={() => setChoosing(false)} />}
     </MapView>
   );
 }
@@ -161,7 +189,7 @@ function Zones({ view, selection }: RoundMapProps) {
 
 function Stations({ view, selection, onSelect }: RoundMapProps) {
   const map = useMap();
-  const { terrain, overview, chosen } = useRound();
+  const { terrain, overview, chosen, shown } = useRound();
   const selected = selection && 'station' in selection ? selection.station : null;
   const possible = overview.remaining?.stations;
   const crossedOut = view.role === 'seeker' ? view.round.crossedOut : null;
@@ -203,18 +231,27 @@ function Stations({ view, selection, onSelect }: RoundMapProps) {
   ]);
 
   useEffect(() => {
+    const types = shown.items.filter(({ kind }) => kind === 'place').map(({ id }) => id);
+    const layers = ['haltestellen', ...types.map(placesLayer)];
     const pick = (event: MapMouseEvent) => {
-      const hit = nearestFeature(map, event.point, ['haltestellen']);
+      const hit = nearestFeature(map, event.point, layers);
       const { lng, lat } = event.lngLat.wrap();
-      onSelect(hit ? { station: String(hit.id) } : { position: [lng, lat] });
+      if (!hit) onSelect({ position: [lng, lat] });
+      else if ('type' in hit) onSelect(placeSelection(hit));
+      else onSelect({ station: String(hit.id) });
     };
     map.on('click', pick);
     return () => {
       if (isAlive(map)) map.off('click', pick);
     };
-  }, [map, onSelect]);
+  }, [map, onSelect, shown.items]);
   return null;
 }
+
+const placeSelection = ({ lon, lat, name, type }: Properties): Selection => ({
+  position: [Number(lon), Number(lat)] satisfies LonLat,
+  place: { name: String(name) || null, type: String(type) },
+});
 
 /** Kreis um den eigenen Standort, so ungenau wie das GPS gerade ist */
 function OwnAccuracy() {

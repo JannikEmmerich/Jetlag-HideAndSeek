@@ -2,9 +2,10 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import type { Page } from '@playwright/test';
 import sharp from 'sharp';
+import { COLOURS } from '../../apps/web/src/screens/play/shown/items.ts';
 import { expect, LAN_HOST, test } from '../helpers/app.ts';
 import { deadZone } from '../helpers/dead-zone.ts';
-import { button, heading, onMap } from '../helpers/phones.ts';
+import { button, heading, onMap, testdorf } from '../helpers/phones.ts';
 import { cameraPhoto } from '../helpers/photo.ts';
 import {
   answer,
@@ -35,6 +36,25 @@ async function tinted(page: Page): Promise<number> {
     if (data[i] > data[i + 1] + 10 && data[i + 2] > data[i + 1]) count++;
   }
   return count / (info.width * info.height);
+}
+
+/** Wo auf der Karte etwas in genau dieser Farbe liegt. null: nirgends */
+async function findOnMap(page: Page, colour: string): Promise<{ x: number; y: number } | null> {
+  const map = page.locator('.map canvas');
+  // Die Legende hat dieselben Farben.
+  const file = await map.screenshot({ mask: [page.locator('.map__notes')], scale: 'css' });
+  const { data, info } = await sharp(file).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+  const wanted = Buffer.from(colour.slice(1), 'hex');
+  const hits: number[] = [];
+  for (let i = 0; i < data.length; i += 3) {
+    if (wanted.equals(data.subarray(i, i + 3))) hits.push(i / 3);
+  }
+  if (hits.length === 0) return null;
+  const mean = (values: number[]) => values.reduce((a, b) => a + b, 0) / values.length;
+  return {
+    x: mean(hits.map((i) => i % info.width)),
+    y: mean(hits.map((i) => Math.floor(i / info.width))),
+  };
 }
 
 /** Läuft in der eigenen Zone woandershin, `x` und `y` in Pixeln ab der Mitte der Karte. */
@@ -190,6 +210,68 @@ test('stimmt die Vorauswahl nicht, nimmt Anna etwas anderes, und Ben sieht das',
       await expect(dialog(anna).getByText(`Bei uns ist das „${district}“.`)).toBeVisible();
       await expect(dialog(anna).getByText('von Hand gewählt')).toBeVisible({ visible: byHand });
     }
+  });
+});
+
+test('alles, wonach man fragen kann, lässt sich auf der Karte zeigen', async ({ person }) => {
+  // Ohne die Linie 20 liegt der Bahnhof weit genug vom Dorfpark weg.
+  const region = testdorf({ linesOff: ['r3/20'] });
+  const { anna, ben } = await search(person, { region, station: 'Anger' });
+  await goTo(anna, 'Anger');
+  const [first] = COLOURS;
+  const shown = (page: Page) => page.getByRole('list', { name: 'Eingeblendet' });
+
+  await test.step('zur Wahl steht, was es im Gebiet gibt', async () => {
+    await button(anna, 'Orte').click();
+    await expect(dialog(anna).getByRole('checkbox')).toHaveCount(4);
+    for (const name of ['Alle Orte', 'Parks', 'Gewässer', 'Stadtteil']) {
+      await expect(dialog(anna).getByLabel(name, { exact: true })).not.toBeChecked();
+    }
+    await dialog(anna).getByText('Parks', { exact: true }).click();
+    await button(anna, 'Schließen').click();
+    await expect(shown(anna)).toHaveText('PParks');
+    // Jedes Handy zeigt, was die Person daran sehen möchte.
+    await expect(shown(ben)).toBeHidden();
+  });
+
+  await test.step('ein Ort sagt beim Antippen, was er ist und wo er liegt', async () => {
+    await expect.poll(() => findOnMap(anna, first)).not.toBeNull();
+    await anna.locator('.map canvas').tap({ position: (await findOnMap(anna, first))! });
+    const card = anna.locator('.selection');
+    await expect(card).toContainText('Dorfpark');
+    await expect(card).toContainText(/Park, .* von dir entfernt/);
+    await expect(card).toContainText('Stadtteil: Oberdorf');
+    await button(anna, 'Auswahl schließen').click();
+  });
+
+  await test.step('Verläufe, Grenzen und Linien kommen dazu und überstehen das Neuladen', async () => {
+    await button(anna, 'Orte').click();
+    await dialog(anna).getByText('Alle Orte', { exact: true }).click();
+    await dialog(anna).getByText('Stadtteil', { exact: true }).click();
+    const line = dialog(anna).getByRole('button', { name: /^1\b/ });
+    await line.click();
+    await expect(line).toContainText('auf der Karte');
+    await button(anna, 'Schließen').click();
+    await anna.reload();
+    await expect(shown(anna)).toHaveText('PParksGewässerStadtteil1');
+    for (const colour of COLOURS.slice(0, 3)) {
+      await expect.poll(() => findOnMap(anna, colour)).not.toBeNull();
+    }
+  });
+
+  await test.step('ein Knopf räumt alles wieder ab', async () => {
+    await button(anna, 'Alles wieder ausblenden').click();
+    await expect(shown(anna)).toBeHidden();
+    await expect.poll(() => findOnMap(anna, first)).toBeNull();
+  });
+
+  await test.step('das versteckte Team kann das auch', async () => {
+    await button(ben, 'Orte').click();
+    await dialog(ben).getByText('Gewässer', { exact: true }).click();
+    await button(ben, 'Schließen').click();
+    await expect(shown(ben)).toHaveText('Gewässer');
+    await button(ben, 'Ganzes Gebiet').click();
+    await expect.poll(() => findOnMap(ben, first)).not.toBeNull();
   });
 });
 
