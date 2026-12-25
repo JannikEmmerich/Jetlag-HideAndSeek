@@ -152,6 +152,47 @@ test('jede Frageart hält, was die Vorschau verspricht, auch wenn Ben zwischendu
   });
 });
 
+test('stimmt die Vorauswahl nicht, nimmt Anna etwas anderes, und Ben sieht das', async ({ person }) => {
+  const { anna, ben } = await search(person, { region: KARLSRUHE, station: 'Europaplatz' });
+  await goTo(anna, 'Marktplatz');
+
+  await test.step('Ort: Was näher liegt als die Wahl, zählt für beide nicht', async () => {
+    await choose(anna, ['Gleich oder anders?', /^Museen/]);
+    const before = await readPreview(anna);
+    await expect(dialog(anna)).toContainText('Bei uns: „Museum beim Markt“');
+    await button(anna, 'Stimmt das nicht? Ändern').click();
+    const preselected = dialog(anna).getByRole('button', { name: /^Museum beim Markt\s*Vorauswahl/ });
+    await expect(preselected).toBeVisible();
+    await dialog(anna).getByRole('button', { name: /^Karl Drais Museum/ }).click();
+    const preview = await readPreview(anna);
+    expect(preview).not.toEqual(before);
+    const ours = /„Karl Drais Museum“, 410\sm entfernt, von Hand gewählt/;
+    const ignored =
+      'Bei dieser Frage zählen „Museum beim Markt“ und „Staatliches Museum für Naturkunde“ nicht.';
+    await expect(dialog(anna).getByText(ours)).toBeVisible();
+    await expect(dialog(anna).getByText(ignored)).toBeVisible();
+    await button(anna, 'Fragen').click();
+
+    await expect(ben.getByText(ours)).toBeVisible();
+    await expect(ben.getByText(ignored)).toBeVisible();
+    const given = await answer(ben);
+    await expect(possible(anna)).toHaveText(`${preview[given]} von 281 möglich`);
+    await historyEntry(anna, 1).click();
+    await expect(dialog(anna).getByText(ignored)).toBeVisible();
+    await button(anna, 'Schließen').click();
+  });
+
+  await test.step('Stadtteil: Auch der Weg zurück zur Vorauswahl geht', async () => {
+    await choose(anna, ['Gleich oder anders?', /^Stadtteil/]);
+    for (const [district, byHand] of [['Innenstadt-Ost', true], ['Innenstadt-West', false]] as const) {
+      await button(anna, 'Stimmt das nicht? Ändern').click();
+      await dialog(anna).getByRole('button', { name: new RegExp(`^${district}`) }).click();
+      await expect(dialog(anna).getByText(`Bei uns ist das „${district}“.`)).toBeVisible();
+      await expect(dialog(anna).getByText('von Hand gewählt')).toBeVisible({ visible: byHand });
+    }
+  });
+});
+
 test('ein Foto verlässt das Handy ohne Metadaten, danach schließt Anna von Hand aus', async ({ app, person }) => {
   // Auch im WLAN ohne HTTPS, wo dem Browser einiges fehlt
   const lan = app.url.replace('localhost', LAN_HOST);

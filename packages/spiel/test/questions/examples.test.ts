@@ -1,11 +1,15 @@
 import { describe, expect, test } from 'vitest';
-import { kmNorth, rowWorld } from '../../../../tests/helpers/world.ts';
+import { kmNorth, rowRegion, rowWorld } from '../../../../tests/helpers/world.ts';
 import {
+  defaultEdits,
   evaluate,
+  landmarksAt,
   Narrowing,
   suggest,
+  World,
   type Asked,
   type Clue,
+  type PreselectingTopic,
   type Topic,
 } from '../../src/index.ts';
 
@@ -168,6 +172,129 @@ describe('Kein passender Ort', () => {
   });
 });
 
+/**
+ * Bei 1 km steht ein Blumenbeet als Park in den Daten, bei 4 km ein Graben als Fluss. Die
+ * Suchenden sehen, dass das nicht stimmt, und nehmen etwas anderes.
+ */
+describe('Eigene Wahl statt der Vorauswahl', () => {
+  const region = rowRegion();
+  const [bedLon, bedLat] = kmNorth(1);
+  const [, ditch] = kmNorth(4);
+  region.places.push({ id: 'w7', type: 'park', name: 'Blumenbeet', lon: bedLon, lat: bedLat, inside: true });
+  region.courses.push({
+    id: 'w8',
+    type: 'fluss',
+    name: 'Graben',
+    linesInside: [[[7.5, ditch], [8, ditch], [8.5, ditch]]],
+    linesOutside: [],
+  });
+  const wrong = new World(region, defaultEdits(region));
+  const ownOf = (topic: Topic, atKm: number) => evaluate(wrong, asked(topic, atKm)).own;
+  const left = (topic: Topic, atKm: number) =>
+    ['yes', 'no'].map((answer) => {
+      const clue = { id: 'q1', asked: asked(topic, atKm), answer, endgame: false };
+      return kmOf(new Narrowing(wrong, ZONE_M).remaining([clue]).stations);
+    });
+  const answersAt = (topic: Topic, atKm: number, ...hiderKm: number[]) =>
+    hiderKm.map(
+      (km) => suggest(evaluate(wrong, asked(topic, atKm)), kmNorth(km), 5, undefined)?.answer,
+    );
+
+  test('der gewählte Park zählt, als gäbe es das Beet nicht', () => {
+    const topic: Topic = { kind: 'match', place: 'park' };
+    expect(ownOf(topic, 1)).toMatchObject({ id: 'w7', name: 'Blumenbeet', ignored: [] });
+    const chosen: Topic = { ...topic, own: 'w1' };
+    expect(ownOf(chosen, 1)).toEqual({
+      id: 'w1',
+      name: 'Südpark',
+      distanceM: expect.closeTo(1000, 3),
+      ignored: ['Blumenbeet'],
+    });
+    expect(left(chosen, 1)).toEqual([SOUTH, NORTH]);
+    // Auch wer direkt am Beet steht, hat den Südpark als nächsten.
+    expect(answersAt(chosen, 1, 1, 4.9, 5.1)).toEqual(['yes', 'yes', 'no']);
+    expect(evaluate(wrong, asked(chosen, 1)).landmarkAt(kmNorth(0))).toEqual({
+      id: 'w1',
+      name: 'Südpark',
+      distanceM: expect.closeTo(2000, 3),
+    });
+  });
+
+  test('„näher dran“ misst bis zum gewählten Ort, für beide Seiten ohne das Beet', () => {
+    const chosen: Topic = { kind: 'measure', place: 'park', own: 'w1' };
+    expect(ownOf(chosen, 1)).toMatchObject({ distanceM: expect.closeTo(1000, 3) });
+    expect(left(chosen, 1)).toEqual([
+      [1, 2, 3, 7, 8, 9],
+      [0, 1, 3, 4, 5, 6, 7, 9, 10],
+    ]);
+    // Bis zum Beet wären es bei 0,5 km nur 500 m, bis zum Südpark sind es 1,5 km.
+    expect(answersAt(chosen, 1, 0.5, 1.1)).toEqual(['no', 'yes']);
+  });
+
+  test('bei Flüssen geht das genauso', () => {
+    const topic: Topic = { kind: 'measure', place: 'fluss' };
+    expect(ownOf(topic, 5)).toMatchObject({ name: 'Graben' });
+    const chosen: Topic = { ...topic, own: 'w6' };
+    expect(ownOf(chosen, 5)).toMatchObject({ name: 'Alb', ignored: ['Graben'] });
+    expect(left(chosen, 5)).toEqual([SOUTH, NORTH]);
+  });
+
+  test('was weiter weg ist als die eigene Wahl, zählt weiter mit', () => {
+    const chosen: Topic = { kind: 'match', place: 'park', own: 'w7' };
+    expect(ownOf(chosen, 1)?.ignored).toEqual([]);
+    expect(left(chosen, 1)).toEqual(left({ kind: 'match', place: 'park' }, 1));
+    // Von Norden aus liegt der Nordpark näher als der Südpark, das Beet aber nicht.
+    const south: Topic = { kind: 'match', place: 'park', own: 'w1' };
+    expect(ownOf(south, 7)?.ignored).toEqual(['Nordpark']);
+    expect(answersAt(south, 7, 1, 2, 9)).toEqual(['no', 'yes', 'yes']);
+  });
+
+  test('ein anderes Gebiet lässt sich nehmen, auch wenn niemand darin steht', () => {
+    const chosen: Topic = { kind: 'match', level: 'gemeinde', own: 'r2' };
+    expect(ownOf(chosen, 3)).toEqual({
+      id: 'r2',
+      name: 'Norddorf',
+      distanceM: expect.closeTo(2000, 0),
+      ignored: [],
+    });
+    expect(left(chosen, 3)).toEqual([
+      [5, 6, 7, 8],
+      [0, 1, 2, 3, 4, 5, 8, 9, 10],
+    ]);
+    expect(answersAt(chosen, 3, 3, 6)).toEqual(['no', 'yes']);
+    expect(evaluate(wrong, asked(chosen, 3)).landmarkAt(kmNorth(3))?.name).toBe('Süddorf');
+  });
+
+  test('gibt es den gewählten Ort nicht, gilt nicht heimlich ein anderer', () => {
+    for (const topic of [
+      { kind: 'match', place: 'park', own: 'w99' },
+      { kind: 'measure', place: 'park', own: 'w99' },
+      { kind: 'match', level: 'gemeinde', own: 'r99' },
+    ] satisfies Topic[]) {
+      expect(evaluate(wrong, asked(topic, 1))).toMatchObject({ own: null, outcomes: [] });
+    }
+  });
+
+  test('zur Wahl steht alles von diesem Typ, das Nächste zuerst', () => {
+    const list = (topic: PreselectingTopic, atKm: number) =>
+      landmarksAt(wrong, topic, kmNorth(atKm)).map(
+        ({ name, distanceM }) => `${name} ${Math.round(distanceM)}`,
+      );
+    expect(list({ kind: 'match', place: 'park' }, 1)).toEqual([
+      'Blumenbeet 0',
+      'Südpark 1000',
+      'Nordpark 7000',
+    ]);
+    expect(list({ kind: 'measure', place: 'fluss' }, 5)).toEqual(['Graben 1000', 'Alb 5000']);
+    // Im eigenen Gebiet ist es kein Weg mehr, auch wenn eine fremde Grenze näher ist.
+    expect(list({ kind: 'match', level: 'gemeinde' }, 4.5)).toEqual([
+      'Süddorf 0',
+      'Norddorf 500',
+      'Bergdorf 3500',
+    ]);
+  });
+});
+
 describe('Eingrenzung über mehrere Fragen', () => {
   const radar = (km: number, atKm = 0) => asked({ kind: 'radar', radiusM: km * 1000 }, atKm);
   const clue = (id: string, question: Asked, answer: string): Clue => ({
@@ -214,7 +341,12 @@ describe('Eingrenzung über mehrere Fragen', () => {
   test('die Vorschau zeigt für jede Antwort, was danach übrig bliebe', () => {
     const clues = [clue('q1', radar(8), 'yes')];
     const preview = narrowing().preview(asked({ kind: 'match', place: 'park' }, 1), clues, ['n103']);
-    expect(preview.own).toEqual({ name: 'Südpark', distanceM: expect.closeTo(1000, 3) });
+    expect(preview.own).toEqual({
+      id: 'w1',
+      name: 'Südpark',
+      distanceM: expect.closeTo(1000, 3),
+      ignored: [],
+    });
     expect(preview.answers.map((a) => [a.answer, kmOf(a.stations)])).toEqual([
       ['yes', [0, 1, 2, 4, 5]],
       ['no', [5, 6, 7, 8]],

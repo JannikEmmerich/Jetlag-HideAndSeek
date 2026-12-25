@@ -1,4 +1,4 @@
-import { topicKey, type QuestionKind, type Topic } from '../questions/topic.ts';
+import { isPreselecting, topicKey, type QuestionKind, type Topic } from '../questions/topic.ts';
 import type { World } from '../questions/world.ts';
 import type { QuestionSettings } from './settings.ts';
 
@@ -22,6 +22,7 @@ export function isOffered(topic: Topic, questions: QuestionSettings, world: Worl
         const { variants = [] } = world.line(topic.line) ?? {};
         return questions.match.lines && variants.some((v) => v.id === topic.variant);
       }
+      if (!ownExists(topic, world)) return false;
       const { placesOff, levelsOff } = questions[kind];
       if ('level' in topic) {
         return !levelsOff.includes(topic.level) && world.adminLevels.has(topic.level);
@@ -50,7 +51,8 @@ function candidates(kind: QuestionKind, questions: QuestionSettings, world: Worl
     case 'measure':
       return [
         ...[...world.placeTypes.keys()].map((place) => ({ kind, place })),
-        ...[...world.adminLevels.keys()].map((level) => ({ kind, level })),
+        // Beide Arten sind erlaubt, nur erkennt TypeScript das nicht für beide zugleich.
+        ...[...world.adminLevels.keys()].map((level) => ({ kind, level }) as Topic),
       ];
     case 'radar':
       return questions.radar.radiiM.map((radiusM) => ({ kind, radiusM }));
@@ -71,6 +73,13 @@ function exists(type: string, asPoint: boolean, world: World): boolean {
   const info = world.placeTypes.get(type);
   if (!info || (asPoint && info.reference !== 'point')) return false;
   return world.places(type).values.length > 0;
+}
+
+/** Was jemand statt der Vorauswahl nimmt, muss es auch geben. */
+function ownExists(topic: Topic, world: World): boolean {
+  if (!isPreselecting(topic) || topic.own === undefined) return true;
+  const known = 'place' in topic ? world.places(topic.place).values : world.districts(topic.level);
+  return known.some(({ id }) => id === topic.own);
 }
 
 export const sameTopic = (a: Topic, b: Topic): boolean => topicKey(a) === topicKey(b);

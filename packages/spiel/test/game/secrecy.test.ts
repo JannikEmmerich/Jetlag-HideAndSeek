@@ -80,6 +80,7 @@ const position = fc.constantFrom<LonLat>([8.01, 49.01], [8.04, 49.03], [8.2, 49.
 
 const topic = fc.constantFrom<Topic>(
   { kind: 'match', place: 'park' },
+  { kind: 'match', place: 'park', own: 'w1' },
   { kind: 'match', line: 'r1/1', variant: 'r10' },
   { kind: 'measure', place: 'gewaesser' },
   { kind: 'radar', radiusM: 2000 },

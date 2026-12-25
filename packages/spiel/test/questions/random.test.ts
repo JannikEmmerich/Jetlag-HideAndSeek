@@ -37,12 +37,36 @@ const TOPICS: Record<string, (random: RandomWorld) => Topic> = {
   'Measuring nach Ort': () => ({ kind: 'measure', place: 'park' }),
   'Measuring nach Fluss': () => ({ kind: 'measure', place: 'fluss' }),
   'Measuring nach Gemeindegrenze': () => ({ kind: 'measure', level: 'gemeinde' }),
+  'Matching nach selbst gewähltem Ort': (random) => ({
+    kind: 'match',
+    place: 'park',
+    own: anyPlace(random, 'park'),
+  }),
+  'Matching nach selbst gewählter Gemeinde': ({ dice, region }) => ({
+    kind: 'match',
+    level: 'gemeinde',
+    own: dice.pick(region.adminLevels[0].areas).id,
+  }),
+  'Measuring nach selbst gewähltem Ort': (random) => ({
+    kind: 'measure',
+    place: 'park',
+    own: anyPlace(random, 'park'),
+  }),
+  'Measuring nach selbst gewähltem Fluss': ({ dice, region }) => ({
+    kind: 'measure',
+    place: 'fluss',
+    own: dice.pick(region.courses).id,
+  }),
   Tentakel: ({ dice, zoneM }) => ({
     kind: 'tentacle',
     place: 'museum',
     radiusM: zoneM * dice.number(2, 30),
   }),
 };
+
+function anyPlace({ dice, region }: RandomWorld, type: string): string {
+  return dice.pick(region.places.filter((p) => p.type === type)).id;
+}
 
 function ask(random: RandomWorld, topic: (random: RandomWorld) => Topic): Asked {
   const { dice, somewhere, world, zoneM } = random;

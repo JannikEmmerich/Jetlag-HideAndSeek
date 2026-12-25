@@ -2,11 +2,14 @@ import {
   distance,
   type AnswerKey,
   type Cards,
+  type Landmark,
+  type LonLat,
+  type PreselectingTopic,
   type Question,
   type QuestionKind,
   type Topic,
 } from '@app/spiel';
-import type { Facts } from '../../../game/board.ts';
+import type { Facts, OwnOptions } from '../../../game/board.ts';
 import { count, formatDirection, formatDistance } from '../../../lib/format.ts';
 import type { Terrain } from '../round-context.ts';
 
@@ -70,7 +73,7 @@ export function titleOf(topic: Topic, terrain: Terrain): string {
 }
 
 /** Die Frage als ganzer Satz, so wie man sie vorlesen würde */
-export function sentenceOf(topic: Topic, own: Facts['own'], terrain: Terrain): string {
+export function sentenceOf(topic: Topic, own: Landmark | null, terrain: Terrain): string {
   switch (topic.kind) {
     case 'match': {
       if ('place' in topic) {
@@ -118,13 +121,42 @@ function withN(plural: string): string {
 }
 
 /** Womit verglichen wird, zum Beispiel „Stadtgarten“, 340 m entfernt. null: nichts */
-export function nearestText(topic: Topic, own: Facts['own']): string | null {
+export function nearestText(topic: Topic, own: Landmark | null): string | null {
   if (!own) return null;
   if ('level' in topic) {
     return topic.kind === 'match' ? own.name : `${formatDistance(own.distanceM)} bis zur Grenze`;
   }
   const name = own.name === null ? 'ein Ort ohne Namen' : `„${own.name}“`;
   return `${name}, ${formatDistance(own.distanceM)} entfernt`;
+}
+
+/** Mehr Namen liest niemand. */
+const MAX_IGNORED = 3;
+const together = new Intl.ListFormat('de');
+
+/** Was nicht zählt, weil die Suchenden etwas gewählt haben, das weiter weg ist. null: nichts */
+export function ignoredText(ignored: (string | null)[]): string | null {
+  if (ignored.length === 0) return null;
+  const names = ignored.filter((name) => name !== null).slice(0, MAX_IGNORED);
+  const rest = ignored.length - names.length;
+  const others =
+    names.length > 0 ? count(rest, 'weiterer', 'weitere') : count(rest, 'Ort ohne Namen', 'Orte ohne Namen');
+  const all = [...names.map((name) => `„${name}“`), ...(rest > 0 ? [others] : [])];
+  return `Bei dieser Frage ${ignored.length === 1 ? 'zählt' : 'zählen'} ${together.format(all)} nicht.`;
+}
+
+/** Ein Eintrag in der Auswahl des eigenen Orts oder Gebiets */
+export function optionText(
+  topic: PreselectingTopic,
+  at: LonLat,
+  { name, distanceM, position }: OwnOptions['nearest'][0],
+  terrain: Terrain,
+): { title: string; where: string } {
+  const type = 'place' in topic ? placeType(topic.place, terrain).name : levelName(topic.level, terrain);
+  const title = name ?? `${type} ohne Namen`;
+  if ('level' in topic && distanceM === 0) return { title, where: 'laut deinem Standort' };
+  const direction = position ? formatDirection(at, position) : 'entfernt';
+  return { title, where: `${formatDistance(distanceM)} ${direction}` };
 }
 
 /** Eine mögliche Antwort. Namen gibt es nur bei „Welcher Ort?“. */

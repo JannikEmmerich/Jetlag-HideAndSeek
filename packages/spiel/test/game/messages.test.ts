@@ -59,6 +59,11 @@ describe('Nachrichten vom Handy', () => {
     expect(topic({ kind: 'match', line: 'r1/1', variant: 'r11' })).toBe(true);
     expect(topic({ kind: 'measure', line: 'r1/1', variant: 'r11' })).toBe(false);
     expect(topic({ kind: 'match', place: 'park', level: 'kreis' })).toBe(false);
+    expect(topic({ kind: 'match', place: 'park', own: 'w1' })).toBe(true);
+    expect(topic({ kind: 'match', level: 'kreis', own: 'r3' })).toBe(true);
+    expect(topic({ kind: 'match', place: 'park', own: 'Stadtpark' })).toBe(false);
+    // Von einer Grenze zählt nur, wie weit es bis dorthin ist.
+    expect(topic({ kind: 'measure', level: 'kreis', own: 'r3' })).toBe(false);
     expect(topic({ kind: 'radar', radiusM: 5000 })).toBe(true);
     expect(topic({ kind: 'radar', radiusM: 1.5 })).toBe(false);
     expect(topic({ kind: 'photo', text: '   ' })).toBe(false);

@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import {
   distance,
+  isPreselecting,
   LIMITS,
   QUESTION_KINDS,
   timesAsked,
@@ -20,6 +21,7 @@ import { OLD_POSITION_MS } from '../round-map.tsx';
 import { useBoard } from '../use-board.ts';
 import { hasArea } from './area.tsx';
 import { LineChoice } from './line-choice.tsx';
+import { OwnChoice } from './own-choice.tsx';
 import { QuestionText } from './question-text.tsx';
 import { StartTrip, tripDistances } from './trip.tsx';
 import { cardsText, choiceText, KINDS, priceText, titleOf } from './wording.ts';
@@ -30,22 +32,35 @@ export function AskDialog({ view, onClose }: { view: SeekerView; onClose: () => 
   const [kind, setKind] = useState<QuestionKind | null>(null);
   const [lineWanted, setLineWanted] = useState(false);
   const [topic, setTopic] = useState<Topic | null>(null);
+  const [ownWanted, setOwnWanted] = useState(false);
   const choices = useBoard('choices', [view.settings.questions]);
 
   // Schon beim Aussuchen orten, dann muss am Ende niemand auf das GPS warten.
   const { locate } = own;
   useEffect(() => void locate(FRESH_MS), [locate]);
 
-  const back = topic
-    ? () => setTopic(null)
-    : lineWanted
-      ? () => setLineWanted(false)
-      : kind
-        ? () => setKind(null)
-        : undefined;
+  const back = ownWanted
+    ? () => setOwnWanted(false)
+    : topic
+      ? () => setTopic(null)
+      : lineWanted
+        ? () => setLineWanted(false)
+        : kind
+          ? () => setKind(null)
+          : undefined;
   const step = () => {
     if (!choices) return <Loading label="Fragen werden geladen" />;
-    if (topic) return <Confirm view={view} topic={topic} onClose={onClose} />;
+    if (topic && ownWanted && isPreselecting(topic)) {
+      const pick = (changed: Topic) => {
+        setTopic(changed);
+        setOwnWanted(false);
+      };
+      return <OwnChoice topic={topic} onPick={pick} />;
+    }
+    if (topic) {
+      const changeOwn = () => setOwnWanted(true);
+      return <Confirm view={view} topic={topic} onChangeOwn={changeOwn} onClose={onClose} />;
+    }
     if (!kind) return <Kinds view={view} choices={choices} onPick={setKind} />;
     if (lineWanted) return <LineChoice onPick={setTopic} />;
     const ofKind = choices.filter((choice) => choice.kind === kind);
@@ -322,10 +337,12 @@ function OwnWords({ kind, view, onPick }: TopicsProps & { kind: 'photo' | 'free'
 function Confirm({
   view,
   topic,
+  onChangeOwn,
   onClose,
 }: {
   view: SeekerView;
   topic: Topic;
+  onChangeOwn: () => void;
   onClose: () => void;
 }) {
   const { own, game, snapshot } = usePlay();
@@ -375,7 +392,14 @@ function Confirm({
 
   return (
     <>
-      <QuestionText topic={topic} facts={preview ?? undefined} role="seeker" />
+      <div>
+        <QuestionText topic={topic} facts={preview ?? undefined} role="seeker" />
+        {position && isPreselecting(topic) && (
+          <button type="button" className="link-button" onClick={onChangeOwn}>
+            Stimmt das nicht? Ändern
+          </button>
+        )}
+      </div>
       {nothing && (
         <Notice kind="warning">
           Hier gibt es dafür nichts Passendes. Die Antwort würde nichts ausschließen, Karten bringt
