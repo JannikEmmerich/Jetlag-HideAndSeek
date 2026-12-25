@@ -8,6 +8,7 @@ import {
   closeTo,
   cluesOf,
   distance,
+  districtsAt,
   drawArea,
   drawExclusions,
   editedTransit,
@@ -32,6 +33,7 @@ import {
   type KnownQuestion,
   type Landmark,
   type Line,
+  type LocatedIn,
   type LonLat,
   type MultiPolygonCoords,
   type OwnOption,
@@ -134,6 +136,10 @@ export class Board {
   /** Alle Fragen, die ohne weitere Angaben zur Wahl stehen */
   choices(questions: QuestionSettings): Topic[] {
     return QUESTION_KINDS.flatMap((kind) => choicesOf(kind, questions, this.world));
+  }
+
+  locate(position: LonLat): LocatedIn[] {
+    return districtsAt([...this.world.adminLevels.values()], position);
   }
 
   /**

@@ -65,6 +65,14 @@ describe('Was die Seite vom Gebiet erfährt', () => {
   });
 });
 
+describe('Wo etwas liegt', () => {
+  test('genannt wird jede Ebene, nach der sich fragen lässt', () => {
+    expect(board.locate(ANGER)).toEqual([{ level: 'Stadtteil', name: 'Oberdorf' }]);
+    expect(board.locate([8.15, 49.01])).toEqual([]);
+    expect(boardWith({ adminLevelsOff: ['stadtteil'] }).locate(ANGER)).toEqual([]);
+  });
+});
+
 describe('Überblick über die Fragen', () => {
   test('möglich bleibt, was zu allen Antworten passt und nicht von Hand gestrichen ist', () => {
     const { remaining } = board.overview(ZONE_M, [RADAR], ['n1']);

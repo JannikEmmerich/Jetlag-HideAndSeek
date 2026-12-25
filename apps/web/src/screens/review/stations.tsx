@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import {
   bboxOf,
+  districtsAt,
   editedStationIds,
   extentM,
   markChecked,
@@ -17,6 +18,7 @@ import {
 } from '@app/spiel';
 import { count, formatDistance, osmUrl } from '../../lib/format.ts';
 import { Button, Chip, LineBadge, LineBadges, Notice, Switch } from '../../ui/controls.tsx';
+import { Districts } from '../../ui/districts.tsx';
 import { BackButton, EntryList, type Entry } from './list.tsx';
 import { MergeView, RenameStation, SplitView } from './station-edit.tsx';
 import { withKey, type ReviewProps, type View } from './state.ts';
@@ -129,6 +131,10 @@ export function StationDetail(props: StationsProps & { id: string }) {
   const { update, replace, go, setPicked, setMergeWith } = props;
   const station = stations.find((s) => s.id === id);
   const full = region.stations.find((s) => s.id === id);
+  const locatedIn = useMemo(
+    () => (station ? districtsAt(region.adminLevels, station.position) : []),
+    [region.adminLevels, station],
+  );
   const back = (
     <BackButton onClick={() => go({ tab: 'stations', check: view.check })}>
       {view.check ? 'Zu prüfende Haltestellen' : 'Alle Haltestellen'}
@@ -179,9 +185,12 @@ export function StationDetail(props: StationsProps & { id: string }) {
   return (
     <div className="stack">
       {back}
-      <h2>
-        {station.name} {edited && <span className="tag">geändert</span>}
-      </h2>
+      <div>
+        <h2>
+          {station.name} {edited && <span className="tag">geändert</span>}
+        </h2>
+        <Districts of={locatedIn} />
+      </div>
       {own.map((problem) => (
         <Notice key={problem.kind === 'close' ? problem.other : problem.kind} kind="warning">
           {problem.kind === 'wide' && (

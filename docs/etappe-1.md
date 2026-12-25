@@ -17,7 +17,7 @@ Ist der Overpass-Server überlastet, wartet die App bis zu dreimal und versucht 
 
 Im Überblick sollten rund 350 Haltestellen und 60 Linien stehen, darunter die Hinweise vom Import.
 
-- **Haltestellen:** Such die, an denen ihr oft seid. Stimmen Name und Linien? Auf der Karte siehst du die einzelnen Bahnsteige als kleine Punkte.
+- **Haltestellen:** Such die, an denen ihr oft seid. Stimmen Name, Stadtteil und Linien? Auf der Karte siehst du die einzelnen Bahnsteige als kleine Punkte.
 - **Haltestellen prüfen:** Findet die App Haltestellen, die sehr ausgedehnt sind, keinen Namen haben oder dicht neben einer anderen liegen, steht das im Überblick. Tippe auf den Knopf und geh sie der Reihe nach durch:
   - „Umbenennen“ gibt ihr einen anderen Namen.
   - „Zusammenlegen“ macht aus zwei Haltestellen eine. Die andere wählst du aus der Liste oder auf der Karte.

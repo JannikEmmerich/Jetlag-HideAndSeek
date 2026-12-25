@@ -72,6 +72,7 @@ test('zwei Handys spielen im Testmodus, vom neuen Spiel bis zum Ende der Runde',
     await ben.waitForTimeout(800);
     await ben.locator('.map canvas').tap();
     await expect(ben.locator('.selection')).toContainText('Friedhof');
+    await expect(ben.locator('.selection')).toContainText('Stadtteil: Oberdorf');
     await button(ben, 'Hier verstecken').click();
     await expect(ben.locator('.station')).toContainText('Friedhof');
   });
