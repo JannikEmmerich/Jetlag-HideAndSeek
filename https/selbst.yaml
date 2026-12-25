@@ -2,5 +2,8 @@
 services:
   app:
     ports:
-      # Ohne die 127.0.0.1 stünde der Port im Internet offen, auch an ufw vorbei.
-      - '127.0.0.1:${PORT:-3000}:3000'
+      - target: 3000
+        published: ${PORT:-3000}
+        # Mit einer öffentlichen Adresse stünde der Port im Internet offen, auch an ufw vorbei.
+        # In einem Netz ohne IPv4 gibt Docker unter 127.0.0.1 nichts frei, dort muss es ::1 sein.
+        host_ip: ${BIND_ADRESSE:-127.0.0.1}

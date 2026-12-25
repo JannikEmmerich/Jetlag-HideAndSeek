@@ -26,7 +26,8 @@ async function main(): Promise<void> {
     webDir: hasWeb ? webDir : undefined,
     scriptFile: fileURLToPath(new URL('../dist/gebiet-import.mjs', import.meta.url)),
   });
-  await app.listen({ port: env.port, host: '0.0.0.0' });
+  // Leer heißt: IPv6 und IPv4 auf allen Adressen. Mit „::“ bräche der Start ohne IPv6 ab.
+  await app.listen({ port: env.port, host: '' });
   const { port } = app.server.address() as AddressInfo;
   console.log(`${APP_NAME} läuft auf http://localhost:${port}`);
   if (!env.nominatimUrl) {

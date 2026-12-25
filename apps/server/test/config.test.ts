@@ -155,7 +155,7 @@ describe('Umgebungsvariablen', () => {
     const names = (path: string, pattern: RegExp) =>
       [...read(path).matchAll(pattern)].map(([, name]) => name);
     const known = names('apps/server/src/env.ts', /^ {2}([A-Z_]+):/gm);
-    const onlyDocker = ['HTTPS_WEG', 'DOMAIN', 'TUNNEL_TOKEN'];
+    const onlyDocker = ['HTTPS_WEG', 'DOMAIN', 'BIND_ADRESSE', 'TUNNEL_TOKEN'];
     const explained = names('.env.example', /^#?([A-Z_]+)=/gm);
     expect(explained.sort()).toEqual([...known, ...onlyDocker].sort());
 
