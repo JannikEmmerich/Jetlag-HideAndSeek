@@ -25,6 +25,7 @@ const hitSchema = z.object({
   display_name: z.string(),
   /** Süd, Nord, West, Ost */
   boundingbox: z.tuple([number, number, number, number]),
+  address: z.object({ country_code: z.string().optional() }).optional(),
 });
 
 const lookupSchema = z.array(
@@ -60,7 +61,13 @@ export class Nominatim {
 
   async search(query: string): Promise<SearchHit[]> {
     const text = query.trim().replace(/\s+/g, ' ');
-    const params = { q: text, format: 'jsonv2', limit: '8', 'accept-language': 'de' };
+    const params = {
+      q: text,
+      format: 'jsonv2',
+      addressdetails: '1',
+      limit: '8',
+      'accept-language': 'de',
+    };
     const data = await this.get(`suche:${text.toLowerCase()}`, 'search', params);
     const hits = z.array(hitSchema).safeParse(data);
     if (!hits.success) throw unreadable();
@@ -78,6 +85,7 @@ export class Nominatim {
           position: [hit.lon, hit.lat],
           bbox: [west, south, east, north],
           mayHaveOutline: hit.osm_type !== 'node',
+          country: hit.address?.country_code ?? null,
         },
       ];
     });

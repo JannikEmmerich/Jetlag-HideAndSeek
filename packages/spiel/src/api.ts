@@ -49,6 +49,8 @@ export interface SearchHit {
   bbox: Bbox;
   /** false: Der Treffer ist nur ein Punkt oder eine Linie. */
   mayHaveOutline: boolean;
+  /** Ländercode nach ISO 3166 in Kleinbuchstaben, zum Beispiel „de“ */
+  country: string | null;
 }
 
 export interface Outline {

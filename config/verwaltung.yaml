@@ -3,15 +3,20 @@
 # „ebenen“ sind die Werte von admin_level in OpenStreetMap. Jedes Land benutzt sie
 # anders, manchmal sogar jede Stadt. Stehen mehrere da, legt der Import sie zusammen,
 # und es gilt immer die kleinste Fläche: In Karlsruhe liegen die Stadtteile teils auf
-# Ebene 9, teils auf 10. Beim Import kannst du die Ebenen noch ändern.
+# Ebene 9, teils auf 10. Beim Import kannst du Namen und Ebenen noch ändern.
 #
-# Das erste Land ist vorausgewählt. Geprüft ist nur Deutschland. Für andere Länder
-# hilft https://wiki.openstreetmap.org/wiki/Tag:boundary=administrative
+# Beim Land ist „id“ der Ländercode. Damit wählt die App das Land des gesuchten Orts
+# aus. Bei gezeichneten Flächen gilt das erste Land der Liste, solange du kein anderes
+# wählst. „anderes“ ist für alle Länder, die hier fehlen.
+#
+# „name“ steht so in den Fragen, auf Deutsch und in der Landessprache.
+# Welche Ebenen ein Land benutzt, steht im OSM-Wiki:
+# https://wiki.openstreetmap.org/wiki/Tag:boundary=administrative
 #
 # Nach einer Änderung den Server neu starten. Sie gilt für neue Importe.
 
 laender:
-  - id: deutschland
+  - id: de
     name: Deutschland
     grenzen:
       - { id: land, name: Bundesland, ebenen: [4] }
@@ -19,6 +24,357 @@ laender:
       - { id: kreis, name: Stadt- oder Landkreis, ebenen: [6] }
       - { id: gemeinde, name: Gemeinde, ebenen: [6, 8] }
       - { id: stadtteil, name: Stadtteil, ebenen: [9, 10] }
+
+  - id: al
+    name: Albanien
+    grenzen:
+      - { id: bezirk, name: Bezirk / qark, ebenen: [6] }
+      - { id: gemeinde, name: Gemeinde / bashki, ebenen: [7] }
+      - { id: ort, name: Verwaltungseinheit / njësi administrative, ebenen: [8] }
+      - { id: stadtteil, name: Stadtviertel / njësi bashkiake ose lagje, ebenen: [9, 10] }
+
+  - id: ad
+    name: Andorra
+    grenzen:
+      - { id: gemeinde, name: Gemeinde / parròquia, ebenen: [7] }
+
+  - id: by
+    name: Belarus
+    grenzen:
+      - { id: land, name: Oblast / вобласць, ebenen: [4] }
+      - { id: kreis, name: Rajon / раён, ebenen: [6] }
+      - { id: gemeinde, name: Stadt oder Gemeinde / горад або сельсавет, ebenen: [4, 6, 8] }
+      - { id: stadtbezirk, name: Stadtbezirk / раён горада, ebenen: [9] }
+      - { id: ort, name: Ort / населены пункт, ebenen: [10] }
+
+  - id: be
+    name: Belgien
+    grenzen:
+      - { id: land, name: Region / gewest / région, ebenen: [4] }
+      - { id: bezirk, name: Provinz / provincie / province, ebenen: [6] }
+      - { id: kreis, name: Arrondissement, ebenen: [7] }
+      - { id: gemeinde, name: Gemeinde / gemeente / commune, ebenen: [8] }
+      - { id: stadtbezirk, name: Teilgemeinde / deelgemeente / section, ebenen: [9] }
+      - { id: stadtteil, name: Stadtviertel / wijk / quartier, ebenen: [10] }
+
+  - id: ba
+    name: Bosnien und Herzegowina
+    grenzen:
+      - { id: land, name: Entität / entitet, ebenen: [4] }
+      - { id: bezirk, name: Kanton, ebenen: [5] }
+      - { id: gemeinde, name: Stadt oder Gemeinde / grad ili općina, ebenen: [6, 7] }
+      - { id: stadtteil, name: Ortsgemeinschaft / mjesna zajednica, ebenen: [8] }
+      - { id: ort, name: Ort / naselje, ebenen: [9] }
+
+  - id: bg
+    name: Bulgarien
+    grenzen:
+      - { id: land, name: Oblast / област, ebenen: [4] }
+      - { id: gemeinde, name: Gemeinde / община, ebenen: [5] }
+      - { id: stadtbezirk, name: Stadtbezirk / район, ebenen: [6] }
+      - { id: ort, name: Ort / населено място, ebenen: [8] }
+      - { id: stadtteil, name: Stadtviertel / квартал, ebenen: [9] }
+
+  - id: dk
+    name: Dänemark
+    grenzen:
+      - { id: land, name: Region, ebenen: [4] }
+      - { id: gemeinde, name: Gemeinde / kommune, ebenen: [7] }
+
+  - id: ee
+    name: Estland
+    grenzen:
+      - { id: kreis, name: Kreis / maakond, ebenen: [6] }
+      - { id: gemeinde, name: Gemeinde / vald või linn, ebenen: [7] }
+      - { id: stadtbezirk, name: Stadtbezirk oder Ort / linnaosa või küla, ebenen: [9] }
+      - { id: stadtteil, name: Stadtviertel / asum, ebenen: [10] }
+
+  - id: fi
+    name: Finnland
+    grenzen:
+      - { id: land, name: Landschaft / maakunta, ebenen: [4] }
+      - { id: kreis, name: Verwaltungsgemeinschaft / seutukunta, ebenen: [7] }
+      - { id: gemeinde, name: Gemeinde / kunta, ebenen: [8] }
+      - { id: stadtbezirk, name: Stadtbezirk / suuralue, ebenen: [9] }
+      - { id: stadtteil, name: Stadtteil / kaupunginosa, ebenen: [10] }
+
+  - id: fr
+    name: Frankreich
+    grenzen:
+      - { id: land, name: Region / région, ebenen: [4] }
+      - { id: bezirk, name: Département, ebenen: [6] }
+      - { id: kreis, name: Arrondissement, ebenen: [7] }
+      - { id: gemeinde, name: Gemeinde / commune, ebenen: [8] }
+      - { id: stadtbezirk, name: Stadtbezirk / arrondissement municipal, ebenen: [9] }
+      - { id: stadtteil, name: Stadtviertel / quartier, ebenen: [10] }
+
+  - id: gr
+    name: Griechenland
+    grenzen:
+      - { id: land, name: Region / περιφέρεια, ebenen: [5] }
+      - { id: bezirk, name: Regionalbezirk / περιφερειακή ενότητα, ebenen: [6] }
+      - { id: gemeinde, name: Gemeinde / δήμος, ebenen: [7] }
+      - { id: stadtbezirk, name: Gemeindebezirk / δημοτική ενότητα, ebenen: [8] }
+      - { id: ort, name: Ortsgemeinschaft / κοινότητα, ebenen: [9] }
+
+  - id: ie
+    name: Irland
+    grenzen:
+      - { id: land, name: Provinz / province, ebenen: [5] }
+      - { id: kreis, name: Grafschaft / county, ebenen: [6] }
+      - { id: gemeinde, name: Ratsgebiet / council area, ebenen: [6, 7] }
+      - { id: stadtbezirk, name: Gemeindebezirk / municipal district, ebenen: [8] }
+      - { id: stadtteil, name: Wahlbezirk / electoral division, ebenen: [9] }
+      - { id: ort, name: Townland, ebenen: [10] }
+
+  - id: is
+    name: Island
+    grenzen:
+      - { id: land, name: Region / landshluti, ebenen: [5] }
+      - { id: gemeinde, name: Gemeinde / sveitarfélag, ebenen: [6] }
+      - { id: stadtbezirk, name: Stadtbezirk / hverfi, ebenen: [9] }
+      - { id: stadtteil, name: Stadtviertel / hverfishluti, ebenen: [10] }
+
+  - id: it
+    name: Italien
+    grenzen:
+      - { id: land, name: Region / regione, ebenen: [4] }
+      - { id: bezirk, name: Provinz / provincia, ebenen: [6] }
+      - { id: gemeinde, name: Gemeinde / comune, ebenen: [8] }
+      - { id: stadtbezirk, name: Stadtbezirk / municipio o circoscrizione, ebenen: [9, 10] }
+
+  - id: xk
+    name: Kosovo
+    grenzen:
+      - { id: bezirk, name: Bezirk / rajon, ebenen: [5] }
+      - { id: gemeinde, name: Gemeinde / komunë, ebenen: [6] }
+      - { id: stadtteil, name: Stadtviertel / lagje, ebenen: [10] }
+
+  - id: hr
+    name: Kroatien
+    grenzen:
+      - { id: land, name: Gespanschaft / županija, ebenen: [4] }
+      - { id: gemeinde, name: Stadt oder Gemeinde / grad ili općina, ebenen: [4, 7] }
+      - { id: ort, name: Ort / naselje, ebenen: [8] }
+      - { id: stadtbezirk, name: Stadtbezirk / gradska četvrt, ebenen: [9] }
+      - { id: stadtteil, name: Ortsausschuss / mjesni odbor, ebenen: [10] }
+
+  - id: lv
+    name: Lettland
+    grenzen:
+      - { id: gemeinde, name: Gemeinde / novads vai valstspilsēta, ebenen: [5] }
+      - { id: ort, name: Ort / pilsēta vai pagasts, ebenen: [7, 8] }
+      - { id: stadtteil, name: Stadtteil / apkaime, ebenen: [10] }
+
+  - id: li
+    name: Liechtenstein
+    grenzen:
+      - { id: kreis, name: Wahlkreis, ebenen: [6] }
+      - { id: gemeinde, name: Gemeinde, ebenen: [8] }
+
+  - id: lt
+    name: Litauen
+    grenzen:
+      - { id: land, name: Bezirk / apskritis, ebenen: [4] }
+      - { id: gemeinde, name: Gemeinde / savivaldybė, ebenen: [5] }
+      - { id: stadtbezirk, name: Amtsbezirk / seniūnija, ebenen: [6, 10] }
+      - { id: ort, name: Ort / gyvenvietė, ebenen: [8] }
+
+  - id: lu
+    name: Luxemburg
+    grenzen:
+      - { id: kreis, name: Kanton / canton, ebenen: [6] }
+      - { id: gemeinde, name: Gemeinde / commune, ebenen: [8] }
+      - { id: stadtteil, name: Ortsteil / quartier ou section, ebenen: [9] }
+
+  - id: mt
+    name: Malta
+    grenzen:
+      - { id: bezirk, name: Region / reġjun, ebenen: [7] }
+      - { id: gemeinde, name: Gemeinde / kunsill lokali, ebenen: [8] }
+
+  - id: md
+    name: Moldau
+    grenzen:
+      - { id: kreis, name: Rajon / raion, ebenen: [4] }
+      - { id: stadtbezirk, name: Stadtbezirk / sector, ebenen: [7] }
+      - { id: gemeinde, name: Gemeinde / comună sau oraș, ebenen: [8] }
+
+  - id: mc
+    name: Monaco
+    grenzen:
+      - { id: stadtteil, name: Stadtviertel / quartier, ebenen: [10] }
+
+  - id: me
+    name: Montenegro
+    grenzen:
+      - { id: gemeinde, name: Gemeinde / opština, ebenen: [6] }
+      - { id: ort, name: Ort / naselje, ebenen: [8] }
+
+  - id: nl
+    name: Niederlande
+    grenzen:
+      - { id: land, name: Provinz / provincie, ebenen: [4] }
+      - { id: gemeinde, name: Gemeinde / gemeente, ebenen: [8] }
+      - { id: ort, name: Ort / woonplaats, ebenen: [10] }
+
+  - id: mk
+    name: Nordmazedonien
+    grenzen:
+      - { id: gemeinde, name: Gemeinde / општина, ebenen: [7] }
+      - { id: ort, name: Ort / населено место, ebenen: [8] }
+
+  - id: no
+    name: Norwegen
+    grenzen:
+      - { id: land, name: Provinz / fylke, ebenen: [4] }
+      - { id: gemeinde, name: Gemeinde / kommune, ebenen: [7] }
+      - { id: stadtbezirk, name: Stadtbezirk / bydel, ebenen: [9] }
+
+  - id: at
+    name: Österreich
+    grenzen:
+      - { id: land, name: Bundesland, ebenen: [4] }
+      - { id: kreis, name: Bezirk, ebenen: [6] }
+      - { id: gemeinde, name: Gemeinde, ebenen: [4, 6, 8] }
+      - { id: stadtbezirk, name: Stadtbezirk, ebenen: [9] }
+      - { id: stadtteil, name: Katastralgemeinde, ebenen: [10] }
+
+  - id: pl
+    name: Polen
+    grenzen:
+      - { id: land, name: Woiwodschaft / województwo, ebenen: [4] }
+      - { id: kreis, name: Kreis / powiat, ebenen: [6] }
+      - { id: gemeinde, name: Gemeinde / gmina, ebenen: [7] }
+      - { id: ort, name: Ort / miejscowość, ebenen: [8] }
+      - { id: stadtbezirk, name: Stadtbezirk / dzielnica, ebenen: [9] }
+      - { id: stadtteil, name: Siedlung / osiedle, ebenen: [10, 11] }
+
+  - id: pt
+    name: Portugal
+    grenzen:
+      - { id: land, name: Distrikt / distrito, ebenen: [4, 6] }
+      - { id: kreis, name: Kreis / município, ebenen: [7] }
+      - { id: gemeinde, name: Gemeinde / freguesia, ebenen: [8] }
+
+  - id: ro
+    name: Rumänien
+    grenzen:
+      - { id: kreis, name: Kreis / județ, ebenen: [4] }
+      - { id: gemeinde, name: Gemeinde / comună sau oraș, ebenen: [4, 8] }
+      - { id: stadtteil, name: Ort oder Stadtbezirk / sat sau sector, ebenen: [9] }
+
+  - id: ru
+    name: Russland
+    grenzen:
+      - { id: land, name: Föderationssubjekt / субъект, ebenen: [4] }
+      - { id: kreis, name: Rajon / район, ebenen: [5, 6] }
+      - { id: gemeinde, name: Gemeinde / муниципальное образование, ebenen: [8] }
+      - { id: stadtbezirk, name: Stadtbezirk / район города, ebenen: [9] }
+
+  - id: sm
+    name: San Marino
+    grenzen:
+      - { id: gemeinde, name: Gemeinde / castello, ebenen: [8] }
+
+  - id: se
+    name: Schweden
+    grenzen:
+      - { id: land, name: Provinz / län, ebenen: [4] }
+      - { id: gemeinde, name: Gemeinde / kommun, ebenen: [7] }
+      - { id: stadtbezirk, name: Stadtbezirk / stadsdelsområde, ebenen: [9] }
+      - { id: stadtteil, name: Stadtteil / stadsdel, ebenen: [10] }
+
+  - id: ch
+    name: Schweiz
+    grenzen:
+      - { id: land, name: Kanton / canton / cantone, ebenen: [4] }
+      - { id: kreis, name: Bezirk / district / distretto, ebenen: [6] }
+      - { id: gemeinde, name: Gemeinde / commune / comune, ebenen: [8] }
+      - { id: stadtbezirk, name: Stadtkreis / arrondissement / circondario, ebenen: [9] }
+      - { id: stadtteil, name: Quartier / quartiere, ebenen: [10] }
+
+  - id: rs
+    name: Serbien
+    grenzen:
+      - { id: land, name: Provinz / покрајина, ebenen: [4] }
+      - { id: bezirk, name: Bezirk / управни округ, ebenen: [6] }
+      - { id: gemeinde, name: Stadt oder Gemeinde / град или општина, ebenen: [7, 8] }
+      - { id: ort, name: Ort / насеље, ebenen: [9] }
+      - { id: stadtteil, name: Ortsgemeinschaft / месна заједница, ebenen: [10] }
+
+  - id: sk
+    name: Slowakei
+    grenzen:
+      - { id: land, name: Region / kraj, ebenen: [4] }
+      - { id: kreis, name: Kreis / okres, ebenen: [6] }
+      - { id: gemeinde, name: Gemeinde / obec, ebenen: [5, 8] }
+      - { id: stadtteil, name: Stadtteil / mestská časť, ebenen: [9] }
+
+  - id: si
+    name: Slowenien
+    grenzen:
+      - { id: kreis, name: Verwaltungseinheit / upravna enota, ebenen: [7] }
+      - { id: gemeinde, name: Gemeinde / občina, ebenen: [8] }
+
+  - id: es
+    name: Spanien
+    grenzen:
+      - { id: land, name: Autonome Gemeinschaft / comunidad autónoma, ebenen: [4] }
+      - { id: bezirk, name: Provinz / provincia, ebenen: [6] }
+      - { id: kreis, name: Landkreis / comarca, ebenen: [7] }
+      - { id: gemeinde, name: Gemeinde / municipio, ebenen: [8] }
+      - { id: stadtbezirk, name: Stadtbezirk / distrito, ebenen: [9] }
+      - { id: stadtteil, name: Stadtviertel / barrio, ebenen: [10] }
+
+  - id: cz
+    name: Tschechien
+    grenzen:
+      - { id: land, name: Region / kraj, ebenen: [4] }
+      - { id: kreis, name: Bezirk / okres, ebenen: [5] }
+      - { id: gemeinde, name: Gemeinde / obec, ebenen: [4, 8] }
+      - { id: stadtteil, name: Stadtteil / městská část, ebenen: [9] }
+
+  - id: tr
+    name: Türkei
+    grenzen:
+      - { id: land, name: Provinz / il, ebenen: [4] }
+      - { id: kreis, name: Landkreis / ilçe, ebenen: [6] }
+      - { id: stadtteil, name: Stadtviertel oder Dorf / mahalle veya köy, ebenen: [7, 8] }
+
+  - id: ua
+    name: Ukraine
+    grenzen:
+      - { id: land, name: Oblast / область, ebenen: [4] }
+      - { id: kreis, name: Rajon / район, ebenen: [6] }
+      - { id: gemeinde, name: Gemeinde / громада, ebenen: [4, 7] }
+      - { id: ort, name: Ort / населений пункт, ebenen: [9] }
+      - { id: stadtbezirk, name: Stadtbezirk / район міста, ebenen: [10] }
+
+  - id: hu
+    name: Ungarn
+    grenzen:
+      - { id: land, name: Komitat / vármegye, ebenen: [6] }
+      - { id: kreis, name: Kreis / járás, ebenen: [7] }
+      - { id: gemeinde, name: Gemeinde / település, ebenen: [8] }
+      - { id: stadtbezirk, name: Bezirk / kerület, ebenen: [9] }
+      - { id: stadtteil, name: Stadtteil / városrész, ebenen: [10] }
+
+  - id: gb
+    name: Vereinigtes Königreich
+    grenzen:
+      - { id: land, name: Landesteil / country, ebenen: [4] }
+      - { id: kreis, name: Grafschaft / county, ebenen: [5, 6] }
+      - { id: gemeinde, name: Bezirk / district, ebenen: [6, 7, 8] }
+      - { id: ort, name: Gemeinde / parish, ebenen: [10] }
+
+  - id: cy
+    name: Zypern
+    grenzen:
+      - { id: bezirk, name: Bezirk / επαρχία, ebenen: [5] }
+      - { id: gemeinde, name: Gemeinde / δήμος, ebenen: [6] }
+      - { id: ort, name: Ort / κοινότητα, ebenen: [8] }
+      - { id: stadtteil, name: Stadtviertel / ενορία, ebenen: [7, 9] }
 
   - id: anderes
     name: anderes Land

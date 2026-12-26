@@ -7,7 +7,7 @@ Die App muss laufen, das steht in der [README](../README.md#starten). Am Handy g
 ## 1. Karlsruhe importieren
 
 1. Tippe auf „Als Host anmelden“, gib das Passwort aus `.env` ein und wähl „Neues Gebiet“.
-2. Such „Karlsruhe“ und nimm den Treffer in Baden-Württemberg. Die Karte zeigt die Stadtgrenze.
+2. Such „Karlsruhe“ und nimm den Treffer in Baden-Württemberg. Die Karte zeigt die Stadtgrenze, unter „Land“ steht Deutschland.
 3. Wähl „Tram und Stadtbahn“ und „Bus“.
 4. Tippe auf „Import starten“. Das dauert ein paar Minuten, du kannst die Seite solange schließen.
 
@@ -104,6 +104,14 @@ Mit einem eigenen Overpass-Server geht es auch ohne Skript direkt in der App, be
 
 - Der Server der App sollte 4 GB Arbeitsspeicher haben.
 - Öffnet das Spiel im WLAN einmal auf jedem Handy, denn jedes lädt dabei rund 20 MB. Ich konnte das nur im Browser mit nachgestelltem Handy testen. Kommt ein echtes damit nicht klar, zeigt es sich so rechtzeitig.
+
+## 7. Andere Länder
+
+Such zum Beispiel „Straßburg“ oder „Wien“. Unter „Land“ steht dann das Land des ersten Orts, und die App nimmt die Grenzen, die es dort gibt. In den Fragen heißen sie auf Deutsch und in der Landessprache, etwa „Stadtviertel / quartier“. Eingerichtet sind 46 Länder in Europa, sonst steht dort „anderes Land“.
+
+- **Gezeichnete Fläche:** Wähl das Land selbst, die App kennt nur das von gesuchten Orten.
+- **Zu grob oder zu fein:** Welche Ebenen geladen werden, änderst du unter „Ortstypen und Grenzen ändern“, für immer in `config/verwaltung.yaml`. Was es vor Ort nicht gibt, lässt der Import weg und meldet es im Überblick.
+- **Züge:** „S-Bahn“ und „Regionalzug“ erkennen Nummern wie S1 oder RE 45. Heißen sie bei euch anders, trag das in `config/verkehrsmittel.yaml` ein.
 
 ## Wenn etwas nicht klappt
 

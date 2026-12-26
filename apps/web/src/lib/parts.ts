@@ -11,13 +11,17 @@ export interface AreaPart {
 const DRAWN = 'gezeichnet-';
 const MAX_NAME = 80;
 
+const isDrawn = (part: AreaPart) => part.id.startsWith(DRAWN);
+/** Die Teile aus der Ortssuche */
+export const foundPlaces = (parts: AreaPart[]) => parts.filter((part) => !isDrawn(part));
+
 /** Nimmt einen Teil dazu. Denselben Ort gibt es nur einmal. */
 export function withPart(parts: AreaPart[], part: AreaPart): AreaPart[] {
   return [...parts.filter((p) => p.id !== part.id), part];
 }
 
 export function withDrawn(parts: AreaPart[], area: MultiPolygonCoords): AreaPart[] {
-  const numbers = parts.filter((p) => p.id.startsWith(DRAWN)).map((p) => Number(p.id.slice(DRAWN.length)));
+  const numbers = parts.filter(isDrawn).map((p) => Number(p.id.slice(DRAWN.length)));
   const number = Math.max(0, ...numbers) + 1;
   const name = number === 1 ? 'Gezeichnete Fläche' : `Gezeichnete Fläche ${number}`;
   return withPart(parts, { id: `${DRAWN}${number}`, name, area });
@@ -25,7 +29,7 @@ export function withDrawn(parts: AreaPart[], area: MultiPolygonCoords): AreaPart
 
 /** Vorschlag für den Namen des Gebiets, zum Beispiel „Karlsruhe und Landkreis Karlsruhe“ */
 export function nameOfParts(parts: AreaPart[]): string {
-  const names = parts.filter((p) => !p.id.startsWith(DRAWN)).map((p) => p.name);
+  const names = foundPlaces(parts).map((p) => p.name);
   const joined = joinNames(names);
   if (joined.length <= MAX_NAME) return joined;
   const rest = names.length - 1;

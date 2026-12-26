@@ -9,6 +9,7 @@ import { config, CONFIG_DIR } from '../../../tests/helpers/job.ts';
 import { loadConfig } from '../src/config.ts';
 import { readEnv } from '../src/env.ts';
 
+const REAL_CONFIG = fileURLToPath(new URL('../../../config', import.meta.url));
 const directory = mkdtempSync(join(tmpdir(), 'config-'));
 afterAll(() => rmSync(directory, { recursive: true }));
 
@@ -31,13 +32,26 @@ function errorAfter(file: string, change: (text: string) => string | null): stri
 
 describe('Konfigurationsdateien', () => {
   test('die Dateien in config/ sind gültig', () => {
-    loadConfig(fileURLToPath(new URL('../../../config', import.meta.url)));
+    loadConfig(REAL_CONFIG);
+  });
+
+  test('jedes Land steht unter seinem Ländercode, Deutschland zuerst', () => {
+    const [first, ...others] = loadConfig(REAL_CONFIG).countries;
+    expect(first.id).toBe('de');
+    expect(others.pop()?.id).toBe('anderes');
+    const nameOf = new Intl.DisplayNames('de', { type: 'region' });
+    for (const { id, name } of others) {
+      expect(id).toMatch(/^[a-z]{2}$/);
+      expect(nameOf.of(id.toUpperCase())).toContain(name);
+    }
+    const names = others.map((c) => c.name);
+    expect(names).toEqual([...names].sort((a, b) => a.localeCompare(b, 'de')));
   });
 
   test('werden vollständig gelesen', () => {
     expect(config.modes.map((m) => m.id)).toEqual(['ubahn', 'sbahn', 'tram', 'bus', 'regionalzug']);
     expect(config.placeTypes).toHaveLength(17);
-    expect(config.countries[0].id).toBe('deutschland');
+    expect(config.countries.map((c) => c.id)).toEqual(['de', 'fr', 'anderes']);
     expect(config.sameNameRadiusM).toBe(250);
     const { S, M, L } = config.sizes;
     expect(S).toEqual({

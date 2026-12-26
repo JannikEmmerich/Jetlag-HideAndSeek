@@ -31,6 +31,7 @@ const hit = {
   name: 'Karlsruhe',
   display_name: 'Karlsruhe, Baden-Württemberg, Deutschland',
   boundingbox: ['48.94', '49.09', '8.27', '8.54'],
+  address: { city: 'Karlsruhe', country: 'Deutschland', country_code: 'de' },
 };
 
 describe('Nutzungsregeln', () => {
@@ -58,6 +59,7 @@ describe('Nutzungsregeln', () => {
     expect(Object.fromEntries(requests[0].url.searchParams)).toEqual({
       q: 'Karlsruhe Durlach',
       format: 'jsonv2',
+      addressdetails: '1',
       limit: '8',
       'accept-language': 'de',
     });
@@ -89,7 +91,11 @@ describe('Nutzungsregeln', () => {
 describe('Ergebnisse', () => {
   test('Treffer', async () => {
     const { nominatim } = setup(() =>
-      Response.json([hit, { ...hit, osm_type: 'node', osm_id: 5, name: '' }, { ...hit, osm_id: undefined }]),
+      Response.json([
+        hit,
+        { ...hit, osm_type: 'node', osm_id: 5, name: '', address: undefined },
+        { ...hit, osm_id: undefined },
+      ]),
     );
     expect(await nominatim.search('Karlsruhe')).toEqual([
       {
@@ -99,8 +105,9 @@ describe('Ergebnisse', () => {
         position: [8.4034, 49.0068],
         bbox: [8.27, 48.94, 8.54, 49.09],
         mayHaveOutline: true,
+        country: 'de',
       },
-      expect.objectContaining({ osm: 'N5', name: 'Karlsruhe', mayHaveOutline: false }),
+      expect.objectContaining({ osm: 'N5', name: 'Karlsruhe', mayHaveOutline: false, country: null }),
     ]);
   });
 
