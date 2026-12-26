@@ -3,15 +3,25 @@ import {
   compareNames,
   distance,
   meanOf,
+  SAME_STATION_M,
   splitAtGaps,
   UNNAMED_STATION,
   type ImportJob,
   type Line,
+  type LonLat,
   type Note,
   type Station,
 } from '@app/spiel';
 import type { AreaIndex } from './area.ts';
-import type { OsmId, RawGroup, RawRoute, RawStop, RawTransit, RouteStop } from './source.ts';
+import type {
+  NamedPoint,
+  OsmId,
+  RawGroup,
+  RawRoute,
+  RawStop,
+  RawTransit,
+  RouteStop,
+} from './source.ts';
 import { matchesFilter, type Tags } from './tagfilter.ts';
 import { UnionFind } from './union-find.ts';
 
@@ -41,6 +51,78 @@ const SAME_TRIP_RADIUS_M = 15;
 const UNNAMED_SAME_LINE_M = 100;
 /** … oder zu irgendeiner, die noch näher liegt. */
 const UNNAMED_ANY_LINE_M = 50;
+/**
+ * Fehlt der Name dann noch, zählt der nächste Bahnhof in diesem Umkreis, falls dort Züge
+ * halten. Bei 12.000 Haltestellen in Deutschland passt er bis 150 m in 98 von 100 Fällen,
+ * ab 250 m fast nie.
+ */
+export const STATION_NAME_M = 200;
+/** Sonst zählt alles, was daneben einen Namen hat. Bei Bussen passt er weiter weg selten. */
+const NEARBY_NAME_M = 25;
+
+/** Eine Haltestelle, an deren Halten kein Name steht */
+export interface UnnamedStation {
+  stops: RawStop[];
+  /** Hier halten Züge, nicht nur Trams oder Busse. */
+  trains: boolean;
+}
+
+export function unnamedStations(
+  raw: RawTransit,
+  job: ImportJob,
+  area: AreaIndex,
+): UnnamedStation[] {
+  const routes = usedRoutes(raw.routes, job);
+  const trains = stopsOfTrains(routes);
+  return groupStops(stopsInUse(routes, raw.stops), raw.stopAreas, routes, job.sameNameRadiusM)
+    .filter(({ name, stops }) => name === null && area.contains(centreOf(stops)))
+    .map(({ stops }) => ({ stops, trains: stops.some((s) => trains.has(s.id)) }));
+}
+
+/** Gibt namenlosen Haltestellen den Namen, der in OSM und auf der Karte daneben steht. */
+export function withNearbyNames(
+  raw: RawTransit,
+  unnamed: UnnamedStation[],
+  points: NamedPoint[],
+): RawTransit {
+  const usable = points
+    .filter((p) => comparableName(p.name) !== null)
+    .sort((a, b) => a.position[1] - b.position[1] || a.position[0] - b.position[0]);
+  const stations = usable.filter((p) => p.station);
+  const stops = new Map(raw.stops);
+  for (const { stops: own, trains } of unnamed) {
+    const nearest =
+      (trains ? nearestPoint(stations, own, STATION_NAME_M) : null) ??
+      nearestPoint(usable, own, NEARBY_NAME_M);
+    if (!nearest) continue;
+    for (const stop of own) {
+      stops.set(stop.id, { ...stop, tags: { ...stop.tags, name: nearest.name } });
+    }
+  }
+  return { ...raw, stops };
+}
+
+/** Der Punkt, der einem der Halte am nächsten ist. `points` geht von Süden nach Norden. */
+function nearestPoint(points: NamedPoint[], stops: RawStop[], maxM: number): NamedPoint | null {
+  let best: NamedPoint | null = null;
+  let bestM = maxM;
+  for (const { position } of stops) {
+    const [south, north] = [-1, 1].map((side) => position[1] + (side * maxM) / 111_000);
+    let from = 0;
+    for (let to = points.length; from < to; ) {
+      const middle = (from + to) >> 1;
+      if (points[middle].position[1] < south) from = middle + 1;
+      else to = middle;
+    }
+    for (let i = from; i < points.length && points[i].position[1] <= north; i++) {
+      const metres = distance(position, points[i].position);
+      if (metres > bestM || (metres === bestM && best)) continue;
+      bestM = metres;
+      best = points[i];
+    }
+  }
+  return best;
+}
 
 export function buildTransit(raw: RawTransit, job: ImportJob, area: AreaIndex): TransitResult {
   const notes: Note[] = [];
@@ -51,7 +133,7 @@ export function buildTransit(raw: RawTransit, job: ImportJob, area: AreaIndex): 
   const stationOf = new Map<OsmId, OsmId>();
   const drafts: { id: OsmId; name: string; members: RawStop[] }[] = [];
   for (const { id, name, stops: members } of groups) {
-    if (!area.contains(meanOf(members.map((s) => s.position)))) continue;
+    if (!area.contains(centreOf(members))) continue;
     drafts.push({ id, name: name ?? UNNAMED_STATION, members });
     for (const stop of members) stationOf.set(stop.id, id);
   }
@@ -122,7 +204,32 @@ function stopsInUse(routes: UsedRoute[], all: Map<OsmId, RawStop>): RawStop[] {
       if (stop) used.set(id, stop);
     }
   }
-  return [...used.values()].sort((a, b) => byOsmId(a.id, b.id));
+  return withoutPoleNumbers([...used.values()].sort((a, b) => byOsmId(a.id, b.id)));
+}
+
+/**
+ * In Polen heißen die Steige einer Haltestelle „Wiatraczna 01“ bis „Wiatraczna 13“. Die
+ * Null verrät, dass es keine Hausnummern sind.
+ */
+function withoutPoleNumbers(stops: RawStop[]): RawStop[] {
+  const numbered = stops.map((s) => /^(.*\S)\s+(\d\d)$/.exec(s.tags.name?.trim() ?? ''));
+  const names = new Set(numbered.flatMap((m) => (m?.[2].startsWith('0') ? m[1] : [])));
+  return stops.map((stop, i) => {
+    const name = numbered[i]?.[1];
+    return name && names.has(name) ? { ...stop, tags: { ...stop.tags, name } } : stop;
+  });
+}
+
+const TRAINS = new Set(['train', 'light_rail', 'subway']);
+
+/** Halte, an denen eine Eisenbahn, S-Bahn oder U-Bahn hält */
+function stopsOfTrains(routes: UsedRoute[]): Set<OsmId> {
+  const trains = routes.filter((r) => TRAINS.has(r.tags.route));
+  return new Set(trains.flatMap((r) => r.stops.map((s) => s.id)));
+}
+
+function centreOf(stops: RawStop[]): LonLat {
+  return meanOf(stops.map((s) => s.position));
 }
 
 interface StopGroup {
@@ -140,6 +247,7 @@ function groupStops(
   sameNameRadiusM: number,
 ): StopGroup[] {
   const index = new Map(stops.map((s, i) => [s.id, i]));
+  const trains = stopsOfTrains(routes);
   const sets = new UnionFind(stops.length);
   const metres = (a: number, b: number) => distance(stops[a].position, stops[b].position);
   /** Schneller Vorfilter: Schon in Nord-Süd-Richtung zu weit weg? */
@@ -198,14 +306,23 @@ function groupStops(
     });
   }
 
-  // 4. Derselbe Name, einmal mit und einmal ohne Ort: „Werderstraße“ und „Sinsheim Werderstraße“
-  const named = collect(stops, areasAt, sets).flatMap((group) => {
+  // 4. Dicht beieinander und fast derselbe Name, oder ein Bahnhof und der Halt davor
+  const named = collect(stops, areasAt, sets, trains).flatMap((group) => {
     const words = comparableName(group.name ?? undefined)?.split(' ');
-    return words ? [{ ...group, words, centre: meanOf(group.stops.map((s) => s.position)) }] : [];
+    if (!words) return [];
+    const isStation = group.stops.some((s) => trains.has(s.id));
+    return [{ ...group, words, isStation, centre: centreOf(group.stops) }];
   });
-  for (const { a, b } of closePairs(named)) {
-    const [short, long] = a.words.length <= b.words.length ? [a, b] : [b, a];
-    if (short.words.every((word) => long.words.includes(word))) sets.union(a.first, b.first);
+  for (const { a, b } of closePairs(named, SAME_STATION_M)) {
+    if (
+      isShortForm(a.words, b.words) ||
+      differInOneLetter(a.words, b.words) ||
+      differInNumber(a.words, b.words) ||
+      (a.isStation && atStation(b.words)) ||
+      (b.isStation && atStation(a.words))
+    ) {
+      sets.union(a.first, b.first);
+    }
   }
 
   // 5. Namenlose Halte zur nächsten benannten Haltestelle, sonst zueinander
@@ -250,14 +367,52 @@ function groupStops(
     }
   });
 
-  return collect(stops, areasAt, sets);
+  return collect(stops, areasAt, sets, trains);
 }
 
-/** Die Gruppen, wie sie gerade sind. `first` ist die Platznummer eines ihrer Halte. */
+/** „Werderstraße“ und „Sinsheim Werderstraße“: Der eine Name steckt ganz im anderen. */
+function isShortForm(a: string[], b: string[]): boolean {
+  const [short, long] = a.length <= b.length ? [a, b] : [b, a];
+  return short.every((word) => long.includes(word));
+}
+
+/**
+ * „Stadtwerke“ und „Stadwerke“: In einem Wort fehlt ein Buchstabe. Ein anderer Buchstabe
+ * reicht nicht, denn „Bergstraße“ und „Burgstraße“ gibt es oft beide.
+ */
+function differInOneLetter(a: string[], b: string[]): boolean {
+  const [onlyA, ...restA] = a.filter((word) => !b.includes(word));
+  const [onlyB, ...restB] = b.filter((word) => !a.includes(word));
+  if (!onlyA || !onlyB || restA.length > 0 || restB.length > 0) return false;
+  const [short, long] = onlyA.length < onlyB.length ? [onlyA, onlyB] : [onlyB, onlyA];
+  if (long.length !== short.length + 1 || short.length < 6 || /\d/.test(long)) return false;
+  let same = 0;
+  while (same < short.length && short[same] === long[same]) same++;
+  return short.slice(same) === long.slice(same + 1);
+}
+
+/** „Casale 25“ und „Casale 33“ sind Hausnummern, „Messe P1“ und „Messe P2“ Steige. */
+function differInNumber(a: string[], b: string[]): boolean {
+  const onlyA = a.filter((word) => !b.includes(word));
+  const onlyB = b.filter((word) => !a.includes(word));
+  if (onlyA.length !== 1 || onlyB.length !== 1 || a.length === 1) return false;
+  return [...onlyA, ...onlyB].every((word) => /^\p{L}?\d+$/u.test(word));
+}
+
+/** Heißt „Bahnhof“, „Rohr Bahnhof“ oder „Westbahnhof“, aber nicht „Bahnhofstraße“ */
+function atStation(words: string[]): boolean {
+  return words.some((word) => word.endsWith('bahnhof'));
+}
+
+/**
+ * Die Gruppen, wie sie gerade sind. `first` ist die Platznummer eines ihrer Halte. Wo Züge
+ * halten, gilt der Name des Bahnhofs, denn der steht auch auf der Karte.
+ */
 function collect(
   stops: RawStop[],
   areasAt: { id: OsmId; name: string | undefined }[][],
   sets: UnionFind,
+  trains: Set<OsmId>,
 ): (StopGroup & { first: number })[] {
   const groups = new Map<number, number[]>();
   stops.forEach((_, i) => {
@@ -269,19 +424,27 @@ function collect(
   return [...groups.values()].map((members) => {
     const own = members.map((i) => stops[i]);
     const areas = members.flatMap((i) => areasAt[i]);
-    // Der Name jeder stop_area zählt einmal je Halt, damit die größere gewinnt.
-    const areaNames = areas.flatMap((a) => a.name ?? []);
     const ids = areas.length > 0 ? areas.map((a) => a.id) : own.map((s) => s.id);
+    // Der Name jeder stop_area zählt einmal je Halt, damit die größere gewinnt.
+    const nameOf = (from: number[]) =>
+      stationName(
+        from.flatMap((i) => areasAt[i].flatMap((a) => a.name ?? [])),
+        from.map((i) => stops[i]),
+        own,
+      );
     return {
       first: members[0],
       id: ids.sort(byOsmId)[0],
-      name: stationName(areaNames, own),
+      name: nameOf(members.filter((i) => trains.has(stops[i].id))) ?? nameOf(members),
       stops: own,
     };
   });
 }
 
-const PLATFORM_WORDS = 'gleise?|bahnsteige?|bussteige?|steig|platform|quai|bstg\\.?|pos\\.?|position';
+const PLATFORM_WORDS = [
+  'gleise?|bahnsteige?|bussteige?|steig|bstg\\.?|pos\\.?|position',
+  'platform|quai|(?:bus )?stop|stand|stance|laituri|peron|d[aá]rsena|(?<!gran )v[ií]a',
+].join('|');
 /** „Gleis 24“, „Steig B“ oder „3“ sind Namen von Bahnsteigen, nicht von Haltestellen. */
 const PLATFORM_NAME = new RegExp(
   `^(?:(?:${PLATFORM_WORDS})(?!\\p{L}))?(?:[\\s\\d/+-]|und(?!\\p{L}))*[a-z]?$`,
@@ -291,8 +454,10 @@ const PLATFORM_NAME = new RegExp(
  * Hinter dem Namen der Haltestelle, wie in „Untertürkheim, Bahnsteig 6“ oder „ZOB (Steig B)“.
  * Nach dem Wort darf kein Buchstabe folgen: „Alte Steige“ ist kein „Alte, Steig E“.
  */
+const PLATFORM = `(?:${PLATFORM_WORDS}|haltepunkt)(?!\\p{L})\\s*(?:\\d+[a-z]?|[a-z])`;
 const PLATFORM_SUFFIX = new RegExp(
-  `[\\s,([]+(?:${PLATFORM_WORDS}|haltepunkt)(?!\\p{L})\\s*(?:\\d+[a-z]?|[a-z])[)\\]]?$`,
+  // In „Plaza (Insel 2, Steig 5)“ bleibt die Klammer mit der Insel stehen.
+  `[\\s,–-]*[([]${PLATFORM}[)\\]]?$|[\\s,–-]+${PLATFORM}(?=[)\\]]?$)`,
   'iu',
 );
 
@@ -312,6 +477,8 @@ export function comparableName(name: string | undefined): string | null {
   const words = withoutSuffix(own)
     .toLowerCase()
     .replace(/straße|strasse|str\./g, 'str')
+    .replace(/\s+str(?!\p{L})/gu, 'str')
+    .replace(/(?<!\p{L})(h?)bh?f(?!\p{L})/gu, (_, main) => (main ? 'hauptbahnhof' : 'bahnhof'))
     .replace(/ß/g, 'ss')
     .split(/[^\p{L}\p{N}]+/u)
     .filter(Boolean);
@@ -328,15 +495,19 @@ function withoutSuffix(name: string): string {
 }
 
 /**
- * Der Name kommt von der stop_area. Heißt sie nur „Bahnhof“ und ihre Halte
+ * Der Name kommt von der stop_area. Heißt sie nur „Bahnhof“ und einer der Halte in `all`
  * „Blankenloch Bahnhof“, gewinnt der genauere Name.
  */
-export function stationName(areaNames: string[], stops: RawStop[]): string | null {
-  const own = stops.map((s) => withoutPlatform(s.tags.name)).filter((n) => n !== null);
-  const base =
-    commonName(areaNames.map(withoutPlatform).filter((n) => n !== null)) ?? commonName(own);
+export function stationName(
+  areaNames: string[],
+  stops: RawStop[],
+  all: RawStop[] = stops,
+): string | null {
+  const known = (names: (string | undefined)[]) =>
+    names.map(withoutPlatform).filter((name) => name !== null);
+  const base = commonName(known(areaNames)) ?? commonName(known(stops.map((s) => s.tags.name)));
   if (base === null) return null;
-  const longer = own.filter(
+  const longer = known(all.map((s) => s.tags.name)).filter(
     (name) => name.length > base.length && name.toLowerCase().endsWith(` ${base.toLowerCase()}`),
   );
   return commonName(longer) ?? base;

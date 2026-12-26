@@ -14,8 +14,10 @@ import {
 
 /** Weiter ausgedehnt ist keine Haltestelle. */
 export const WIDE_STATION_M = 600;
-/** Näher beieinander sind es oft zwei Einträge für dieselbe Haltestelle. */
-export const CLOSE_STATIONS_M = 80;
+/** So nah beieinander können zwei Einträge noch dieselbe Haltestelle sein. */
+export const SAME_STATION_M = 80;
+/** Mit verschiedenen Namen sind es darüber fast immer zwei Haltestellen. */
+export const CLOSE_STATIONS_M = 40;
 
 /** Warum sich der Host eine Haltestelle ansehen sollte */
 export type StationProblem = { station: string } & (
@@ -47,8 +49,10 @@ export function stationProblems(region: Region, edits: RegionEdits): StationProb
     if (station.name === UNNAMED_STATION) unnamed.push({ station: station.id, kind: 'unnamed' });
   }
 
-  const close = closePairs(active).flatMap(({ a, b, distanceM }): StationProblem[] => {
+  const close = closePairs(active, SAME_STATION_M).flatMap(({ a, b, distanceM }): StationProblem[] => {
     if (checked.has(a.station.id) || checked.has(b.station.id)) return [];
+    const bothNamed = [a, b].every(({ station }) => station.name !== UNNAMED_STATION);
+    if (bothNamed && distanceM >= CLOSE_STATIONS_M) return [];
     const [station, other] = [a, b].sort(
       (x, y) =>
         Number(y.station.name === UNNAMED_STATION) - Number(x.station.name === UNNAMED_STATION) ||
@@ -60,19 +64,20 @@ export function stationProblems(region: Region, edits: RegionEdits): StationProb
   return [...wide.sort((a, b) => b.extentM - a.extentM), ...unnamed, ...close];
 }
 
-/** Paare, deren Mittelpunkte keine 80 Meter auseinanderliegen, die engsten zuerst */
+/** Paare, deren Mittelpunkte keine `maxM` Meter auseinanderliegen, die engsten zuerst */
 export function closePairs<T extends { centre: LonLat }>(
   items: T[],
+  maxM: number,
 ): { a: T; b: T; distanceM: number }[] {
   const sorted = [...items].sort((a, b) => a.centre[1] - b.centre[1]);
-  const maxLat = CLOSE_STATIONS_M / 111_000;
+  const maxLat = maxM / 111_000;
   const pairs: { a: T; b: T; distanceM: number }[] = [];
   sorted.forEach((a, i) => {
     for (let k = i + 1; k < sorted.length; k++) {
       const b = sorted[k];
       if (b.centre[1] - a.centre[1] > maxLat) break;
       const distanceM = distance(a.centre, b.centre);
-      if (distanceM < CLOSE_STATIONS_M) pairs.push({ a, b, distanceM });
+      if (distanceM < maxM) pairs.push({ a, b, distanceM });
     }
   });
   return pairs.sort((x, y) => x.distanceM - y.distanceM);

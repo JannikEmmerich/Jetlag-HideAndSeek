@@ -69,12 +69,12 @@ test('mit Overpass, eigener Adresse und eigenem User-Agent, auch wenn der Server
 });
 
 test('sagt, wie viele Haltestellen zu prüfen sind', async () => {
-  // Zwei verschiedene Haltestellen 40 m nebeneinander, die dritte liegt weiter weg.
+  // Zwei verschiedene Haltestellen 30 m nebeneinander, die dritte liegt weiter weg.
   const stop = (id: number, lon: number, name: string) => ({ id, lon, lat: 49, tags: { name } });
   // Erst ab tausend Knoten im Feld gilt der Auszug dort als vollständig.
   const filler = Array.from({ length: 1000 }, (_, i) => ({ id: 100 + i, lon: 8.39 + i / 1e5, lat: 49.001 }));
   const pbf = writePbf({
-    nodes: [stop(1, 8.4, 'Rathaus'), stop(2, 8.40055, 'Museum'), stop(3, 8.41, 'Bahnhof'), ...filler],
+    nodes: [stop(1, 8.4, 'Rathaus'), stop(2, 8.4004, 'Museum'), stop(3, 8.41, 'Bahnhof'), ...filler],
     relations: [
       {
         id: 1,

@@ -42,6 +42,14 @@ export interface RawTransit {
   stops: Map<OsmId, RawStop>;
 }
 
+/** Punkt, an dem der Name einer Haltestelle steht. Er muss zu keiner Linie gehören. */
+export interface NamedPoint {
+  name: string;
+  position: LonLat;
+  /** Bahnhof oder Haltepunkt */
+  station: boolean;
+}
+
 export interface RawPlace {
   id: OsmId;
   tags: Tags;
@@ -68,6 +76,8 @@ export interface OsmSource {
   /** Stand der Daten, bekannt nach dem ersten Laden */
   dataTime: string | null;
   loadTransit(modes: TagFilter[], bbox: Bbox): Promise<RawTransit>;
+  /** Benannte Haltestellen bis `radiusM` um diese Orte. Es dürfen auch mehr sein. */
+  loadNames(near: LonLat[], radiusM: number): Promise<NamedPoint[]>;
   loadPlaces(requests: PlaceRequest[]): Promise<RawPlace[]>;
   loadBoundaries(levels: number[], bbox: Bbox): Promise<RawBoundary[]>;
   /**
@@ -77,7 +87,7 @@ export interface OsmSource {
   coverageKm(area: AreaIndex, maxKm: number): number;
 }
 
-const STOP_TAGS: Record<string, string[]> = {
+export const STOP_TAGS: Record<string, string[]> = {
   public_transport: ['stop_position', 'platform', 'station'],
   highway: ['bus_stop', 'platform'],
   railway: ['tram_stop', 'halt', 'station', 'stop', 'platform'],
@@ -85,6 +95,13 @@ const STOP_TAGS: Record<string, string[]> = {
 
 function looksLikeStop(tags: Tags): boolean {
   return Object.entries(STOP_TAGS).some(([key, values]) => values.includes(tags[key]));
+}
+
+/** Der Name an einem Knoten, falls er der einer Haltestelle ist */
+export function namedPoint(tags: Tags, position: LonLat): NamedPoint | null {
+  if (!tags.name || !looksLikeStop(tags)) return null;
+  const station = tags.railway === 'station' || tags.railway === 'halt';
+  return { name: tags.name, position, station };
 }
 
 const STOP_ROLE = /^(stop|platform)/;

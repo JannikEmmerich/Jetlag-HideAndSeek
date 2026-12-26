@@ -213,15 +213,18 @@ Ein Import läuft einmal pro Spielgebiet, auf dem Server oder per Skript auf dei
 
 1. **Gebiet:** Ort suchen und dessen Grenze übernehmen oder eine Fläche zeichnen. Mehrere Orte und Flächen fasst die App zu einem Gebiet zusammen, zum Beispiel Stadt und Landkreis Karlsruhe. Was sich überlappt, zählt nur einmal.
 2. **Linien und Haltestellen** laden. Schienenlinien immer, Buslinien nur auf Wunsch. Die Zuordnung zu Verkehrsmitteln steht in `config/verkehrsmittel.yaml`.
-3. **Zusammenfassen**, vom sichersten Merkmal zum schwächsten. Schreibweise, Wortfolge und Zusätze in Klammern spielen beim Vergleich keine Rolle. Der Name kommt von der `stop_area`, damit nicht „Gleis 24“ im Namen landet.
+3. **Zusammenfassen**, vom sichersten Merkmal zum schwächsten. Schreibweise, Wortfolge und Zusätze in Klammern spielen beim Vergleich keine Rolle, ebenso die Nummer des Steigs, ob als „laituri 12“ in Helsinki oder als „Wiatraczna 03“ in Warschau. Der Name kommt von der `stop_area`, damit nicht „Gleis 24“ im Namen landet. Halten dort Züge, gilt der Name des Bahnhofs.
    - alles aus derselben `stop_area`. Was dort mehr als 500 m abseits liegt, ist falsch eingetragen und bleibt für sich
    - gleiche Namen im Umkreis von 250 m (einstellbar)
    - Halte derselben Fahrt, die höchstens 15 m auseinanderliegen und nur verschieden geschrieben sind
-   - derselbe Name mit und ohne Ort, wenn sie höchstens 80 m trennen: „Werderstraße“ und „Sinsheim Werderstraße“
+   - höchstens 80 m auseinander und fast derselbe Name: mit und ohne Ort wie „Werderstraße“ und „Sinsheim Werderstraße“, mit einem vergessenen Buchstaben wie „Stadtwerke“ und „Stadwerke“ oder mit anderer Hausnummer wie „Casale 25“ und „Casale 33“ in Turin
+   - ein Bahnhof und die Haltestelle „Bahnhof“ davor, ebenfalls bis 80 m
    - namenlose Halte mit der nächsten Haltestelle: bis 100 m, wenn dort dieselbe Linie hält, sonst bis 50 m
+
+   Fehlt danach noch ein Name, sucht der Import ihn nebenan. In OSM steht er oft nur am Punkt des Bahnhofs, den auch die Karte beschriftet, und die Linie nennt nur den namenlosen Bahnsteig. Wo Züge halten, zählt der nächste Bahnhof bis 200 m, sonst jede Haltestelle bis 25 m. Weiter weg wäre es zu oft der falsche Name.
 4. **Orte mit Puffer** laden, häufige Typen mit 10 km, seltene wie Flughäfen mit 100 km.
 5. **Puffer prüfen:** Der Import bestimmt je Ortstyp den größten Abstand $d_{\max}$ von einem Punkt des Gebiets zum nächsten geladenen Ort. Ist $d_{\max} + 4 \text{ km}$ größer als der Puffer, könnte außerhalb ein näherer Ort fehlen. Dann lädt er mit größerem Puffer nach, höchstens mit 150 km. Dank der 4 km stimmt der nächste Ort auch für alle, die bis zu 2 km außerhalb stehen, denn Zonen ragen über den Rand.
-6. **Prüfen:** Der Host sieht Linien, Haltestellen und Orte als Liste und auf der Karte und entfernt falsche Einträge. Haltestellen kann er umbenennen, zusammenlegen und aufteilen. Die App zeigt ihm die auffälligen: ohne Namen, weiter als 600 m ausgedehnt oder näher als 80 m an einer anderen. Die Importdaten bleiben dabei unverändert, jede Änderung lässt sich zurücknehmen. Änderungen gelten in laufenden Spielen ab der nächsten Runde.
+6. **Prüfen:** Der Host sieht Linien, Haltestellen und Orte als Liste und auf der Karte und entfernt falsche Einträge. Haltestellen kann er umbenennen, zusammenlegen und aufteilen. Die App zeigt ihm die auffälligen: ohne Namen, weiter als 600 m ausgedehnt oder näher als 40 m an einer anderen. Zwischen 40 und 80 m waren es bei verschiedenen Namen fast immer wirklich zwei. Die Importdaten bleiben dabei unverändert, jede Änderung lässt sich zurücknehmen. Änderungen gelten in laufenden Spielen ab der nächsten Runde.
 
 **An Karlsruhe geprüft**, mit einem OSM-Auszug vom 19.12.2026 und über Overpass:
 
@@ -237,7 +240,7 @@ Ein Import läuft einmal pro Spielgebiet, auf dem Server oder per Skript auf dei
 
 - **Ganzes Land:** Dein eigener Import aus dem Geofabrik-Auszug vom 23.12.2026 hat auf Schienen 1.685 Haltestellen und 199 Linien. Mit S-Bahn und Regionalzug spielen 1.066 Haltestellen mit.
 - **S-Bahn:** 424 Haltestellen und 41 Linien in den vier Auszügen, noch ohne Bodensee, Hochrhein und Ulm. Im Median liegt die nächste Haltestelle 1.007 m entfernt, 65 % der Zonen mit 800 m überlappen sich.
-- **Fehler in OSM:** In deinem Import war Zizenhausen 23,8 km ausgedehnt, weil in der `stop_area` ein Halt aus Krauchenwies steht. Der Import trennt solche Ausreißer jetzt ab. Mit allen Verkehrsmitteln sind es in den vier Auszügen 9.163 Haltestellen, die größte ist 422 m ausgedehnt. 23 haben in OSM keinen Namen, 213 Paare liegen näher als 80 m beieinander. Die prüft der Host.
+- **Fehler in OSM:** In deinem Import war Zizenhausen 23,8 km ausgedehnt, weil in der `stop_area` ein Halt aus Krauchenwies steht. Der Import trennt solche Ausreißer jetzt ab. Mit allen Verkehrsmitteln sind es in den vier Auszügen 9.123 Haltestellen, die größte ist 422 m ausgedehnt. 20 haben in OSM auch nebenan keinen Namen, 32 Paare liegen auffällig dicht beieinander. Die prüft der Host.
 - **Verbünde:** Die Linie „S1“ gibt es viermal. Die App zeigt und vergleicht Linien deshalb immer mit Verbund, zum Beispiel „S1 (KVV)“.
 - **Aufwand:** 52 Sekunden und 380 MB Speicher. Die Gebietsdatei hat 1 MB und öffnet sich in der App in gut einer Sekunde. Die Landesgrenze hat 30.470 Punkte, fürs Handy bleiben rund 2.500.
 

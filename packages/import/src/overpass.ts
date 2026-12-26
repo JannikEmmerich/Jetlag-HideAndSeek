@@ -15,7 +15,10 @@ import {
 } from './overpass-client.ts';
 import {
   isStopCandidate,
+  namedPoint,
+  STOP_TAGS,
   stopsOfRoute,
+  type NamedPoint,
   type OsmId,
   type OsmMember,
   type OsmSource,
@@ -47,6 +50,8 @@ const ROUTES_PER_QUERY = 200;
 const WAYS_PER_QUERY = 1000;
 /** Kleiner werden die Päckchen nicht. */
 const MIN_IDS_PER_QUERY = 25;
+/** Um so viele Halte herum sucht eine Abfrage nach Namen. */
+const STOPS_PER_QUERY = 100;
 
 const PREFIX = { node: 'n', way: 'w', relation: 'r' } as const;
 
@@ -119,6 +124,21 @@ export class OverpassSource implements OsmSource {
       stopAreas: [...stopAreas.values()],
       stops,
     };
+  }
+
+  async loadNames(near: LonLat[], radiusM: number): Promise<NamedPoint[]> {
+    const names = new Map<number, NamedPoint>();
+    await this.client.load(
+      packagePieces(near, STOPS_PER_QUERY, (part) => namesQuery(part, radiusM)),
+      (elements) => {
+        for (const element of elements) {
+          const position = centerOf(element);
+          const name = position && namedPoint(element.tags ?? {}, position);
+          if (name) names.set(element.id, name);
+        }
+      },
+    );
+    return [...names.values()];
   }
 
   async loadPlaces(requests: PlaceRequest[]): Promise<RawPlace[]> {
@@ -226,11 +246,15 @@ function searchPiece<T extends Search>(searches: T[], queryOf: (searches: T[]) =
 
 function idPieces(ids: Iterable<number>, size: number, queryOf: (ids: string) => string): Piece[] {
   const sorted = [...ids].sort((a, b) => a - b);
-  return packagesOf(sorted, size).map((part) => ({
-    query: queryOf(part.join(',')),
+  return packagePieces(sorted, size, (part) => queryOf(part.join(',')));
+}
+
+function packagePieces<T>(items: T[], size: number, queryOf: (items: T[]) => string): Piece[] {
+  return packagesOf(items, size).map((part) => ({
+    query: queryOf(part),
     split: () => {
       const half = Math.ceil(part.length / 2);
-      return half >= MIN_IDS_PER_QUERY ? idPieces(part, half, queryOf) : [];
+      return half >= MIN_IDS_PER_QUERY ? packagePieces(part, half, queryOf) : [];
     },
     cheapToSplit: true,
   }));
@@ -260,6 +284,18 @@ function routesQuery(ids: string): string {
   return `rel(id:${ids})->.r;
 .r out body qt;
 rel(br.r)["type"="route_master"];
+out body qt;`;
+}
+
+const STOP_TAG = `[~"^(${Object.keys(STOP_TAGS).join('|')})$"~"^(${[
+  ...new Set(Object.values(STOP_TAGS).flat()),
+].join('|')})$"]`;
+
+/** Der Umkreis ist etwas größer, weil Overpass Entfernungen ein wenig anders rechnet. */
+function namesQuery(near: LonLat[], radiusM: number): string {
+  const radius = Math.ceil(radiusM * 1.05);
+  const around = near.map(([lon, lat]) => `${radius},${lat.toFixed(6)},${lon.toFixed(6)}`);
+  return `(${around.map((place) => `node(around:${place})["name"]${STOP_TAG};`).join('\n')});
 out body qt;`;
 }
 
