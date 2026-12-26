@@ -9,7 +9,7 @@ import { gunzipSync } from 'node:zlib';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { regionSchema } from '@app/spiel';
 import { centreJob, EXTRACT } from '../../../tests/helpers/job.ts';
-import { answerFromRecording } from '../../../tests/helpers/overpass-recording.ts';
+import { answerFromSlowServer } from '../../../tests/helpers/overpass-recording.ts';
 import { writePbf } from '../../../tests/helpers/pbf-writer.ts';
 
 /** Das Skript, wie es jemand auf dem eigenen Rechner aufruft. */
@@ -40,25 +40,26 @@ test('mit OSM-Auszug entsteht eine gültige Gebietsdatei', async () => {
   expect(regionSchema.parse(JSON.parse(file.toString('utf8'))).name).toBe('Karlsruhe Mitte');
 });
 
-test('mit Overpass, eigener Adresse und eigenem User-Agent', async () => {
+test('mit Overpass, eigener Adresse und eigenem User-Agent, auch wenn der Server langsam ist', async () => {
   const agents = new Set<string | undefined>();
   const server = createServer(async (request, response) => {
     agents.add(request.headers['user-agent']);
     const chunks: Buffer[] = [];
     for await (const chunk of request) chunks.push(chunk as Buffer);
-    const answer = answerFromRecording(Buffer.concat(chunks).toString('utf8'));
+    const answer = answerFromSlowServer(Buffer.concat(chunks).toString('utf8'));
     response.writeHead(answer.status).end(await answer.text());
   }).listen(0, '127.0.0.1');
   await new Promise((resolve) => server.once('listening', resolve));
   const { port } = server.address() as AddressInfo;
   try {
-    const { code, err } = await run(
+    const { code, out, err } = await run(
       'auftrag.json',
       ...['--overpass', `http://127.0.0.1:${port}/api/interpreter`],
       ...['--user-agent', 'mein-import/1.0', '--ausgabe', 'overpass.json'],
     );
     expect(err).toBe('');
     expect(code).toBe(0);
+    expect(out).toContain(`  127.0.0.1:${port} braucht zu lange, weiter mit kleineren Abfragen\n`);
   } finally {
     server.close();
   }

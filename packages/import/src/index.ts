@@ -2,6 +2,7 @@ export * from './area.ts';
 export * from './boundaries.ts';
 export * from './errors.ts';
 export * from './extract.ts';
+export * from './overpass-client.ts';
 export * from './overpass.ts';
 export * from './pbf.ts';
 export * from './places.ts';

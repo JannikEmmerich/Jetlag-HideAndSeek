@@ -27,7 +27,7 @@ import { UploadButton } from './regions.tsx';
 
 /** Ausschnitt beim Öffnen: Deutschland */
 const START: Bbox = [5.9, 47.3, 15, 55];
-/** So viel im Rechteck lädt Overpass erfahrungsgemäß noch in einem Rutsch. */
+/** Ab dieser Größe des Rechtecks lohnt sich ein OSM-Auszug. */
 const LARGE_KM2 = 5000;
 
 export default function NewRegionScreen({ mapStyle }: { mapStyle: string }) {
@@ -513,8 +513,8 @@ function Start({
       {loadKm2 > LARGE_KM2 && source.kind === 'overpass' && (
         <Notice kind="warning">
           Overpass muss das ganze Rechteck um euer Gebiet laden, hier {formatKm(loadKm2, 'km²')}. Das
-          dauert lange und bricht oft ab. Nimm besser einen OSM-Auszug, zum Beispiel von Geofabrik,
-          und das Skript auf deinem Rechner.
+          sind viele Abfragen und kann je nach Server über eine Stunde dauern. Schneller geht es mit
+          einem OSM-Auszug, zum Beispiel von Geofabrik, und dem Skript auf deinem Rechner.
         </Notice>
       )}
       {error && <Notice kind="error">{error}</Notice>}
