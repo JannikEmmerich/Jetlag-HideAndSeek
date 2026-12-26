@@ -13,7 +13,7 @@ export interface WorkerInput {
 }
 
 export type WorkerMessage =
-  | { type: 'step'; step: string; share: number | null }
+  | { type: 'step'; step: string; share: number | null; note: string | null }
   | { type: 'done'; json: string }
   /** `detail` steht nur im Protokoll. Ohne `message` war der Fehler nicht vorgesehen. */
   | { type: 'failed'; message: string | null; detail: string | null };
@@ -23,7 +23,8 @@ const post = (message: WorkerMessage) => parentPort!.postMessage(message);
 
 try {
   const region = await importRegion(job, spec, {
-    onStep: (step, share) => post({ type: 'step', step, share: share ?? null }),
+    onStep: (step, share, note) =>
+      post({ type: 'step', step, share: share ?? null, note: note ?? null }),
   });
   post({ type: 'done', json: JSON.stringify(region) });
 } catch (error) {

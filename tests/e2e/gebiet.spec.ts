@@ -437,6 +437,17 @@ test.describe('Störungen', () => {
     await importExtract(page);
   });
 
+  test('ist Overpass überlastet, sagt der Import, worauf er wartet', async ({ page, app }) => {
+    app.overpass.answer = () => new Response('', { status: 504 });
+    await logIn(page);
+    await chooseCentre(page);
+    await button(page, 'Import starten').click();
+    const step = page.getByRole('listitem').filter({ hasText: 'Linien und Haltestellen laden' });
+    await expect(step).toContainText('ist überlastet, neuer Versuch in 30 s');
+    await button(page, 'Abbrechen').click();
+    await expect(page.getByLabel('Name des Gebiets')).toHaveValue('Karlsruhe Mitte');
+  });
+
   test('ein laufender Import lässt sich abbrechen und übersteht das Neuladen', async ({ page, app }) => {
     app.overpass.answer = () => new Promise(() => {});
     await logIn(page);

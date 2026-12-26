@@ -86,6 +86,8 @@ export type ImportState =
       /** Erledigte Schritte, der letzte läuft gerade */
       steps: string[];
       share: number | null;
+      /** Warum der laufende Schritt gerade hakt */
+      note: string | null;
     }
   | { status: 'done'; name: string; regionId: string }
   | { status: 'failed'; name: string; message: string };
