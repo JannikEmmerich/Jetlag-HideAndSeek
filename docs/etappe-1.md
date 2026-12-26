@@ -11,7 +11,7 @@ Die App muss laufen, das steht in der [README](../README.md#starten). Am Handy g
 3. Wähl „Tram und Stadtbahn“ und „Bus“.
 4. Tippe auf „Import starten“. Das dauert ein paar Minuten, du kannst die Seite solange schließen.
 
-Ist der Overpass-Server überlastet, wartet die App bis zu dreimal und versucht es dann erneut. Klappt es nicht, nimm Schritt 4.
+Die App lädt über Overpass in vielen kleinen Abfragen. Braucht der Server für eine davon zu lange, geht es mit kleineren weiter. Ist er überlastet, wartet die App bis zu dreimal und versucht es dann erneut. Woran es gerade hakt, steht unter dem Balken. Klappt es gar nicht, nimm Schritt 4.
 
 ## 2. Daten prüfen
 
@@ -66,7 +66,7 @@ Das brauchst du, wenn Overpass deinen Server sperrt.
 
 ## 5. Baden-Württemberg mit S-Bahn
 
-Für so große Gebiete ist Overpass zu langsam. Nimm einen OSM-Auszug:
+Über Overpass geht das auch, dauert aber je nach Server einige Minuten bis über eine Stunde. Schneller ist ein OSM-Auszug:
 
 1. Lade bei [Geofabrik](https://download.geofabrik.de/europe/germany/baden-wuerttemberg.html) die Datei `baden-wuerttemberg-latest.osm.pbf`.
 2. Such in der App „Baden-Württemberg“, wähl nur „S-Bahn“ und lade Skript und Auftrag wie in Schritt 4.
@@ -85,7 +85,15 @@ Statt am eigenen Rechner geht das auch auf dem Server: Leg den Auszug in den Ord
 | Problem | Abhilfe |
 |---|---|
 | „ist überlastet“ oder „antwortet nicht“ | Später noch einmal, auf dem eigenen Rechner oder mit einem [anderen Server](https://wiki.openstreetmap.org/wiki/Overpass_API#Public_Overpass_API_instances). Den trägst du als `OVERPASS_URL` in `.env` ein oder gibst ihn dem Skript mit `--overpass` mit. |
+| „ist selbst für kleine Abfragen zu langsam“ | Nimm einen anderen Server oder einen OSM-Auszug wie in Schritt 5. |
 | Die Ortssuche fehlt | Sie ist ab Werk aus. Entferne in `.env` das `#` vor `NOMINATIM_URL`. |
 | Eine Haltestelle steht doppelt da | Öffne eine davon und tippe auf „Zusammenlegen“. |
 | Eine Haltestelle hat keinen Namen oder reicht viel zu weit | Öffne sie und nimm „Umbenennen“ oder „Aufteilen“. |
 | Eine Linie fehlt | Prüf unter „Linien“, ob das Verkehrsmittel an ist. Bus und Regionalzug werden nur geladen, wenn du sie vorher auswählst. |
+
+## Eigener Overpass-Server
+
+Trag ihn in `.env` als `OVERPASS_URL` ein, mit der ganzen Adresse bis `/api/interpreter`.
+
+- **Hinter Cloudflare:** Cloudflare bricht Abfragen nach 125 Sekunden ohne Antwort mit HTTP 524 ab. Der Import bleibt darunter und teilt, was länger dauert. Erreicht die App deinen Server auch direkt, etwa im selben Netz, nimm trotzdem lieber diese Adresse. `localhost` geht dabei nicht, denn das ist in Docker die App selbst.
+- **Flächendaten** („areas“) braucht er nicht. Ohne sie weiß der Import nur nicht, in welcher Gemeinde oder welchem Kreis euer ganzes Gebiet liegt, und danach fragt im Spiel niemand.
