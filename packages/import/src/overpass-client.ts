@@ -120,6 +120,9 @@ export class OverpassClient {
     const report = (note?: string) =>
       this.options.onProgress?.(queue.length > 0 ? share : to, note);
     report();
+    // Vor diesem Schritt hat der Import oft lange gerechnet, und der Server hat die Verbindung
+    // geschlossen. Das merkt Node erst in einer Pause, sonst scheitert die nächste Abfrage daran.
+    await defaultSleep(10);
     while (queue.length > 0) {
       const [job, ...rest] = queue;
       const elements = await this.request(job.piece, report);
