@@ -104,7 +104,12 @@ async function readJob(path: string): Promise<ImportJob> {
 
 let lastStep = '';
 
-function printStep(step: string, share?: number): void {
+function printStep(step: string, share?: number, note?: string): void {
+  if (note) {
+    finishStep();
+    console.log(`  ${note}`);
+    return;
+  }
   if (step !== lastStep) {
     finishStep();
     lastStep = step;

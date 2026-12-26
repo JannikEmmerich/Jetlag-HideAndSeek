@@ -12,14 +12,18 @@ import { AreaIndex } from './area.ts';
 import { buildAdminLevels } from './boundaries.ts';
 import { ImportError } from './errors.ts';
 import { ExtractSource } from './extract.ts';
-import { OverpassSource, type OverpassOptions } from './overpass.ts';
+import type { OverpassOptions } from './overpass-client.ts';
+import { OverpassSource } from './overpass.ts';
 import { importPlaces } from './places.ts';
 import type { OsmSource } from './source.ts';
 import { buildTransit } from './transit.ts';
 
 export interface ImportOptions {
-  /** `share` ist der Fortschritt innerhalb des Schritts, falls er bekannt ist. */
-  onStep?: (step: string, share?: number) => void;
+  /**
+   * `share` ist der Fortschritt innerhalb des Schritts, falls er bekannt ist. `note` sagt,
+   * warum es gerade hakt, und gilt nur bis zum nächsten Aufruf.
+   */
+  onStep?: (step: string, share?: number, note?: string) => void;
   signal?: AbortSignal;
   now?: () => Date;
 }
@@ -52,13 +56,9 @@ export async function importRegion(
   const source = new OverpassSource({
     ...server,
     signal,
-    onWait: (seconds, problem) => onStep(`${problem}, neuer Versuch in ${seconds} s`),
-    onRetry: (attempt) => onStep(`${current}, ${attempt}. Versuch`),
+    onProgress: (share, note) => onStep(current, share, note),
   });
-  return runImport(job, source, {
-    ...options,
-    onStep: (step, share) => onStep((current = step), share),
-  });
+  return runImport(job, source, { ...options, onStep: (step) => onStep((current = step)) });
 }
 
 /** Halte knapp außerhalb gehören noch zu Haltestellen am Rand. */

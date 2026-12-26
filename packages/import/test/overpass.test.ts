@@ -1,131 +1,133 @@
-import { describe, expect, test } from 'vitest';
+import { beforeAll, describe, expect, test } from 'vitest';
+import type { Region } from '@app/spiel';
 import { centreJob } from '../../../tests/helpers/job.ts';
-import { answerFromRecording } from '../../../tests/helpers/overpass-recording.ts';
 import {
-  ImportError,
-  importRegion,
-  OverpassSource,
-  type OverpassOptions,
-  type SourceSpec,
-} from '../src/index.ts';
+  answerFromRecording,
+  answerFromSlowServer,
+} from '../../../tests/helpers/overpass-recording.ts';
+import { importRegion, OverpassSource, type OverpassElement } from '../src/index.ts';
 
-const box: [number, number, number, number] = [8.4, 49, 8.41, 49.01];
+type Answer = (body: string, n: number) => Response | Promise<Response>;
 
-/** Antwortet der Reihe nach und merkt sich Anfragen und Wartezeiten. */
-function scripted(answers: (() => Response | Promise<Response>)[], options: Partial<OverpassOptions> = {}) {
-  const requests: RequestInit[] = [];
-  const waits: number[] = [];
-  const source = new OverpassSource({
-    endpoint: 'https://overpass.example/api/interpreter',
-    userAgent: 'test-agent/1.0',
-    onWait: (seconds) => waits.push(seconds),
-    sleep: async () => {},
-    fetch: async (_url, init) => {
-      requests.push(init!);
-      return answers[Math.min(requests.length, answers.length) - 1]();
+/** Ein ganzer Import. Jede Meldung für die Anzeige kommt als Text mit in die Liste. */
+async function importFrom(answer: Answer) {
+  const shown: string[] = [];
+  let requests = 0;
+  const region = await importRegion(
+    centreJob(),
+    {
+      kind: 'overpass',
+      endpoint: 'https://overpass.example/api/interpreter',
+      userAgent: 'test-agent/1.0',
+      sleep: async () => {},
+      fetch: async (_url, init) => answer(String(init!.body), ++requests),
     },
-    ...options,
-  });
-  return { source, requests, waits };
+    {
+      now: () => new Date('2026-12-26T12:00:00Z'),
+      onStep: (step, _share, note) => {
+        const text = note ? `${step}: ${note}` : step;
+        if (shown.at(-1) !== text) shown.push(text);
+      },
+    },
+  );
+  return { region, requests, shown };
 }
 
-const empty = () => Response.json({ elements: [], osm3s: { timestamp_osm_base: '2026-12-01T00:00:00Z' } });
-const status = (code: number) => () => new Response('', { status: code });
-
-describe('Umgang mit dem Server', () => {
-  test('meldet sich mit eigenem User-Agent und merkt sich den Datenstand', async () => {
-    const { source, requests } = scripted([empty]);
-    await source.loadBoundaries([9], box);
-    expect(new Headers(requests[0].headers).get('user-agent')).toBe('test-agent/1.0');
-    expect(requests[0].method).toBe('POST');
-    expect(source.name).toBe('overpass.example');
-    expect(source.dataTime).toBe('2026-12-01T00:00:00Z');
-  });
-
-  test.each([429, 502, 503, 504])('HTTP %i: wartet und versucht es noch einmal', async (code) => {
-    const { source, requests, waits } = scripted([status(code), status(code), empty]);
-    await source.loadBoundaries([9], box);
-    expect(requests).toHaveLength(3);
-    expect(waits).toEqual([30, 60]);
-  });
-
-  test('gibt nach drei Wartezeiten auf und nennt Auswege', async () => {
-    const { source, requests, waits } = scripted([status(429)]);
-    await expect(source.loadBoundaries([9], box)).rejects.toThrow(
-      /overpass\.example ist überlastet\. .*Import-Skript auf deinem Rechner/,
-    );
-    expect(waits).toEqual([30, 60, 120]);
-    expect(requests).toHaveLength(4);
-  });
-
-  test('ohne Verbindung genauso', async () => {
-    const { source, waits } = scripted([() => Promise.reject(new TypeError('fetch failed'))]);
-    await expect(source.loadBoundaries([9], box)).rejects.toThrow(/antwortet nicht/);
-    expect(waits).toHaveLength(3);
-  });
-
-  test('eine Ablehnung wird nicht wiederholt', async () => {
-    const { source, requests } = scripted([status(403)]);
-    await expect(source.loadBoundaries([9], box)).rejects.toThrow(/abgelehnt \(HTTP 403\)/);
-    expect(requests).toHaveLength(1);
-  });
-
-  test('eine abgebrochene Abfrage gilt nicht als Ergebnis, obwohl HTTP 200 kommt', async () => {
-    const { source } = scripted([
-      () =>
-        Response.json({
-          elements: [{ type: 'node', id: 1, lat: 49, lon: 8.4 }],
-          remark: 'runtime error: Query timed out in "query" at line 3 after 181 seconds.',
-        }),
-    ]);
-    await expect(source.loadBoundaries([9], box)).rejects.toThrow(/zu groß für overpass\.example/);
-  });
-
-  test.each([
-    ['eine HTML-Seite', () => new Response('<html>Wartung</html>')],
-    ['fremdes JSON', () => Response.json({ hello: 'world' })],
-  ])('%s statt Daten', async (_name, answer) => {
-    const { source } = scripted([answer]);
-    await expect(source.loadBoundaries([9], box)).rejects.toThrow(/keine lesbaren Daten/);
-  });
-
-  test('Abbrechen wirkt auch während der Wartezeit', async () => {
-    const abort = new AbortController();
-    const { source, requests } = scripted([status(429)], {
-      signal: abort.signal,
-      sleep: undefined,
-      onWait: () => setTimeout(() => abort.abort(new ImportError('Abgebrochen.')), 10),
-    });
-    await expect(source.loadBoundaries([9], box)).rejects.toThrow('Abgebrochen.');
-    expect(requests).toHaveLength(1);
-  });
-});
-
 test('die Anzeige sagt, was gerade passiert, auch beim Warten', async () => {
-  const steps: string[] = [];
-  let requests = 0;
-  const spec: SourceSpec = {
-    kind: 'overpass',
-    endpoint: 'https://overpass.example/api/interpreter',
-    userAgent: 'test-agent/1.0',
-    sleep: async () => {},
-    fetch: async (_url, init) => {
-      requests++;
-      if (requests === 1) return new Response('', { status: 504 });
-      if (requests === 2) throw new TypeError('fetch failed');
-      return answerFromRecording(String(init!.body));
-    },
-  };
-  await importRegion(centreJob(), spec, { onStep: (step) => steps.push(step) });
-  expect(steps).toEqual([
+  const { shown } = await importFrom((body, n) => {
+    if (n === 1) return new Response('', { status: 504 });
+    if (n === 2) return Promise.reject(new TypeError('fetch failed'));
+    return answerFromRecording(body);
+  });
+  expect(shown).toEqual([
     'Linien und Haltestellen laden',
-    'overpass.example ist überlastet, neuer Versuch in 30 s',
-    'Linien und Haltestellen laden, 2. Versuch',
-    'overpass.example antwortet nicht, neuer Versuch in 60 s',
-    'Linien und Haltestellen laden, 3. Versuch',
+    'Linien und Haltestellen laden: overpass.example ist überlastet, neuer Versuch in 30 s',
+    'Linien und Haltestellen laden: 2. Versuch',
+    'Linien und Haltestellen laden: overpass.example antwortet nicht, neuer Versuch in 60 s',
+    'Linien und Haltestellen laden: 3. Versuch',
+    'Linien und Haltestellen laden',
     'Orte laden',
     'Puffer reicht nicht, weiter außen suchen: Aquarien, Gewässer',
     'Verwaltungsgrenzen laden',
     'Verwaltungsgrenzen zusammensetzen',
   ]);
+});
+
+describe('ein langsamer Server, der nur kleine Abfragen schafft', () => {
+  let fast: { region: Region; requests: number };
+  let slow: { region: Region; requests: number; shown: string[] };
+  beforeAll(async () => {
+    [fast, slow] = await Promise.all([
+      importFrom(answerFromRecording),
+      importFrom(answerFromSlowServer),
+    ]);
+  });
+
+  test('liefert in vielen Stücken genau dasselbe Gebiet', () => {
+    expect(fast.requests).toBe(11);
+    expect(slow.requests).toBeGreaterThan(4 * fast.requests);
+    expect(slow.region).toEqual(fast.region);
+  });
+
+  test('die Anzeige nennt den Grund, warum es dauert', () => {
+    expect(slow.shown).toContain(
+      'Linien und Haltestellen laden: overpass.example braucht zu lange, weiter mit kleineren Abfragen',
+    );
+  });
+});
+
+/** Beantwortet alles leer und merkt sich die Abfragen. */
+function recorder(answer: (query: string) => OverpassElement[] = () => []) {
+  const queries: string[] = [];
+  const source = new OverpassSource({
+    endpoint: 'https://overpass.example/api/interpreter',
+    userAgent: 'test-agent/1.0',
+    fetch: async (_url, init) => {
+      const query = new URLSearchParams(String(init!.body)).get('data')!;
+      queries.push(query);
+      return Response.json({ elements: answer(query) });
+    },
+  });
+  return { source, queries };
+}
+
+test('ein großes Gebiet wird in Kacheln ohne Lücke abgesucht', async () => {
+  const { source, queries } = recorder();
+  // Etwa 220 × 250 km
+  await source.loadTransit([{ any: [{ route: ['tram'] }], none: [] }], [7.51, 47.53, 10.5, 49.79]);
+  const tiles = queries.map((q) => /\(([\d.,]+)\);\)->\.r/.exec(q)![1].split(','));
+  expect(tiles).toHaveLength(9);
+  for (const [south, west, north, east] of tiles) {
+    // Jede Seite ist entweder außen oder zugleich die Seite einer Nachbarkachel.
+    expect(north === '49.79000' || tiles.some((t) => t[0] === north && t[1] === west)).toBe(true);
+    expect(east === '10.50000' || tiles.some((t) => t[1] === east && t[0] === south)).toBe(true);
+  }
+});
+
+test('Linien und Grenzen kommen in Päckchen, jede nur einmal', async () => {
+  const { source, queries } = recorder((query) =>
+    query.includes('out ids;')
+      ? Array.from({ length: 450 }, (_, i) => ({ type: 'relation', id: i + 1 }))
+      : [],
+  );
+  await source.loadTransit([{ any: [{ route: ['bus'] }], none: [] }], [7.51, 47.53, 10.5, 49.79]);
+  const packages = queries.flatMap(
+    (q) => /rel\(id:([\d,]+)\)/.exec(q)?.[1].split(',').length ?? [],
+  );
+  expect(packages).toEqual([200, 200, 50]);
+});
+
+test('eine Linie, die versehentlich als Bahnsteig eingetragen ist, wird keine Haltestelle', async () => {
+  const bounds = { minlat: 49, minlon: 8.4, maxlat: 49.01, maxlon: 8.41 };
+  const elements: OverpassElement[] = [
+    { type: 'relation', id: 1, tags: { type: 'route', route: 'bus' }, bounds },
+    { type: 'relation', id: 2, tags: { public_transport: 'platform' }, bounds },
+    { type: 'way', id: 3, tags: { highway: 'platform' }, bounds },
+  ];
+  const { source } = recorder((query) => (query.includes('out ids;') ? elements : []));
+  const { stops } = await source.loadTransit(
+    [{ any: [{ route: ['bus'] }], none: [] }],
+    [8.4, 49, 8.41, 49.01],
+  );
+  expect([...stops.keys()]).toEqual(['r2', 'w3']);
 });

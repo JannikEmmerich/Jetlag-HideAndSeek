@@ -5,53 +5,64 @@
  *
  * Nötig ist das nur, wenn sich die Abfragen in packages/import/src/overpass.ts ändern.
  */
-import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { dirname } from 'node:path';
 import { gzipSync } from 'node:zlib';
-import { OverpassSource, runImport } from '@app/import';
+import { OverpassSource, runImport, type OverpassElement } from '@app/import';
 import { centreJob } from '../helpers/job.ts';
-import { RECORDING_DIR, type Recording } from '../helpers/overpass-recording.ts';
+import {
+  recordingFile,
+  type Recording,
+  type RecordingName,
+} from '../helpers/overpass-recording.ts';
 
 const [endpoint, userAgent] = process.argv.slice(2);
 if (!endpoint || !userAgent) throw new Error('Aufruf: overpass-aufnehmen.ts ADRESSE USER-AGENT');
 
-interface Member {
-  type: string;
-  role: string;
-}
-
 /** Die Gleise und Straßen einer Linie liest der Import nicht. Sie machen das meiste aus. */
-function withoutTracks(response: any): unknown {
+function withoutTracks(response: { elements: OverpassElement[] }): unknown {
   for (const element of response.elements) {
     if (element.tags?.type !== 'route') continue;
-    element.members = element.members.filter(
-      (m: Member) => m.type !== 'way' || m.role.startsWith('platform'),
+    element.members = element.members?.filter(
+      (m) => m.type !== 'way' || m.role.startsWith('platform'),
     );
   }
   return response;
 }
 
-const recordings: Recording[] = [];
-const source = new OverpassSource({
-  endpoint,
-  userAgent,
-  onWait: (seconds, problem) => console.log(`${problem}, neuer Versuch in ${seconds} s`),
-  fetch: async (url, init) => {
-    const response = await fetch(url, init);
-    if (!response.ok) return response;
-    const data = await response.json();
-    const query = new URLSearchParams(String(init?.body)).get('data')!;
-    recordings.push({ query, response: withoutTracks(data) });
-    console.log(`Abfrage ${recordings.length} beantwortet`);
-    return Response.json(data);
-  },
-});
-const region = await runImport(centreJob(), source, { onStep: (step) => console.log(step) });
+/** Alles über `limitKb` gilt als zu viel für den Server. So muss der Import stückeln. */
+async function record(name: RecordingName, limitKb: number): Promise<void> {
+  console.log(`\nAufnahme „${name}“`);
+  const recordings: Recording[] = [];
+  let tooBig = 0;
+  const source = new OverpassSource({
+    endpoint,
+    userAgent,
+    onProgress: (_share, note) => note && console.log(`  ${note}`),
+    fetch: async (url, init) => {
+      const answer = await fetch(url, init);
+      const text = await answer.text();
+      if (!answer.ok || !text.startsWith('{')) return new Response(text, { status: answer.status });
+      const response = withoutTracks(JSON.parse(text));
+      if (JSON.stringify(response).length > limitKb * 1000) {
+        tooBig++;
+        return new Response('', { status: 524 });
+      }
+      const query = new URLSearchParams(String(init?.body)).get('data')!;
+      recordings.push({ query, response });
+      return Response.json(response);
+    },
+  });
+  const region = await runImport(centreJob(), source, { onStep: (step) => console.log(step) });
 
-mkdirSync(RECORDING_DIR, { recursive: true });
-for (const file of readdirSync(RECORDING_DIR)) rmSync(RECORDING_DIR + file);
-recordings.forEach((recording, i) => {
-  const packed = gzipSync(JSON.stringify(recording), { level: 9 });
-  writeFileSync(`${RECORDING_DIR}${i + 1}.json.gz`, packed);
-  console.log(`${i + 1}.json.gz: ${Math.round(packed.length / 1000)} kB`);
-});
-console.log(`${region.stations.length} Haltestellen, ${region.lines.length} Linien`);
+  const packed = gzipSync(JSON.stringify(recordings), { level: 9 });
+  mkdirSync(dirname(recordingFile(name)), { recursive: true });
+  writeFileSync(recordingFile(name), packed);
+  console.log(
+    `${recordings.length} Abfragen, ${tooBig} zu groß, ${Math.round(packed.length / 1000)} kB, ` +
+      `${region.stations.length} Haltestellen, ${region.lines.length} Linien`,
+  );
+}
+
+await record('schnell', Infinity);
+await record('langsam', 100);
