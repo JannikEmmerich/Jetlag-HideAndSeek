@@ -244,9 +244,17 @@ Ein Import läuft einmal pro Spielgebiet, auf dem Server oder per Skript auf dei
 - **Verbünde:** Die Linie „S1“ gibt es viermal. Die App zeigt und vergleicht Linien deshalb immer mit Verbund, zum Beispiel „S1 (KVV)“.
 - **Aufwand:** 52 Sekunden und 380 MB Speicher. Die Gebietsdatei hat 1 MB und öffnet sich in der App in gut einer Sekunde. Die Landesgrenze hat 30.470 Punkte, fürs Handy bleiben rund 2.500.
 
+**An Deutschland geprüft**, mit dem Geofabrik-Auszug vom 25.12.2026 und einem eigenen Overpass-Server mit denselben Daten:
+
+- **Größe:** OSM zählt das Küstenmeer mit und kommt auf 380.056 km². Bis dahin waren höchstens 150.000 km² erlaubt, und die App behauptete dann fälschlich, es sei keine Fläche eingetragen. Jetzt sind es 400.000 km², und darüber nennt sie den wahren Grund.
+- **Ergebnis:** 11.734 Haltestellen auf Schienen, davon spielen mit S-Bahn und Regionalzug 6.208 mit. Dazu kommen 78.000 Orte, 10.913 Gemeinden und 19.894 Stadtteile. Auszug und Overpass liefern dasselbe, nur an 5 Haltestellen weicht ein einzelner Bahnsteig ab.
+- **Prüfliste:** Eine einzige Haltestelle bleibt für den Host, weil am Alexanderplatz zwei Bahnhöfe 16 m auseinanderliegen. Vor der Suche nach fehlenden Namen waren es 27 ohne Namen und 13 Paare.
+- **Aufwand:** Mit dem Auszug von 4,9 GB sind es 10 bis 13 Minuten und bis zu 3,5 GB Speicher. Über Overpass lädt der Import in 265 Abfragen 989 MB, das dauert 10 Minuten und braucht 2 GB.
+- **Im Spiel:** Die Gebietsdatei hat 24,5 MB, ohne Stadtteile 17,2 MB. Ein nachgestelltes, vierfach gebremstes Handy öffnet sie in rund 2 Sekunden und zeigt Vorschauen in Stichproben nach 0,1 bis 2 Sekunden. Seine Seite belegt mit Karte bis zu 800 MB Speicher, ohne Stadtteile rund 200 MB weniger.
+
 **Quellen:** Overpass für einzelne Städte, ein OSM-Auszug als Datei für große Gebiete oder wenn Overpass nicht antwortet. Endet der Auszug genau am Rand des Gebiets, wie der von Geofabrik für Baden-Württemberg, fehlt nur das Umland. Mit einem so zugeschnittenen Karlsruher Auszug kam im Stadtgebiet dasselbe heraus wie mit dem großen.
 
-**Overpass in Stücken:** Der Import schickt viele kleine Abfragen nacheinander, 16 für Karlsruhe und 37 für ganz Baden-Württemberg mit S-Bahn. Linien und Grenzen sucht er zuerst nur mit Kennung und holt sie dann in Päckchen, so kommt jede nur einmal. An einem Stück darf Overpass höchstens 90 Sekunden rechnen. Reicht das nicht, teilt er es: erst nach Ortstypen, dann die Fläche in vier Kacheln. Die Grenze ist so knapp, weil Cloudflare nach 125 Sekunden ohne Antwort mit HTTP 524 abbricht. Daran ist dein Import am 26.12.2026 gescheitert, vorher waren es wenige große Abfragen mit bis zu 180 Sekunden.
+**Overpass in Stücken:** Der Import schickt viele kleine Abfragen nacheinander, 16 für Karlsruhe und 62 für ganz Baden-Württemberg mit S-Bahn. Linien und Grenzen sucht er zuerst nur mit Kennung und holt sie dann in Päckchen, so kommt jede nur einmal. Flüsse, Küsten und andere Verläufe holt er in Kacheln von höchstens 300 km, sonst wären sie für ganz Deutschland eine einzige Antwort mit 235 MB. An einem Stück darf Overpass höchstens 90 Sekunden rechnen. Reicht das nicht, teilt er es: erst nach Ortstypen, dann die Fläche in vier Kacheln. Die Grenze ist so knapp, weil Cloudflare nach 125 Sekunden ohne Antwort mit HTTP 524 abbricht. Daran ist dein Import am 26.12.2026 gescheitert, vorher waren es wenige große Abfragen mit bis zu 180 Sekunden.
 
 Geprüft mit eigenen Overpass-Servern: Karlsruhe, Stadt mit Landkreis und Baden-Württemberg ergeben in Stücken dasselbe Gebiet wie vorher, auch wenn der Server nachgestellt 20- bis 80-mal so langsam ist.
 

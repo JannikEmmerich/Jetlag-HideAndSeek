@@ -110,10 +110,20 @@ describe('Ergebnisse', () => {
     ['MultiPolygon', { type: 'MultiPolygon', coordinates: [[ring]] }, [[ring]]],
     ['Punkt', { type: 'Point', coordinates: [8, 49] }, null],
     ['offene Linie', { type: 'LineString', coordinates: ring }, null],
-    ['unbrauchbare Fläche', { type: 'Polygon', coordinates: [[[8, 49], [8, 49]]] }, null],
   ])('Umriss: %s', async (_name, geojson, area) => {
     const { nominatim } = setup(() => Response.json([{ name: 'Ort', display_name: 'Ort, Land', geojson }]));
     expect(await nominatim.outline('R1')).toEqual({ name: 'Ort', area });
+  });
+
+  test.each([
+    ['zu groß', [[0, 40], [40, 40], [40, 60], [0, 60], [0, 40]], /Die Fläche ist mit [\d.]+ km² zu groß/],
+    ['fehlerhaft', [[8, 49], [8, 49]], /Eine Fläche braucht mindestens drei Ecken/],
+  ])('Umriss: %s, dann steht der Grund da und nicht, dass es keinen gibt', async (_name, bad, reason) => {
+    const geojson = { type: 'Polygon', coordinates: [bad] };
+    const { nominatim } = setup(() => Response.json([{ name: 'Ort', display_name: 'Ort, Land', geojson }]));
+    const outline = nominatim.outline('R1');
+    await expect(outline).rejects.toThrow('„Ort“ geht nicht als Spielgebiet. ');
+    await expect(outline).rejects.toThrow(reason);
   });
 
   test('unbekannter Ort und unlesbare Antwort', async () => {

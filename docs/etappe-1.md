@@ -82,6 +82,29 @@ Das brauchst du, wenn Overpass deinen Server sperrt.
 
 Statt am eigenen Rechner geht das auch auf dem Server: Leg den Auszug in den Ordner `daten/auszuege`. Beim Anlegen eines Gebiets kannst du ihn dann als Quelle wählen.
 
+## 6. Ganz Deutschland
+
+Mit S-Bahn und Regionalzug sind das 6.208 Haltestellen auf 733 Linien.
+
+1. Such „Deutschland“ und wähl „S-Bahn“ und „Regionalzug“. Bus lass aus, das habe ich in dieser Größe nicht getestet.
+2. Öffne „Ortstypen und Grenzen ändern“ und schalte „Stadtteil“ aus. Stadtteile decken in OSM nur 44 % des Landes ab, und ohne sie braucht jedes Handy rund 200 MB weniger Speicher.
+3. Lade Skript und Auftrag wie in Schritt 5, dazu den Auszug [`germany-latest.osm.pbf`](https://download.geofabrik.de/europe/germany.html) mit knapp 5 GB.
+4. Gib Node beim Start mehr Speicher, mit den üblichen gut 2 GB bricht das Skript ab:
+
+   ```sh
+   node --max-old-space-size=6000 gebiet-import.mjs auftrag-deutschland.json --auszug germany-latest.osm.pbf
+   ```
+
+   Auf meinem Testrechner lief es 10 bis 13 Minuten und belegte bis zu 3,5 GB.
+5. Lade das Ergebnis hoch und schalte unter „Orte“ das Umland aus.
+
+Mit einem eigenen Overpass-Server geht es auch ohne Skript direkt in der App, bei mir in 10 Minuten. Hat er nur Daten für Deutschland, schalte danach ebenfalls das Umland aus. Öffentliche Overpass-Server nimm dafür nicht: Dort soll jeder höchstens [etwa 1 GB am Tag](https://dev.overpass-api.de/overpass-doc/en/preface/commons.html) laden, und so viel braucht schon dieser eine Import.
+
+**Vor dem Spiel:**
+
+- Der Server der App sollte 4 GB Arbeitsspeicher haben.
+- Öffnet das Spiel im WLAN einmal auf jedem Handy, denn jedes lädt dabei rund 20 MB. Ich konnte das nur im Browser mit nachgestelltem Handy testen. Kommt ein echtes damit nicht klar, zeigt es sich so rechtzeitig.
+
 ## Wenn etwas nicht klappt
 
 | Problem | Abhilfe |

@@ -1,7 +1,7 @@
 import { createServer, type IncomingMessage, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import type { MultiPolygonCoords } from '@app/spiel';
-import { CENTRE, PFORZHEIM } from './job.ts';
+import { CENTRE, PFORZHEIM, rectangle } from './job.ts';
 import { answerFromRecording } from './overpass-recording.ts';
 
 /** Nachgebaute fremde Dienste auf diesem Rechner. Die Tests brauchen damit kein Internet. */
@@ -65,6 +65,7 @@ const KNOWN: {
   osm_id: number;
   name: string;
   detail: string;
+  country: string;
   outline: MultiPolygonCoords | null;
 }[] = [
   {
@@ -72,6 +73,7 @@ const KNOWN: {
     osm_id: 1001,
     name: 'Karlsruhe Mitte',
     detail: 'Karlsruhe, Baden-Württemberg, Deutschland',
+    country: 'de',
     outline: CENTRE,
   },
   {
@@ -79,6 +81,7 @@ const KNOWN: {
     osm_id: 1002,
     name: 'Karlsruhe',
     detail: 'Punkt ohne Fläche, Deutschland',
+    country: 'de',
     outline: null,
   },
   {
@@ -86,7 +89,24 @@ const KNOWN: {
     osm_id: 1003,
     name: 'Pforzheim',
     detail: 'Baden-Württemberg, Deutschland',
+    country: 'de',
     outline: PFORZHEIM,
+  },
+  {
+    osm_type: 'relation',
+    osm_id: 1004,
+    name: 'Frankreich',
+    detail: 'zu groß für ein Spiel',
+    country: 'fr',
+    outline: [[[[-4, 43], [7, 43], [7, 50], [-4, 50], [-4, 43]]]],
+  },
+  {
+    osm_type: 'relation',
+    osm_id: 1005,
+    name: 'Colmar',
+    detail: 'Elsass, Frankreich',
+    country: 'fr',
+    outline: rectangle(7.33, 48.06, 7.38, 48.09),
   },
 ];
 
@@ -105,6 +125,7 @@ export const fakeNominatim = () =>
           name: k.name,
           display_name: `${k.name}, ${k.detail}`,
           boundingbox: ['48.99', '49.015', '8.385', '8.425'],
+          address: { country_code: k.country },
         })),
       );
     }

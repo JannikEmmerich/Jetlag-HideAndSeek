@@ -27,6 +27,8 @@ const multiPolygon: z.ZodType<MultiPolygonCoords> = z
   .array(z.array(ring).min(1))
   .min(1, 'Die Fläche fehlt');
 
+const wholeKm2 = (km2: number) => `${Math.round(km2).toLocaleString('de-DE')} km²`;
+
 /** Umriss eines Spielgebiets, wie ihn der Host auswählt oder zeichnet. */
 export const areaSchema = multiPolygon.superRefine((area, ctx) => {
   const points = area.reduce((n, polygon) => n + polygon.reduce((m, r) => m + r.length, 0), 0);
@@ -39,7 +41,7 @@ export const areaSchema = multiPolygon.superRefine((area, ctx) => {
   } else if (km2 > MAX_AREA_KM2) {
     ctx.addIssue({
       code: 'custom',
-      message: `Die Fläche ist mit ${Math.round(km2).toLocaleString('de-DE')} km² zu groß`,
+      message: `Die Fläche ist mit ${wholeKm2(km2)} zu groß, möglich sind höchstens ${wholeKm2(MAX_AREA_KM2)}`,
     });
   }
 });

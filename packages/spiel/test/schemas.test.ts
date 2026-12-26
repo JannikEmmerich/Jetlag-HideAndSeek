@@ -6,6 +6,7 @@ import {
   circlePolygon,
   describeIssues,
   jobSchema,
+  MAX_AREA_KM2,
   regionSchema,
   slug,
   type Region,
@@ -34,11 +35,12 @@ describe('Umriss', () => {
     expect(problems(areaSchema, area)).toContain(message);
   });
 
-  test('zu groß, mit Angabe der Größe', () => {
+  test('zu groß, mit Angabe der Größe und der Grenze', () => {
     const rad = Math.PI / 180;
     const km2 = 6371.0088 ** 2 * (10 * rad) * (Math.sin(55 * rad) - Math.sin(45 * rad));
+    const [size, limit] = [km2, MAX_AREA_KM2].map((n) => Math.round(n).toLocaleString('de-DE'));
     expect(problems(areaSchema, rectangle(5, 45, 15, 55))).toEqual([
-      `Die Fläche ist mit ${Math.round(km2).toLocaleString('de-DE')} km² zu groß`,
+      `Die Fläche ist mit ${size} km² zu groß, möglich sind höchstens ${limit} km²`,
     ]);
   });
 

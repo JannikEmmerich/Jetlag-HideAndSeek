@@ -41,6 +41,8 @@ import { matchesFilter, ruleToOverpass, type Tags } from './tagfilter.ts';
 
 /** Größte Kachel bei der Suche nach Linien und Halten */
 const TRANSIT_TILE_KM = 100;
+/** Größte Kachel bei der Suche nach Verläufen. Alle Flüsse Deutschlands zusammen haben 235 MB. */
+const COURSES_TILE_KM = 300;
 /** Kleiner teilt der Import nicht. Darunter wird eine Abfrage kaum noch schneller. */
 const MIN_TILE_KM = 1.5;
 /** So viele Regeln stehen höchstens in einer Suche nach Orten. */
@@ -152,7 +154,9 @@ export class OverpassSource implements OsmSource {
     await this.client.load(
       [
         ...packagesOf(searches(false), RULES_PER_QUERY).map((p) => searchPiece(p, pointsQuery)),
-        ...packagesOf(searches(true), RULES_PER_QUERY).map((p) => searchPiece(p, coursesQuery)),
+        ...packagesOf(searches(true), RULES_PER_QUERY)
+          .flatMap((p) => inTiles(p, COURSES_TILE_KM))
+          .map((p) => searchPiece(p, coursesQuery)),
       ],
       (part) => {
         for (const element of part) elements.push(element);
@@ -242,6 +246,15 @@ function searchPiece<T extends Search>(searches: T[], queryOf: (searches: T[]) =
     split: () => parts().map((part) => searchPiece([part], queryOf)),
     cheapToSplit: searches.length > 1,
   };
+}
+
+/** Dieselben Regeln Kachel für Kachel. Ihre Rechtecke dürfen verschieden groß sein. */
+function inTiles<T extends Search>(searches: T[], maxKm: number): T[][] {
+  const tiles = searches.map((search) => tilesOf(search.tile, maxKm));
+  const count = Math.max(...tiles.map((t) => t.length));
+  return Array.from({ length: count }, (_, i) =>
+    searches.flatMap((search, k) => (tiles[k][i] ? { ...search, tile: tiles[k][i] } : [])),
+  );
 }
 
 function idPieces(ids: Iterable<number>, size: number, queryOf: (ids: string) => string): Piece[] {

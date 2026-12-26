@@ -21,7 +21,7 @@ import { HttpError } from './http-error.ts';
 
 /** So groß darf eine Gebietsdatei entpackt sein. */
 const MAX_UNPACKED_BYTES = 150 * 1024 * 1024;
-/** So viele Gebiete bleiben ausgepackt. Ganz Baden-Württemberg belegt etwa 150 MB. */
+/** So viele Gebiete bleiben ausgepackt. Ganz Deutschland belegt bis zu 400 MB. */
 const MAX_WORLDS = 2;
 
 interface Row {

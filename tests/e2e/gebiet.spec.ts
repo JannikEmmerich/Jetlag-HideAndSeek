@@ -66,6 +66,14 @@ test('vom Passwort bis zum geprüften Gebiet', async ({ page }) => {
     await expect(page.getByRole('alert')).toContainText('Wähle zuerst ein Gebiet');
   });
 
+  await test.step('bei einem zu großen Treffer steht da, woran es liegt', async () => {
+    await search(page, 'Frankreich', /Frankreich/);
+    await expect(
+      page.getByText(/„Frankreich“ geht nicht als Spielgebiet\. .* höchstens 400\.000 km²\./),
+    ).toBeVisible();
+    await expect(page.getByText('keine Fläche eingetragen')).toBeHidden();
+  });
+
   await chooseCentre(page);
   await expect(page.getByText('Die Fläche auf der Karte ist 8,1 km² groß.')).toBeVisible();
   await importExtract(page);
