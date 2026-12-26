@@ -1,3 +1,5 @@
+import { once } from 'node:events';
+import { Worker } from 'node:worker_threads';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { ImportError, OverpassClient, type OverpassOptions, type Piece } from '../src/index.ts';
 
@@ -85,6 +87,39 @@ test('rechnet der Server so lange wie erlaubt, reicht die Zeit noch für Cloudfl
   const seconds = Number(/\[timeout:(\d+)\]/.exec(data)![1]);
   // Bis zu 15 Sekunden wartet Overpass vorher auf einen freien Platz.
   expect(seconds + 15).toBeLessThan(125);
+});
+
+test('schließt der Server die Verbindung, während der Import rechnet, geht es danach normal weiter', async () => {
+  /** So viele Verbindungen hat der Server schon geschlossen. */
+  const closed = new Int32Array(new SharedArrayBuffer(4));
+  const server = new Worker(
+    `const { parentPort, workerData: closed } = require('node:worker_threads');
+    const server = require('node:http').createServer((request, response) => {
+      request.resume().on('end', () => response.end('{"elements":[]}'));
+    });
+    server.keepAliveTimeout = 0;
+    server.on('connection', (socket) => socket.on('close', () => {
+      Atomics.add(closed, 0, 1);
+      Atomics.notify(closed, 0);
+    }));
+    parentPort.on('message', () => server.closeAllConnections());
+    server.listen(0, '127.0.0.1', () => parentPort.postMessage(server.address().port));`,
+    { eval: true, workerData: closed },
+  );
+  const [port] = await once(server, 'message');
+  const { load, waits } = clientFor(numbers, {
+    endpoint: `http://127.0.0.1:${port}/`,
+    fetch: undefined,
+  });
+  for (let i = 0; i < 5; i++) {
+    // Nur eine Verbindung, die schon mehrere Abfragen getragen hat, macht Ärger.
+    await load([range(1, 1), range(2, 2)]);
+    server.postMessage('schließen');
+    // Wie beim Rechnen: Node kommt solange zu nichts anderem.
+    Atomics.wait(closed, 0, i, 5_000);
+  }
+  await server.terminate();
+  expect(waits).toEqual([]);
 });
 
 describe('der Server ist überlastet', () => {
