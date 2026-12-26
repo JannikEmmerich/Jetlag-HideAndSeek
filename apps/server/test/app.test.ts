@@ -5,7 +5,17 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import type { FastifyInstance, InjectOptions } from 'fastify';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  onTestFinished,
+  test,
+  vi,
+} from 'vitest';
 import {
   defaultEdits,
   jobSchema,
@@ -219,6 +229,24 @@ describe('Import', () => {
     const region = JSON.parse(gunzipSync(packed.rawPayload).toString('utf8')) as Region;
     expect(region.stations).toHaveLength(38);
     expect(overpass.requests).toHaveLength(length);
+  });
+
+  test('worauf der Import wartet, steht beim laufenden Schritt', async () => {
+    const { answer } = overpass;
+    onTestFinished(() => {
+      overpass.answer = answer;
+    });
+    overpass.answer = () => new Response('', { status: 429 });
+    await begin({ kind: 'overpass' });
+    await vi.waitFor(async () => {
+      const host = new URL(overpass.url).host;
+      expect(await get('/api/import')).toMatchObject({
+        steps: ['Linien und Haltestellen laden'],
+        share: 0,
+        note: `${host} ist überlastet, neuer Versuch in 30 s`,
+      });
+    }, 10_000);
+    await asHost({ method: 'DELETE', url: '/api/import' });
   });
 
   test('ein kaputter Auszug liefert eine Meldung, danach geht es weiter', async () => {

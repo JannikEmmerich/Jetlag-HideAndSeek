@@ -43,6 +43,7 @@ export class ImportRunner {
       startedAt: new Date().toISOString(),
       steps: [],
       share: null,
+      note: null,
     };
     this.current = running;
 
@@ -64,6 +65,7 @@ export class ImportRunner {
       if (message.type === 'step') {
         if (running.steps.at(-1) !== message.step) running.steps.push(message.step);
         running.share = message.share;
+        running.note = message.note;
       } else if (message.type === 'done') {
         this.regions
           .add(JSON.parse(message.json) as Region)

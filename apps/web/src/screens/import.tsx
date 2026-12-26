@@ -106,6 +106,7 @@ function Progress({ state }: { state: Extract<ImportState, { status: 'running' }
               <span>
                 {step}
                 {isCurrent && state.share !== null && <progress value={state.share} max={1} />}
+                {isCurrent && state.note && <small>{state.note}</small>}
               </span>
             </li>
           );
