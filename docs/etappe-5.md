@@ -21,7 +21,7 @@ Willst du nur einmal kurz mit echten Handys testen, reicht der [schnelle Tunnel 
 
 **Läuft auf deinem Server schon Docker** ab Version 25, fang bei Punkt 3 an. Machst du von diesem Server Backups, nimm `/var/lib/docker/volumes/spiel_daten` davon aus. Darin würden Standorte länger als 24 Stunden liegen.
 
-1. Miete einen kleinen Server mit Debian 13 oder Ubuntu 26.04. Ein Kern, 2 GB Arbeitsspeicher und 10 GB freier Platz reichen, auch für ganz Baden-Württemberg. Hinterleg beim Bestellen deinen SSH-Schlüssel. Backups und Snapshots des Anbieters lass aus, darin würden Standorte länger als 24 Stunden liegen. [Sichern](#sichern) geht anders.
+1. Miete einen kleinen Server mit Debian 13 oder Ubuntu 26.04. Ein Kern, 2 GB Arbeitsspeicher und 10 GB freier Platz reichen, auch für ganz Baden-Württemberg. Für ganz Deutschland nimm 4 GB. Hinterleg beim Bestellen deinen SSH-Schlüssel. Backups und Snapshots des Anbieters lass aus, darin würden Standorte länger als 24 Stunden liegen. [Sichern](#sichern) geht anders.
 2. Melde dich mit `ssh root@SERVER` an und installier Docker:
 
    ```sh

@@ -142,10 +142,10 @@ export async function importPlaces(
     if (maxDistanceKm === null) missing.push(type.plural);
     else if (!complete) uncertain.push(type.plural);
     if (type.reference === 'course') {
-      result.courses.push(...buildCourses(type.id, found, area));
+      for (const course of buildCourses(type.id, found, area)) result.courses.push(course);
     } else {
       const { places, duplicates } = buildPlaces(type.id, found, area);
-      result.places.push(...places);
+      for (const place of places) result.places.push(place);
       merged += duplicates;
     }
   }
@@ -193,17 +193,20 @@ function toVectors(points: LonLat[]): Float64Array {
 /** Größter Abstand, den ein Punkt aus `from` zum nächsten Punkt aus `to` hat, in Metern */
 export function farthestNearest(from: Float64Array, to: Float64Array): number {
   let worst = 1;
+  // Punkte aus `from` folgen meist dicht aufeinander. Was dem letzten nah war, ist es auch dem
+  // nächsten. Für ganz Deutschland spart das fast alle Vergleiche.
+  let close = 0;
   for (let i = 0; i < from.length; i += 3) {
     const x = from[i];
     const y = from[i + 1];
     const z = from[i + 2];
-    let nearest = -1;
-    for (let k = 0; k < to.length; k += 3) {
+    let nearest = x * to[close] + y * to[close + 1] + z * to[close + 2];
+    // Näher als der bisher ungünstigste Punkt: Dieser hier ändert nichts mehr.
+    for (let k = 0; k < to.length && nearest < worst; k += 3) {
       const cos = x * to[k] + y * to[k + 1] + z * to[k + 2];
       if (cos > nearest) {
         nearest = cos;
-        // Näher als der bisher ungünstigste Punkt: Dieser hier ändert nichts mehr.
-        if (nearest >= worst) break;
+        close = k;
       }
     }
     if (nearest < worst) worst = nearest;

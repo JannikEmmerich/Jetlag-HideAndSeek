@@ -211,6 +211,17 @@ describe('Pufferprüfung', () => {
   });
 });
 
+test('ein ganzes Land mit langem Umriss und sehr vielen Orten', async () => {
+  // Der Umriss von Deutschland hat 160.000 Punkte.
+  const ring = Array.from({ length: 200_001 }, (_, i): LonLat => {
+    const angle = ((i % 200_000) / 100_000) * Math.PI;
+    return at(5_000 * Math.cos(angle), 5_000 * Math.sin(angle));
+  });
+  const all = Array.from({ length: 150_000 }, (_, i) => place(at((i % 400) * 10, i / 100)));
+  const { places } = await importPlaces(new World(all), [museum(10)], new AreaIndex([[ring]]));
+  expect(places).toHaveLength(all.length);
+});
+
 describe('Orte', () => {
   test('gleichnamige Teile in der Nähe sind ein Ort, der größte zählt', async () => {
     const small = place(at(0), 'Stadtmuseum', 0.0001);

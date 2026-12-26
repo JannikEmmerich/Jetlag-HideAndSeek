@@ -94,6 +94,7 @@ export class Nominatim {
     if (!data.success) throw unreadable();
     const [place] = data.data;
     if (!place) throw new HttpError(404, 'Diesen Ort kennt der Suchdienst nicht mehr.');
+    const name = place.name || place.display_name.split(',')[0];
     const { geojson } = place;
     const coordinates =
       geojson?.type === 'Polygon'
@@ -101,11 +102,11 @@ export class Nominatim {
         : geojson?.type === 'MultiPolygon'
           ? geojson.coordinates
           : null;
-    const area = coordinates === null ? null : areaSchema.safeParse(coordinates);
-    return {
-      name: place.name || place.display_name.split(',')[0],
-      area: area?.success ? area.data : null,
-    };
+    if (coordinates === null) return { name, area: null };
+    const area = areaSchema.safeParse(coordinates);
+    if (area.success) return { name, area: area.data };
+    const [reason] = area.error.issues;
+    throw new HttpError(422, `„${name}“ geht nicht als Spielgebiet. ${reason.message}.`);
   }
 
   /** Fragt den Zwischenspeicher, sonst den Dienst. Anfragen laufen streng nacheinander. */

@@ -1,11 +1,16 @@
 import { beforeAll, describe, expect, test } from 'vitest';
-import type { LonLat, Region } from '@app/spiel';
+import type { Bbox, LonLat, Region } from '@app/spiel';
 import { centreJob } from '../../../tests/helpers/job.ts';
 import {
   answerFromRecording,
   answerFromSlowServer,
 } from '../../../tests/helpers/overpass-recording.ts';
-import { importRegion, OverpassSource, type OverpassElement } from '../src/index.ts';
+import {
+  importRegion,
+  OverpassSource,
+  type OverpassElement,
+  type PlaceRequest,
+} from '../src/index.ts';
 
 type Answer = (body: string, n: number) => Response | Promise<Response>;
 
@@ -91,17 +96,56 @@ function recorder(answer: (query: string) => OverpassElement[] = () => []) {
   return { source, queries };
 }
 
+/** Etwa 220 × 250 km */
+const BADEN_WUERTTEMBERG: Bbox = [7.51, 47.53, 10.5, 49.79];
+/** Etwa 640 × 870 km */
+const GERMANY: Bbox = [5.87, 47.27, 15.04, 55.1];
+
+/** Jede Seite ist entweder außen oder zugleich die Seite einer Nachbarkachel. */
+function expectNoGaps(tiles: string[][], [, , maxLon, maxLat]: Bbox) {
+  for (const [south, west, north, east] of tiles) {
+    expect(
+      Number(north) === maxLat || tiles.some((t) => t[0] === north && t[1] === west),
+    ).toBe(true);
+    expect(Number(east) === maxLon || tiles.some((t) => t[1] === east && t[0] === south)).toBe(
+      true,
+    );
+  }
+}
+
 test('ein großes Gebiet wird in Kacheln ohne Lücke abgesucht', async () => {
   const { source, queries } = recorder();
-  // Etwa 220 × 250 km
-  await source.loadTransit([{ any: [{ route: ['tram'] }], none: [] }], [7.51, 47.53, 10.5, 49.79]);
+  await source.loadTransit([{ any: [{ route: ['tram'] }], none: [] }], BADEN_WUERTTEMBERG);
   const tiles = queries.map((q) => /\(([\d.,]+)\);\)->\.r/.exec(q)![1].split(','));
   expect(tiles).toHaveLength(9);
-  for (const [south, west, north, east] of tiles) {
-    // Jede Seite ist entweder außen oder zugleich die Seite einer Nachbarkachel.
-    expect(north === '49.79000' || tiles.some((t) => t[0] === north && t[1] === west)).toBe(true);
-    expect(east === '10.50000' || tiles.some((t) => t[1] === east && t[0] === south)).toBe(true);
+  expectNoGaps(tiles, BADEN_WUERTTEMBERG);
+});
+
+test('Flüsse und Grenzen eines ganzen Landes kommen Kachel für Kachel', async () => {
+  const load = async (bbox: Bbox) => {
+    const { source, queries } = recorder();
+    const wanted = (key: string, withCourse: boolean): PlaceRequest => ({
+      filter: { any: [{ [key]: ['a'] }, { [key]: ['b'] }], none: [] },
+      bbox,
+      withCourse,
+    });
+    await source.loadPlaces([wanted('waterway', true), wanted('leisure', false)]);
+    const courses = queries.filter((q) => q.includes('geom'));
+    expect(queries.length - courses.length).toBe(1);
+    return courses;
+  };
+  expect(await load(BADEN_WUERTTEMBERG)).toHaveLength(1);
+
+  const courses = await load(GERMANY);
+  expect(courses).toHaveLength(9);
+  for (const rule of ['"a"', '"b"']) {
+    const tiles = courses.map((q) =>
+      new RegExp(`way\\["waterway"=${rule}\\]\\(([\\d.,]+)\\)`).exec(q)![1].split(','),
+    );
+    expectNoGaps(tiles, GERMANY);
   }
+  // Der Verlauf endet am Rand des Rechtecks und nicht an der Kachel.
+  for (const query of courses) expect(query).toContain('geom(47.27000,5.87000,55.10000,15.04000)');
 });
 
 test('Linien und Grenzen kommen in Päckchen, jede nur einmal', async () => {
@@ -110,7 +154,7 @@ test('Linien und Grenzen kommen in Päckchen, jede nur einmal', async () => {
       ? Array.from({ length: 450 }, (_, i) => ({ type: 'relation', id: i + 1 }))
       : [],
   );
-  await source.loadTransit([{ any: [{ route: ['bus'] }], none: [] }], [7.51, 47.53, 10.5, 49.79]);
+  await source.loadTransit([{ any: [{ route: ['bus'] }], none: [] }], BADEN_WUERTTEMBERG);
   const packages = queries.flatMap(
     (q) => /rel\(id:([\d,]+)\)/.exec(q)?.[1].split(',').length ?? [],
   );

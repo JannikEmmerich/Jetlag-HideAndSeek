@@ -89,10 +89,6 @@ export class AreaIndex {
 
   /** Punkte auf dem Rand mit höchstens `spacingM` Abstand */
   borderPoints(spacingM: number): LonLat[] {
-    const points: LonLat[] = [];
-    for (const polygon of this.outline) {
-      for (const ring of polygon) points.push(...densify(ring, spacingM));
-    }
-    return points;
+    return this.outline.flatMap((polygon) => polygon.flatMap((ring) => densify(ring, spacingM)));
   }
 }
