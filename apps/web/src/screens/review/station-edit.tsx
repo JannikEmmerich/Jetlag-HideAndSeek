@@ -2,11 +2,11 @@ import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } fr
 import {
   bboxOf,
   centreOf,
-  CLOSE_STATIONS_M,
   distance,
   mergeStations,
   moveStops,
   positionOf,
+  SAME_STATION_M,
   suggestedSplit,
   UNNAMED_STATION,
   type ActiveStation,
@@ -270,7 +270,7 @@ function SplitDialog({
 }: ViewProps & { chosen: Station['stops']; onClose: () => void }) {
   const near = nearby(stations, centreOf(chosen), station.id, 300).slice(0, 3);
   const [target, setTarget] = useState(
-    near[0] && near[0].meters < CLOSE_STATIONS_M ? near[0].station.id : 'new',
+    near[0] && near[0].meters < SAME_STATION_M ? near[0].station.id : 'new',
   );
   const [name, setName] = useState(commonOwnName(chosen));
   const fresh = target === 'new';

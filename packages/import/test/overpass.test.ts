@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, test } from 'vitest';
-import type { Region } from '@app/spiel';
+import type { LonLat, Region } from '@app/spiel';
 import { centreJob } from '../../../tests/helpers/job.ts';
 import {
   answerFromRecording,
@@ -115,6 +115,22 @@ test('Linien und Grenzen kommen in Päckchen, jede nur einmal', async () => {
     (q) => /rel\(id:([\d,]+)\)/.exec(q)?.[1].split(',').length ?? [],
   );
   expect(packages).toEqual([200, 200, 50]);
+});
+
+test('fehlende Namen kommen in Päckchen, jeder nur einmal', async () => {
+  const elements: OverpassElement[] = [
+    { type: 'node', id: 1, lat: 49, lon: 8.4, tags: { railway: 'halt', name: 'Kelterstraße' } },
+    { type: 'node', id: 2, lat: 49, lon: 8.5, tags: { highway: 'bus_stop', name: 'Kelter' } },
+    { type: 'node', id: 3, lat: 49, lon: 8.4, tags: { railway: 'switch', name: 'W 12' } },
+  ];
+  const { source, queries } = recorder(() => elements);
+  const near = Array.from({ length: 250 }, (_, i): LonLat => [8 + i / 1000, 49]);
+  expect(await source.loadNames(near, 200)).toEqual([
+    { name: 'Kelterstraße', position: [8.4, 49], station: true },
+    { name: 'Kelter', position: [8.5, 49], station: false },
+  ]);
+  expect(queries.map((q) => q.match(/node\(around:210,/g)!.length)).toEqual([100, 100, 50]);
+  expect(queries[2]).toContain('node(around:210,49.000000,8.249000)["name"]');
 });
 
 test('eine Linie, die versehentlich als Bahnsteig eingetragen ist, wird keine Haltestelle', async () => {

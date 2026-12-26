@@ -25,6 +25,8 @@ Im Überblick sollten rund 350 Haltestellen und 60 Linien stehen, darunter die H
   - „Passt so“ nimmt sie aus der Prüfliste.
 
   Das geht mit jeder Haltestelle, nicht nur mit den auffälligen. „Änderungen zurücknehmen“ stellt den Stand vom Import wieder her.
+
+  Fehlt an einer Haltestelle der Name, sucht ihn der Import nebenan, wo ihn auch die Karte zeigt. Gebiete von vor dieser Änderung musst du dafür neu importieren.
 - **Orte:** Öffne zum Beispiel „Museen“ und schalte einen Eintrag aus, den ihr nicht zählen wollt. Auf der Karte verblasst er.
 - **Orte im Umland:** Der Schalter ganz oben unter „Orte“ entscheidet, ob Orte außerhalb der Stadt für Fragen zählen.
 - **Grenzen:** Hier stehen die 27 Stadtteile.

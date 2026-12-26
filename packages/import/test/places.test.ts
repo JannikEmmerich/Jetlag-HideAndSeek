@@ -70,6 +70,10 @@ class World implements OsmSource {
     throw new Error('wird hier nicht gebraucht');
   }
 
+  loadNames(): never {
+    throw new Error('wird hier nicht gebraucht');
+  }
+
   loadBoundaries(): never {
     throw new Error('wird hier nicht gebraucht');
   }

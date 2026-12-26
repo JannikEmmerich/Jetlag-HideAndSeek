@@ -126,9 +126,7 @@ describe('Linien', () => {
 
 describe('beide Quellen liefern dasselbe', () => {
   test('Haltestellen und Linien', () => {
-    expect(overpass.stations.map((s) => [s.id, s.name, s.stops.length])).toEqual(
-      extract.stations.map((s) => [s.id, s.name, s.stops.length]),
-    );
+    expect(overpass.stations).toEqual(extract.stations);
     expect(overpass.lines).toEqual(extract.lines);
   });
 

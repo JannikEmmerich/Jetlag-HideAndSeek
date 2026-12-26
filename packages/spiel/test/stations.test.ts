@@ -174,7 +174,7 @@ describe('Prüfliste', () => {
   const odd = row({
     stations: [
       station('n1', 'Stadwerke', stop('n1', 0)),
-      station('n2', 'Stadtwerke', stop('n2', 50), stop('n22', 60)),
+      station('n2', 'Stadtwerke', stop('n2', 30), stop('n22', 40)),
       station('n3', UNNAMED_STATION, stop('n3', 3000)),
       station('n4', 'Zizenhausen', stop('n4', 5000), stop('n5', 28_800)),
     ],
@@ -190,20 +190,24 @@ describe('Prüfliste', () => {
       ['close', 'n1'],
     ]);
     expect(problems[0]).toMatchObject({ extentM: expect.closeTo(23_800, -2) });
-    expect(problems[2]).toMatchObject({ other: 'n2', distanceM: expect.closeTo(55, 0) });
+    expect(problems[2]).toMatchObject({ other: 'n2', distanceM: expect.closeTo(35, 0) });
     expect(stationProblems(region, start)).toEqual([]);
   });
 
-  test('ist eine ohne Namen dabei, steht das Paar unter ihr', () => {
-    const nameless = row({
-      stations: [
-        station('n1', 'Anger', stop('n1', 0), stop('n11', 10)),
-        station('n2', UNNAMED_STATION, stop('n2', 60)),
-      ],
-      lines: [],
-    });
-    const active = { ...nameless, lines: row().lines.map((l) => ({ ...l, variants: [] })) };
-    expect(stationProblems(active, defaultEdits(active))).toEqual([
+  test('ist eine ohne Namen dabei, steht das Paar unter ihr, auch bei mehr Abstand', () => {
+    const pair = (name: string) => {
+      const both = row({
+        stations: [
+          station('n1', 'Anger', stop('n1', 0), stop('n11', 10)),
+          station('n2', name, stop('n2', 60)),
+        ],
+        lines: [],
+      });
+      const active = { ...both, lines: row().lines.map((l) => ({ ...l, variants: [] })) };
+      return stationProblems(active, defaultEdits(active));
+    };
+    expect(pair('Brunnen')).toEqual([]);
+    expect(pair(UNNAMED_STATION)).toEqual([
       { station: 'n2', kind: 'unnamed' },
       { station: 'n2', kind: 'close', other: 'n1', distanceM: expect.closeTo(55, 0) },
     ]);

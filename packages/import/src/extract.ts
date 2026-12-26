@@ -17,7 +17,10 @@ import { readPbfHeader, scanPbf, type PbfHeader } from './pbf.ts';
 import {
   isStopCandidate,
   memberId,
+  namedPoint,
+  STOP_TAGS,
   stopsOfRoute,
+  type NamedPoint,
   type OsmId,
   type OsmMember,
   type OsmSource,
@@ -71,6 +74,7 @@ export class ExtractSource implements OsmSource {
   private readonly masters: RawGroup[] = [];
   private readonly stopAreas: RawGroup[] = [];
   private readonly stops = new Map<OsmId, RawStop>();
+  private readonly names: NamedPoint[] = [];
   private readonly places: (RawPlace & { tags: Tags })[] = [];
   private readonly boundaries: (RawBoundary & { bbox: Bbox })[] = [];
   /** Anzahl der Knoten je Feld */
@@ -124,7 +128,7 @@ export class ExtractSource implements OsmSource {
     const stopNodeIds = new Set<number>();
     const stopWayIds = new Set<number>();
     const stopRelationIds = new Set<number>();
-    const relationMembers = new Map<number, OsmMember[]>();
+    const platforms = new Map<number, { tags: Tags; wayIds: number[] }>();
     await scanPbf(
       path,
       {
@@ -144,7 +148,7 @@ export class ExtractSource implements OsmSource {
           } else if (tags.public_transport === 'stop_area') {
             this.stopAreas.push({ id, tags, members: members().map(memberId) });
           } else if (tags.public_transport === 'platform') {
-            relationMembers.set(id, members());
+            platforms.set(id, { tags, wayIds: waysOf(members()) });
           }
           if (tags.boundary === 'administrative' && levels.has(tags.admin_level)) {
             boundaryRelations.push({ id, tags, members: members() });
@@ -156,10 +160,10 @@ export class ExtractSource implements OsmSource {
     );
     for (const id of stopWayIds) wayIds.add(id);
     for (const { members } of [...boundaryRelations, ...placeRelations]) {
-      for (const m of members) if (m.type === 'w') wayIds.add(m.ref);
+      for (const id of waysOf(members)) wayIds.add(id);
     }
     for (const id of stopRelationIds) {
-      for (const m of relationMembers.get(id) ?? []) if (m.type === 'w') wayIds.add(m.ref);
+      for (const wayId of platforms.get(id)?.wayIds ?? []) wayIds.add(wayId);
     }
 
     // 2. Durchgang: Wege. Danach ist klar, welche Knoten gebraucht werden.
@@ -190,12 +194,14 @@ export class ExtractSource implements OsmSource {
       path,
       {
         node: {
-          keys,
+          keys: new Set([...keys, ...Object.keys(STOP_TAGS)]),
           ids: nodeIds,
           visit: (id, lon, lat, tags) => {
             const position: LonLat = [lon, lat];
             if (nodeIds.has(id)) nodes.set(id, position);
             if (stopNodeIds.has(id)) this.stops.set(`n${id}`, { id: `n${id}`, position, tags });
+            const name = namedPoint(tags, position);
+            if (name) this.names.push(name);
             if (isPlace(tags)) {
               this.places.push({ id: `n${id}`, tags, bbox: [lon, lat, lon, lat], ways: [] });
             }
@@ -232,8 +238,8 @@ export class ExtractSource implements OsmSource {
     };
     for (const id of stopWayIds) addStopShape(`w${id}`, ways.get(id)?.tags ?? {}, [id]);
     for (const id of stopRelationIds) {
-      const members = relationMembers.get(id) ?? [];
-      addStopShape(`r${id}`, {}, members.filter((m) => m.type === 'w').map((m) => m.ref));
+      const platform = platforms.get(id);
+      if (platform) addStopShape(`r${id}`, platform.tags, platform.wayIds);
     }
     for (const route of this.routes) {
       route.stops = stopsOfRoute(routeMembers.get(route.id)!, this.stops);
@@ -254,7 +260,7 @@ export class ExtractSource implements OsmSource {
     };
     for (const [id, way] of ways) if (isPlace(way.tags)) addPlace(`w${id}`, way.tags, [id]);
     for (const { id, tags, members } of placeRelations) {
-      addPlace(`r${id}`, tags, members.filter((m) => m.type === 'w').map((m) => m.ref));
+      addPlace(`r${id}`, tags, waysOf(members));
     }
     for (const { id, tags, members } of boundaryRelations) {
       const parts = members
@@ -277,6 +283,10 @@ export class ExtractSource implements OsmSource {
       stopAreas: this.stopAreas.filter((a) => a.members.some((id) => stops.has(id))),
       stops,
     };
+  }
+
+  async loadNames(): Promise<NamedPoint[]> {
+    return this.names;
   }
 
   async loadPlaces(requests: PlaceRequest[]): Promise<RawPlace[]> {
@@ -335,6 +345,10 @@ export class ExtractSource implements OsmSource {
     }
     return false;
   }
+}
+
+function waysOf(members: OsmMember[]): number[] {
+  return members.filter((m) => m.type === 'w').map((m) => m.ref);
 }
 
 function cellOf(lon: number, lat: number): number {

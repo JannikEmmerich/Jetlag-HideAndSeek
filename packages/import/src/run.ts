@@ -16,7 +16,12 @@ import type { OverpassOptions } from './overpass-client.ts';
 import { OverpassSource } from './overpass.ts';
 import { importPlaces } from './places.ts';
 import type { OsmSource } from './source.ts';
-import { buildTransit } from './transit.ts';
+import {
+  buildTransit,
+  STATION_NAME_M,
+  unnamedStations,
+  withNearbyNames,
+} from './transit.ts';
 
 export interface ImportOptions {
   /**
@@ -73,11 +78,18 @@ export async function runImport(
   const area = new AreaIndex(job.area);
 
   onStep('Linien und Haltestellen laden');
-  const rawTransit = await source.loadTransit(
+  let rawTransit = await source.loadTransit(
     job.modes.map((m) => m.filter),
     expandBbox(area.bbox, TRANSIT_MARGIN_M),
   );
   signal?.throwIfAborted();
+  const unnamed = unnamedStations(rawTransit, job, area);
+  if (unnamed.length > 0) {
+    onStep('Fehlende Namen von Haltestellen suchen');
+    const near = unnamed.flatMap((station) => station.stops.map((stop) => stop.position));
+    const names = await source.loadNames(near, STATION_NAME_M);
+    rawTransit = withNearbyNames(rawTransit, unnamed, names);
+  }
   const transit = buildTransit(rawTransit, job, area);
   if (transit.stations.length === 0) {
     throw new ImportError(
