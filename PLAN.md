@@ -207,6 +207,8 @@ Startbelegung der Ortstypen in `config/orte.yaml`. Die Zahlen sind das Ergebnis 
 
 Verwaltungsebenen sind je Land und Stadt einstellbar, weil OSM sie uneinheitlich erfasst. In Karlsruhe verteilen sich die Stadtteile auf die Ebenen 9 und 10: Erst beide zusammen decken die Stadt zu 100 % ab, und Wettersbach enthält noch einmal Grünwettersbach und Palmbach. Der Import fasst Ebenen deshalb auf Wunsch zusammen und meldet Lücken und Überlappungen.
 
+Voreingestellt sind sie für 46 Länder in Europa, mit deutschem und einheimischem Namen wie „Gemeinde / commune“. Welches Land gilt, entscheidet der erste gesuchte Ort. Das Zusammenfassen hilft auch hier: Wien, Prag und Zagreb sind Land und Gemeinde zugleich und stehen in OSM nur auf Ebene 4.
+
 ## 7. Import aus OpenStreetMap
 
 Ein Import läuft einmal pro Spielgebiet, auf dem Server oder per Skript auf deinem Rechner. Beide Wege nutzen denselben Code und erzeugen dieselbe Datei.
@@ -251,6 +253,12 @@ Ein Import läuft einmal pro Spielgebiet, auf dem Server oder per Skript auf dei
 - **Prüfliste:** Eine einzige Haltestelle bleibt für den Host, weil am Alexanderplatz zwei Bahnhöfe 16 m auseinanderliegen. Vor der Suche nach fehlenden Namen waren es 27 ohne Namen und 13 Paare.
 - **Aufwand:** Mit dem Auszug von 4,9 GB sind es 10 bis 13 Minuten und bis zu 3,5 GB Speicher. Über Overpass lädt der Import in 265 Abfragen 989 MB, das dauert 10 Minuten und braucht 2 GB.
 - **Im Spiel:** Die Gebietsdatei hat 24,5 MB, ohne Stadtteile 17,2 MB. Ein nachgestelltes, vierfach gebremstes Handy öffnet sie in rund 2 Sekunden und zeigt Vorschauen in Stichproben nach 0,1 bis 2 Sekunden. Seine Seite belegt mit Karte bis zu 800 MB Speicher, ohne Stadtteile rund 200 MB weniger.
+
+**In anderen Ländern geprüft** mit Auszügen von BBBike: Probeimporte in 46 Städten aus 27 Ländern. Außerdem habe ich in 44 Ländern nachgesehen, welche Grenzen am Mittelpunkt einzelner Städte liegen, und das mit dem OSM-Wiki verglichen. Wo beides nicht passte, gilt OSM: Im Kosovo stehen die Bezirke zum Beispiel auf Ebene 5 statt 4.
+
+- **Fehlende Ebenen:** Manche Städte haben in OSM keine Stadtteile, zum Beispiel Rotterdam, Ljubljana und Manchester. Dann bleiben nur die Gemeinden.
+- **Nummern im Namen:** In Polen trägt jeder Steig eine. Seit der Import sie erkennt, hat der Kern von Warschau 839 statt 2.086 Haltestellen, und auf der Prüfliste stehen 3 statt 546 Paare.
+- **Gegenüber ein anderer Name:** In Barcelona, Dublin und Manchester heißen die beiden Straßenseiten oft verschieden, dort bleiben 100 bis 300 Paare zu prüfen.
 
 **Quellen:** Overpass für einzelne Städte, ein OSM-Auszug als Datei für große Gebiete oder wenn Overpass nicht antwortet. Endet der Auszug genau am Rand des Gebiets, wie der von Geofabrik für Baden-Württemberg, fehlt nur das Umland. Mit einem so zugeschnittenen Karlsruher Auszug kam im Stadtgebiet dasselbe heraus wie mit dem großen.
 
@@ -384,7 +392,7 @@ Bezeichner im Code auf Englisch, Oberfläche und Anleitungen auf Deutsch.
 
 | Punkt | Warum offen | Klärung |
 |---|---|---|
-| Städte außerhalb Deutschlands | Verkehrsmittel und Verwaltungsebenen sind nur für Deutschland geprüft | sobald ihr dort spielen wollt. Beides steht in `config/` |
+| Züge außerhalb Deutschlands | „S-Bahn“ und „Regionalzug“ erkennt die App an Nummern wie S1 oder RE 45. In Madrid heißen Vorortzüge C-3, in Lyon TER, in Stockholm 43 | sobald ihr dort mit dem Zug spielen wollt, in `config/verkehrsmittel.yaml` |
 | Umzugsdauer und Distanzen in Kilometern | die Regelseiten nennen keine Umzugsdauer und nur Meilen | ihr, mit euren Karten und Schritt 4 der [Anleitung zu Etappe 3](docs/etappe-3.md) |
 | iPhone: Beitritt über den Home-Bildschirm, Display wach halten, Foto aufnehmen, Push | geht nur auf einem echten Gerät. Ob ein QR-Code die installierte App oder Safari öffnet, ist nicht belegt | ihr, mit Schritt 5 der [Anleitung zu Etappe 2](docs/etappe-2.md) und Schritt 3 der Anleitungen zu [Etappe 3](docs/etappe-3.md) und [Etappe 4](docs/etappe-4.md) |
 | GPS und Akku auf echten Handys | im Testbrowser geprüft, draußen noch nicht | ihr, mit Schritt 4 der [Anleitung zu Etappe 5](docs/etappe-5.md) |

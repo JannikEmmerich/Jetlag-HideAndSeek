@@ -1,7 +1,7 @@
 # Nur für die Tests. Im Spiel gelten die Dateien in config/.
 
 laender:
-  - id: deutschland
+  - id: de
     name: Deutschland
     grenzen:
       - { id: land, name: Bundesland, ebenen: [4] }
@@ -9,6 +9,12 @@ laender:
       - { id: kreis, name: Stadt- oder Landkreis, ebenen: [6] }
       - { id: gemeinde, name: Gemeinde, ebenen: [6, 8] }
       - { id: stadtteil, name: Stadtteil, ebenen: [9, 10] }
+
+  - id: fr
+    name: Frankreich
+    grenzen:
+      - { id: land, name: Region / région, ebenen: [4] }
+      - { id: gemeinde, name: Gemeinde / commune, ebenen: [8] }
 
   - id: anderes
     name: anderes Land

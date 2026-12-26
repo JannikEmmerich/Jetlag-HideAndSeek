@@ -11,7 +11,15 @@ import {
   type SetupInfo,
 } from '@app/spiel';
 import { api, saveResponse } from '../lib/api.ts';
-import { clearDraft, loadDraft, nameOf, saveDraft, type Draft } from '../lib/draft.ts';
+import {
+  atPlace,
+  clearDraft,
+  countryPart,
+  loadDraft,
+  nameOf,
+  saveDraft,
+  type Draft,
+} from '../lib/draft.ts';
 import { formatKm } from '../lib/format.ts';
 import { mergeParts } from '../lib/merge.ts';
 import { joinNames, withDrawn, withPart, type AreaPart } from '../lib/parts.ts';
@@ -115,11 +123,12 @@ function NewRegion({ setup, mapStyle }: { setup: SetupInfo; mapStyle: string }) 
                 )}
                 <AreaPicker
                   setup={setup}
-                  onPart={(part) => {
-                    endDrawing(true);
-                    changeParts((list) => withPart(list, part));
+                  onChoose={(hit, area) => {
+                    if (area) endDrawing(true);
+                    setDraft((d) => atPlace(d, hit.country, setup));
+                    if (area) changeParts((list) => withPart(list, area));
+                    else setFocus(hit.bbox);
                   }}
-                  onFocus={setFocus}
                 />
                 <Button disabled={drawing} onClick={() => setDrawing(true)}>
                   {parts.length > 0 ? 'Noch eine Fläche zeichnen' : 'Fläche selbst zeichnen'}
@@ -131,13 +140,16 @@ function NewRegion({ setup, mapStyle }: { setup: SetupInfo; mapStyle: string }) 
                   </Notice>
                 )}
                 {area && !drawing && (
-                  <Field
-                    label="Name des Gebiets"
-                    value={nameOf(draft)}
-                    maxLength={80}
-                    onChange={(event) => change({ name: event.target.value })}
-                    hint={`Die Fläche auf der Karte ist ${formatKm(areaKm2, 'km²')} groß.`}
-                  />
+                  <>
+                    <Field
+                      label="Name des Gebiets"
+                      value={nameOf(draft)}
+                      maxLength={80}
+                      onChange={(event) => change({ name: event.target.value })}
+                      hint={`Die Fläche auf der Karte ist ${formatKm(areaKm2, 'km²')} groß.`}
+                    />
+                    <CountryPicker setup={setup} draft={draft} onChange={change} />
+                  </>
                 )}
               </section>
             </li>
@@ -192,23 +204,46 @@ function PartList({ parts, onRemove }: { parts: AreaPart[]; onRemove: (id: strin
   );
 }
 
+/** Das Land bestimmt, wie die Verwaltungsgrenzen heißen und auf welchen Ebenen sie liegen. */
+function CountryPicker({ setup, draft, onChange }: PartProps) {
+  const levels = draft.adminLevels.filter((level) => level.on).map((level) => level.name);
+  return (
+    <label className="field">
+      <span className="field__label">Land</span>
+      <select
+        className="input"
+        value={draft.country}
+        onChange={(event) =>
+          onChange(countryPart(setup.countries.find((c) => c.id === event.target.value)!))
+        }
+      >
+        {setup.countries.map((country) => (
+          <option key={country.id} value={country.id}>
+            {country.name}
+          </option>
+        ))}
+      </select>
+      {levels.length > 0 && <small>Grenzen für die Fragen: {joinNames(levels)}</small>}
+    </label>
+  );
+}
+
 /** Ortssuche. Sie fragt den Dienst nur auf Knopfdruck, das verlangen dessen Regeln. */
 function AreaPicker({
   setup,
-  onPart,
-  onFocus,
+  onChoose,
 }: {
   setup: SetupInfo;
-  onPart: (part: AreaPart) => void;
-  onFocus: (bbox: Bbox) => void;
+  /** null: Zu diesem Treffer kennt OpenStreetMap keine Fläche. */
+  onChoose: (hit: SearchHit, area: AreaPart | null) => void;
 }) {
   const [query, setQuery] = useState('');
   const [hits, setHits] = useState<SearchHit[] | null>(null);
   const [missing, setMissing] = useState<string | null>(null);
   const { busy, error, run } = useAction();
   // Während der Umriss lädt, kann jemand auf der Karte weiterzeichnen.
-  const add = useRef(onPart);
-  add.current = onPart;
+  const chosen = useRef(onChoose);
+  chosen.current = onChoose;
 
   if (!setup.search) {
     return (
@@ -231,11 +266,11 @@ function AreaPicker({
     void run(async () => {
       const outline = hit.mayHaveOutline ? await api.outline(hit.osm) : null;
       if (outline?.area) {
-        add.current({ id: hit.osm, name: outline.name || hit.name, area: outline.area });
+        chosen.current(hit, { id: hit.osm, name: outline.name || hit.name, area: outline.area });
         setHits(null);
         setQuery('');
       } else {
-        onFocus(hit.bbox);
+        chosen.current(hit, null);
         setMissing(hit.name);
       }
     });
@@ -349,26 +384,6 @@ function Advanced({ setup, draft, onChange }: PartProps) {
       </fieldset>
       <fieldset className="stack">
         <legend className="field__label">Verwaltungsgrenzen</legend>
-        <label className="field">
-          <span className="visually-hidden">Land</span>
-          <select
-            className="input"
-            value={draft.country}
-            onChange={(event) => {
-              const country = setup.countries.find((c) => c.id === event.target.value)!;
-              onChange({
-                country: country.id,
-                adminLevels: country.levels.map((level) => ({ ...level, on: true })),
-              });
-            }}
-          >
-            {setup.countries.map((country) => (
-              <option key={country.id} value={country.id}>
-                {country.name}
-              </option>
-            ))}
-          </select>
-        </label>
         <ul className="levels">
           {draft.adminLevels.map((level, i) => (
             <li key={level.id}>

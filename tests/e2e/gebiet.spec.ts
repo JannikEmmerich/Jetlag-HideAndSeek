@@ -297,6 +297,27 @@ test('mehrere Orte ergeben zusammen ein Gebiet', async ({ page }) => {
   }
 });
 
+test('das Land des ersten Orts bestimmt die Grenzen', async ({ page }) => {
+  await logIn(page);
+  await page.goto('/gebiete/neu');
+  const country = page.getByRole('combobox', { name: /^Land/ });
+  const levels = page.getByText(/^Grenzen für die Fragen: /);
+  await search(page, 'Colmar', /Colmar/);
+  await expect(country).toHaveValue('fr');
+  await expect(levels).toHaveText('Grenzen für die Fragen: Region / région und Gemeinde / commune');
+
+  await test.step('ein Ort jenseits der Grenze ändert daran nichts, der Host schon', async () => {
+    await search(page, 'Pforzheim', /Pforzheim/);
+    await expect(country).toHaveValue('fr');
+    await country.selectOption('Deutschland');
+    await page.getByText('Ortstypen und Grenzen ändern').click();
+    await page.getByRole('switch', { name: 'Regierungsbezirk laden' }).click();
+    await expect(levels).toHaveText(
+      'Grenzen für die Fragen: Bundesland, Stadt- oder Landkreis, Gemeinde und Stadtteil',
+    );
+  });
+});
+
 test.describe('Fläche zeichnen', () => {
   const corners: [number, number][] = [[0.3, 0.35], [0.7, 0.35], [0.7, 0.65], [0.3, 0.65]];
   const start = (page: Page) => page.getByRole('button', { name: /Fläche (selbst )?zeichnen/ });

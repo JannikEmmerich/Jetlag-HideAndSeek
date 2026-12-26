@@ -1090,14 +1090,27 @@ details > summary {
 
 .levels {
   display: grid;
-  gap: 0.75rem;
+  gap: 1.25rem;
 }
 
+/* Am Handy steht der Name in der eigenen Zeile, denn er kann aus zwei Sprachen bestehen. */
 .levels > li {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 6.5rem 60px;
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem;
+}
+
+.levels .input {
+  width: 6.5rem;
+}
+
+.levels .input:first-child {
+  flex: 1 1 18rem;
+}
+
+.levels > li > :last-child {
+  margin-left: auto;
 }
 
 dialog {
