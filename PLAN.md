@@ -243,6 +243,10 @@ Ein Import läuft einmal pro Spielgebiet, auf dem Server oder per Skript auf dei
 
 **Quellen:** Overpass für einzelne Städte, ein OSM-Auszug als Datei für große Gebiete oder wenn Overpass nicht antwortet. Endet der Auszug genau am Rand des Gebiets, wie der von Geofabrik für Baden-Württemberg, fehlt nur das Umland. Mit einem so zugeschnittenen Karlsruher Auszug kam im Stadtgebiet dasselbe heraus wie mit dem großen.
 
+**Overpass in Stücken:** Der Import schickt viele kleine Abfragen nacheinander, 16 für Karlsruhe und 37 für ganz Baden-Württemberg mit S-Bahn. Linien und Grenzen sucht er zuerst nur mit Kennung und holt sie dann in Päckchen, so kommt jede nur einmal. An einem Stück darf Overpass höchstens 90 Sekunden rechnen. Reicht das nicht, teilt er es: erst nach Ortstypen, dann die Fläche in vier Kacheln. Die Grenze ist so knapp, weil Cloudflare nach 125 Sekunden ohne Antwort mit HTTP 524 abbricht. Daran ist dein Import am 26.12.2026 gescheitert, vorher waren es wenige große Abfragen mit bis zu 180 Sekunden.
+
+Geprüft mit eigenen Overpass-Servern: Karlsruhe, Stadt mit Landkreis und Baden-Württemberg ergeben in Stücken dasselbe Gebiet wie vorher, auch wenn der Server nachgestellt 20- bis 80-mal so langsam ist.
+
 **Skript:** Eine einzelne Datei, die nur Node ab Version 22 braucht. Die App erzeugt dazu eine Auftragsdatei mit Gebiet, Verkehrsmitteln und Ortstypen, so passt das Ergebnis auch zu selbst gezeichneten Flächen.
 
 > **Nutzungsregeln der öffentlichen Dienste**
@@ -319,7 +323,7 @@ Bezeichner im Code auf Englisch, Oberfläche und Anleitungen auf Deutsch.
 ### Etappe 1: OSM-Import, Karte, Spielgebiet
 - **Stand:** gebaut am 24.12.2026.
 - **Umfang:** Projektgerüst, Konfigurationsdateien, Import aus Overpass und aus OSM-Auszügen, auf dem Server und als Skript, Upload, Ortssuche, Fläche zeichnen, Prüfansicht für den Host, automatische Tests auf GitHub.
-- **Nach deinem Test ergänzt:** mehrere Orte und Flächen zusammenfassen, Haltestellen umbenennen, zusammenlegen und aufteilen, Suche nach dem Zeichnen repariert.
+- **Nach deinem Test ergänzt:** mehrere Orte und Flächen zusammenfassen, Haltestellen umbenennen, zusammenlegen und aufteilen, Suche nach dem Zeichnen repariert, Overpass in kleinen Stücken abfragen.
 - **Tests:** Zusammenfassen von Haltestellen, S-Linien und Stadtteile in Karlsruhe, gleiche Liniennummer in zwei Verbünden, Pufferprüfung, kaputte Uploads. Grundlage ist ein kleiner Ausschnitt echter Karlsruher Daten, damit die Tests ohne Netz laufen.
 - **Ausprobieren:** App starten, „Karlsruhe“ suchen, Bus und Tram wählen, importieren. Stimmen Name und Linien eurer Haltestelle? Einen falschen Ort entfernen. Danach das Skript auf deinem Rechner starten und das Ergebnis hochladen. Schritt für Schritt steht das in [docs/etappe-1.md](docs/etappe-1.md).
 
@@ -393,6 +397,7 @@ Hinweise zur Cloud-Umgebung, am 23. und 24.12.2026 ausprobiert:
 - **Karte:** MapLibre 6 zeichnet im Testbrowser die echte Hintergrundkarte mit den Karlsruher Haltestellen, die Quellenangabe erscheint. MapLibre 6 besteht nur aus ES-Modulen mit getrennter Worker-Datei, die mit ausgeliefert werden muss.
 - **Browsertests:** Seiten unter fremden Namen und deren WebSockets gehen durch den Proxy der Umgebung und scheitern. `localhost` und `0.0.0.0` gehen direkt, `0.0.0.0` gilt dabei wie eine WLAN-Adresse als unsicher.
 - **Docker:** Installiert, der Dienst läuft aber nicht von selbst. `dockerd` startet von Hand und braucht `HTTP_PROXY` und `HTTPS_PROXY`. Beim Bauen kennt npm die Prüfstelle des Proxys nicht. Es hilft ein eigenes Grundimage mit `NODE_EXTRA_CA_CERTS`, das eine zweite Compose-Datei unter `additional_contexts` für `node:26-slim` einsetzt.
+- **Overpass:** Statt der öffentlichen Server läuft hier das Image `wiktorn/overpass-api` in Docker, gefüllt mit Auszügen von BBBike: `osmium cat -f osm -o - DATEI | update_database`. Für Karlsruhe braucht es 3,5 GB Platz.
 - **IPv6:** Der Kernel hier kann es nicht, auch `::1` fehlt. Zum Prüfen lief Debian 13 in QEMU, ohne KVM etwa zehnmal langsamer.
 
 ## 12. Quellen
@@ -403,6 +408,7 @@ Am 23.12.2026 im Original gelesen:
 - **Kartendienste:** [Nominatim-Nutzungsregeln](https://operations.osmfoundation.org/policies/nominatim/), [OpenFreeMap-Bedingungen](https://openfreemap.org/tos/)
 - **iPhone:** [Web Push für Home-Bildschirm-Apps](https://webkit.org/blog/13878/web-push-for-web-apps-on-ios-and-ipados/)
 - **Server,** am 25.12.2026 gelesen: [Docker auf Debian](https://docs.docker.com/engine/install/debian/), [Caddy mit Docker](https://caddyserver.com/docs/running), [Tunnel anlegen](https://developers.cloudflare.com/tunnel/get-started/), [Fehler beim Tunnel](https://developers.cloudflare.com/tunnel/troubleshooting/), [Kopfzeilen von Cloudflare](https://developers.cloudflare.com/fundamentals/reference/http-headers/), [Zwischenspeicher von Cloudflare](https://developers.cloudflare.com/cache/how-to/edge-browser-cache-ttl/), [Schlüssel für GitHub](https://docs.github.com/en/authentication/connecting-to-github-with-ssh/managing-deploy-keys), [Compose-Dateien zusammenführen](https://docs.docker.com/compose/how-tos/multiple-compose-files/include/), [Docker und Firewalls](https://docs.docker.com/engine/network/packet-filtering-firewalls/), [Docker mit IPv6](https://docs.docker.com/engine/daemon/ipv6/), [Neues in Docker 28](https://docs.docker.com/engine/release-notes/28/), [WebSockets mit nginx](https://nginx.org/en/docs/http/websocket.html)
+- **Overpass,** am 26.12.2026 gelesen: [HTTP 524 bei Cloudflare](https://developers.cloudflare.com/support/troubleshooting/http-status-codes/cloudflare-5xx-errors/error-524/), [Zeitgrenzen von Cloudflare](https://developers.cloudflare.com/fundamentals/reference/connection-limits/), [Fehlerseiten von Cloudflare](https://developers.cloudflare.com/support/troubleshooting/http-status-codes/cloudflare-5xx-errors/error-502-504/), [Regeln für öffentliche Overpass-Server](https://dev.overpass-api.de/overpass-doc/en/preface/commons.html), [Overpass QL](https://wiki.openstreetmap.org/wiki/Overpass_API/Overpass_QL)
 - **OSM-Daten:** [BBBike-Auszüge](https://download.bbbike.org/osm/bbbike/), Stand 19.12.2026, und Overpass, Stand 23.12.2026
 
 Nur aus Suchergebnissen: [Overpass API im OSM-Wiki](https://wiki.openstreetmap.org/wiki/Overpass_API), [Sperre von Azure und AWS](https://community.openstreetmap.org/t/overpass-api-will-block-azure-and-aws-for-some-time/136817), [Display wach halten auf dem iPhone](https://bugs.webkit.org/show_bug.cgi?id=254545), [getrennter Speicher auf dem iPhone](https://bugs.webkit.org/show_bug.cgi?id=181849), [Zuschnitt der Geofabrik-Auszüge](https://download.geofabrik.de/technical.html)
