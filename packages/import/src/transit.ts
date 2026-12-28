@@ -554,12 +554,17 @@ function buildLines(
   masters: RawGroup[],
   stationOf: Map<OsmId, OsmId>,
 ): LineDraft[] {
+  const ordered = [...routes].sort((a, b) => a.id - b.id);
   const masterOf = new Map<number, number>();
+  const nameOf = new Map<number, string>();
+  const byId = new Map(ordered.map((r) => [r.id, r]));
   for (const master of [...masters].sort((a, b) => a.id - b.id)) {
-    for (const member of master.members) {
+    const own = master.members.flatMap((member) => {
       const id = Number(member.slice(1));
-      if (member.startsWith('r') && !masterOf.has(id)) masterOf.set(id, master.id);
-    }
+      return (member.startsWith('r') && !masterOf.has(id) && byId.get(id)) || [];
+    });
+    for (const { id } of own) masterOf.set(id, master.id);
+    for (const [id, name] of namesFromMaster(master.tags, own)) nameOf.set(id, name);
   }
 
   const byKey = new Map<string, UsedRoute[]>();
@@ -568,11 +573,11 @@ function buildLines(
     if (same) same.push(route);
     else byKey.set(key, [route]);
   };
-  const ordered = [...routes].sort((a, b) => a.id - b.id);
   // Ein route_master kann mehrere Nummern enthalten, zum Beispiel S3 und S4.
   for (const route of ordered) {
     const master = masterOf.get(route.id);
-    if (master !== undefined) add(`r${master}/${route.ref}`, route);
+    const ref = nameOf.get(route.id) ?? route.ref;
+    if (master !== undefined) add(`r${master}/${ref}`, { ...route, ref });
   }
   for (const route of ordered) {
     if (masterOf.has(route.id)) continue;
@@ -601,12 +606,13 @@ function buildLines(
     const networks = byFrequency(own.flatMap((r) => networksOf(r.tags))).map(
       (n) => shortNames.get(n) ?? n,
     );
+    const ref = shownRef(own);
     drafts.push({
       routes: own,
       line: {
         id: key.slice(0, 200),
-        ref: own[0].ref,
-        label: networks.length > 0 ? `${own[0].ref} (${networks.join(', ')})` : own[0].ref,
+        ref,
+        label: networks.length > 0 ? `${ref} (${networks.join(', ')})` : ref,
         networks,
         modes: [...new Set(own.flatMap((r) => r.modes))],
         colour: byFrequency(own.flatMap((r) => hexColour(r.tags.colour) ?? []))[0] ?? null,
@@ -616,6 +622,40 @@ function buildLines(
   }
   makeLabelsUnique(drafts);
   return drafts.sort((a, b) => compareNames(a.line.label, b.line.label));
+}
+
+/**
+ * Wie die Fahrten heißen, deren Nummer nicht für die ganze Linie steht: Im Ausland haben
+ * viele Züge gar keine, und in Lissabon hat jede Richtung ihre eigene, „U CIS-CSO“ und
+ * „U CSO-CIS“. Dann gilt der Name des route_master, sonst wäre jede Richtung eine Linie.
+ */
+function namesFromMaster(master: Tags, routes: UsedRoute[]): Map<number, string> {
+  const numbered = routes.filter((r) => r.tags.ref);
+  const unnumbered = routes.filter((r) => !r.tags.ref);
+  const name = (master.ref ?? master.name)?.trim();
+  const renamed = name && isOneWayEach(numbered) ? routes : unnumbered;
+  return new Map(renamed.map((r) => [r.id, name ?? unnumbered[0].ref]));
+}
+
+/** Mehrere Züge, und keine Nummer fährt hin und zurück? */
+function isOneWayEach(routes: UsedRoute[]): boolean {
+  const isBack = (a: UsedRoute, b: UsedRoute) =>
+    a.ref === b.ref && a.tags.from === b.tags.to && a.tags.to === b.tags.from;
+  return (
+    new Set(routes.map((r) => r.ref)).size > 1 &&
+    routes.every(({ tags }) => tags.route === 'train' && tags.from && tags.to) &&
+    !routes.some((a) => routes.some((b) => isBack(a, b)))
+  );
+}
+
+/**
+ * Züge ohne Nummer heißen in OSM „ScotRail: Glasgow => Edinburgh“. Start und Ziel zeigt die
+ * App ohnehin daneben, sonst stünden sie in jeder Frage doppelt.
+ */
+function shownRef(routes: UsedRoute[]): string {
+  const [{ ref }] = routes;
+  const hasEnds = routes.every(({ tags }) => tags.from && tags.to);
+  return (hasEnds && /^(.+?)\s*:\s/.exec(ref)?.[1]) || ref;
 }
 
 /** Gleiche Anzeige bei verschiedenen Linien: Start und Ziel dazuschreiben. */

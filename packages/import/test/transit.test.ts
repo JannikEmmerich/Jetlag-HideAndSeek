@@ -10,7 +10,9 @@ import {
   unnamedStations,
   withNearbyNames,
   type NamedPoint,
+  type RawRoute,
   type RawTransit,
+  type Tags,
 } from '../src/index.ts';
 
 const area = new AreaIndex(rectangle(8.35, 48.95, 8.45, 49.05));
@@ -554,6 +556,83 @@ describe('Linien', () => {
       ['1', 2],
       ['2', 1],
     ]);
+  });
+
+  describe('Nummern, die nicht für die ganze Linie stehen', () => {
+    const there = { from: 'Anger', to: 'Chaussee' };
+    const back = { from: 'Chaussee', to: 'Anger' };
+    const train = (id: number, tags: Tags): RawRoute => ({
+      ...route(id, ['n1', 'n3']),
+      tags: { type: 'route', route: 'train', service: 'commuter', ...tags },
+    });
+    const refsOf = (routes: RawRoute[], tags: Tags) => {
+      const members = routes.map((r) => `r${r.id}`);
+      const masters = [group(9, members, { type: 'route_master', ...tags })];
+      const { lines } = build(transit({ stops, routes, masters }), ['sbahn', 'bus']);
+      return lines.map((l) => [l.ref, l.variants.length]);
+    };
+
+    test('ohne Nummer heißt die Linie wie ihr route_master, nicht wie jede Richtung', () => {
+      const routes = [
+        train(1, { name: 'Anger => Chaussee', ...there }),
+        train(2, { name: 'Chaussee => Anger', ...back }),
+      ];
+      expect(refsOf(routes, { name: 'Anger - Chaussee' })).toEqual([['Anger - Chaussee', 2]]);
+      expect(refsOf(routes, { ref: 'R7', name: 'Anger - Chaussee' })).toEqual([['R7', 2]]);
+      expect(refsOf(routes, {})).toEqual([['Anger => Chaussee', 2]]);
+    });
+
+    test('Start und Ziel im Namen fallen weg, verschiedene Linien bleiben es trotzdem', () => {
+      const routes = [
+        train(1, { name: 'Bummelzug: Anger => Chaussee', ...there }),
+        train(2, { name: 'Bummelzug : Anger → Brunnen', from: 'Anger', to: 'Brunnen' }),
+      ];
+      const { lines } = build(transit({ stops, routes }), ['sbahn']);
+      expect(lines.map((l) => [l.ref, l.label])).toEqual([
+        ['Bummelzug', 'Bummelzug Anger – Brunnen'],
+        ['Bummelzug', 'Bummelzug Anger – Chaussee'],
+      ]);
+      // Ohne from und to stünde die Strecke sonst nirgends.
+      expect(refsOf([train(1, { name: 'Bummelzug: Anger => Chaussee' })], {})).toEqual([
+        ['Bummelzug: Anger => Chaussee', 1],
+      ]);
+    });
+
+    test('hat jede Richtung eine eigene Nummer, gilt die des route_master', () => {
+      const routes = [
+        train(1, { ref: 'U ANG-CHA', ...there }),
+        train(2, { ref: 'U CHA-ANG', ...back }),
+        train(3, { ref: 'U ANG-BRU', from: 'Anger', to: 'Brunnen' }),
+      ];
+      expect(refsOf(routes, { ref: 'U ANG' })).toEqual([['U ANG', 3]]);
+      // Wie die Linie heißt, weiß sonst niemand.
+      expect(refsOf(routes, {})).toHaveLength(3);
+    });
+
+    test('fährt eine Nummer hin und zurück, ist sie eine eigene Linie', () => {
+      const routes = [
+        train(1, { ref: 'R3', ...there }),
+        train(2, { ref: 'R3', ...back }),
+        train(3, { ref: 'R4', ...there }),
+      ];
+      expect(refsOf(routes, { ref: 'R3/R4' })).toEqual([
+        ['R3', 2],
+        ['R4', 1],
+      ]);
+    });
+
+    test('ohne Start und Ziel ist die Richtung unklar, dann bleibt es bei den Nummern', () => {
+      const routes = [train(1, { ref: 'R3' }), train(2, { ref: 'R4' })];
+      expect(refsOf(routes, { ref: 'R3/R4' })).toHaveLength(2);
+    });
+
+    test('nur bei Zügen, am Bus steht die Nummer der Richtung außen dran', () => {
+      const routes = [
+        train(1, { route: 'bus', ref: 'C1', ...there }),
+        train(2, { route: 'bus', ref: 'C2', ...back }),
+      ];
+      expect(refsOf(routes, { ref: 'C' })).toHaveLength(2);
+    });
   });
 
   test('geplante Linien und Fernbusse zählen nicht', () => {
