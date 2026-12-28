@@ -84,7 +84,7 @@ Statt am eigenen Rechner geht das auch auf dem Server: Leg den Auszug in den Ord
 
 ## 6. Ganz Deutschland
 
-Mit S-Bahn und Regionalzug sind das 6.208 Haltestellen auf 733 Linien.
+Mit S-Bahn und Regionalzug sind das 6.464 Haltestellen auf 792 Linien.
 
 1. Such „Deutschland“ und wähl „S-Bahn“ und „Regionalzug“. Bus lass aus, das habe ich in dieser Größe nicht getestet.
 2. Öffne „Ortstypen und Grenzen ändern“ und schalte „Stadtteil“ aus. Stadtteile decken in OSM nur 44 % des Landes ab, und ohne sie braucht jedes Handy rund 200 MB weniger Speicher.
@@ -111,7 +111,7 @@ Such zum Beispiel „Straßburg“ oder „Wien“. Unter „Land“ steht dann 
 
 - **Gezeichnete Fläche:** Wähl das Land selbst, die App kennt nur das von gesuchten Orten.
 - **Zu grob oder zu fein:** Welche Ebenen geladen werden, änderst du unter „Ortstypen und Grenzen ändern“, für immer in `config/verwaltung.yaml`. Was es vor Ort nicht gibt, lässt der Import weg und meldet es im Überblick.
-- **Züge:** „S-Bahn“ und „Regionalzug“ erkennen Nummern wie S1 oder RE 45. Heißen sie bei euch anders, trag das in `config/verkehrsmittel.yaml` ein.
+- **Züge:** „S-Bahn“ lädt die Vorortzüge, zum Beispiel die C-3 in Madrid, „Regionalzug“ den übrigen Nahverkehr wie den TER in Lyon. Manche Städte haben in OSM nur eins davon, wähl im Zweifel also beide. Dazwischen können Ausflugs- und Museumsbahnen sein, die schaltest du unter „Linien“ aus. Fehlt euch ein Zug, ergänz ihn in `config/verkehrsmittel.yaml`.
 
 ## Wenn etwas nicht klappt
 
@@ -122,7 +122,7 @@ Such zum Beispiel „Straßburg“ oder „Wien“. Unter „Land“ steht dann 
 | Die Ortssuche fehlt | Sie ist ab Werk aus. Entferne in `.env` das `#` vor `NOMINATIM_URL`. |
 | Eine Haltestelle steht doppelt da | Öffne eine davon und tippe auf „Zusammenlegen“. |
 | Eine Haltestelle hat keinen Namen oder reicht viel zu weit | Öffne sie und nimm „Umbenennen“ oder „Aufteilen“. |
-| Eine Linie fehlt | Prüf unter „Linien“, ob das Verkehrsmittel an ist. Bus und Regionalzug werden nur geladen, wenn du sie vorher auswählst. |
+| Eine Linie fehlt | Prüf unter „Linien“, ob das Verkehrsmittel an ist. Bus und Regionalzug werden nur geladen, wenn du sie vorher auswählst. Ist das Gebiet schon älter, importier es neu: Die App erkennt inzwischen mehr Züge. |
 
 ## Eigener Overpass-Server
 

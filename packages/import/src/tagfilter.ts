@@ -1,4 +1,4 @@
-import type { TagFilter, TagRule } from '@app/spiel';
+import { allowsMissing, type TagFilter, type TagRule } from '@app/spiel';
 
 export type Tags = Record<string, string>;
 
@@ -6,12 +6,13 @@ type Test = (tags: Tags) => boolean;
 
 function compileRule(rule: TagRule): Test {
   const tests = Object.entries(rule).map(([key, patterns]): Test => {
-    if (patterns.includes('*')) return (tags) => tags[key] !== undefined;
+    const any = patterns.includes('*');
     const exact = new Set(patterns.filter((p) => !p.startsWith('~')));
     const regexes = patterns.filter((p) => p.startsWith('~')).map((p) => new RegExp(p.slice(1)));
     return (tags) => {
       const value = tags[key];
-      return value !== undefined && (exact.has(value) || regexes.some((r) => r.test(value)));
+      if (value === undefined) return allowsMissing(patterns);
+      return any || exact.has(value) || regexes.some((r) => r.test(value));
     };
   });
   return (tags) => tests.every((test) => test(tags));
@@ -33,7 +34,8 @@ export function matchesFilter(filter: TagFilter, tags: Tags): boolean {
 
 /** Je Regel ein Schlüssel, den ein passendes Objekt haben muss. Zum Vorsortieren. */
 export function requiredKeys(filters: TagFilter[]): Set<string> {
-  return new Set(filters.flatMap((f) => f.any.map((rule) => Object.keys(rule)[0])));
+  const keyOf = (rule: TagRule) => Object.keys(rule).find((key) => !allowsMissing(rule[key]))!;
+  return new Set(filters.flatMap((f) => f.any.map(keyOf)));
 }
 
 function quote(text: string): string {
@@ -51,6 +53,10 @@ function escapeRegex(text: string): string {
 export function ruleToOverpass(rule: TagRule): string {
   return Object.entries(rule)
     .map(([key, patterns]) => {
+      if (allowsMissing(patterns)) {
+        // „Fehlt oder ist x“ lässt sich nicht in einer Bedingung sagen. Dann kommt mehr zurück.
+        return patterns.length === 1 ? `[!${quote(key)}]` : '';
+      }
       if (patterns.includes('*')) return `[${quote(key)}]`;
       if (patterns.length === 1 && !patterns[0].startsWith('~')) {
         return `[${quote(key)}=${quote(patterns[0])}]`;

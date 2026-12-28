@@ -214,7 +214,7 @@ Voreingestellt sind sie für 46 Länder in Europa, mit deutschem und einheimisch
 Ein Import läuft einmal pro Spielgebiet, auf dem Server oder per Skript auf deinem Rechner. Beide Wege nutzen denselben Code und erzeugen dieselbe Datei.
 
 1. **Gebiet:** Ort suchen und dessen Grenze übernehmen oder eine Fläche zeichnen. Mehrere Orte und Flächen fasst die App zu einem Gebiet zusammen, zum Beispiel Stadt und Landkreis Karlsruhe. Was sich überlappt, zählt nur einmal.
-2. **Linien und Haltestellen** laden. Schienenlinien immer, Buslinien nur auf Wunsch. Die Zuordnung zu Verkehrsmitteln steht in `config/verkehrsmittel.yaml`.
+2. **Linien und Haltestellen** laden. U-Bahn, S-Bahn und Tram immer, Bus und Regionalzug nur auf Wunsch. Die Zuordnung zu Verkehrsmitteln steht in `config/verkehrsmittel.yaml`. S-Bahnen und Regionalzüge erkennt der Import an Nummern wie S1, RS 5 oder RE 45, sonst am Eintrag `service` in OSM.
 3. **Zusammenfassen**, vom sichersten Merkmal zum schwächsten. Schreibweise, Wortfolge und Zusätze in Klammern spielen beim Vergleich keine Rolle, ebenso die Nummer des Steigs, ob als „laituri 12“ in Helsinki oder als „Wiatraczna 03“ in Warschau. Der Name kommt von der `stop_area`, damit nicht „Gleis 24“ im Namen landet. Halten dort Züge, gilt der Name des Bahnhofs.
    - alles aus derselben `stop_area`. Was dort mehr als 500 m abseits liegt, ist falsch eingetragen und bleibt für sich
    - gleiche Namen im Umkreis von 250 m (einstellbar)
@@ -230,35 +230,37 @@ Ein Import läuft einmal pro Spielgebiet, auf dem Server oder per Skript auf dei
 
 **An Karlsruhe geprüft**, mit einem OSM-Auszug vom 19.12.2026 und über Overpass:
 
-- **Beide Quellen liefern dasselbe:** 349 Haltestellen, 65 Linien, 27 Stadtteile.
-- **Mit dem Landkreis zusammen** sind es 988 Haltestellen und 140 Linien, über Overpass in gut drei Minuten geladen.
-- **Haltestellen:** Die 349 in der Stadt entstehen aus 1.575 einzelnen Halten. 144 davon haben Tram oder Stadtbahn.
-- **Dichte:** Die nächste Haltestelle liegt im Median nur 275 m entfernt, 99 % der Zonen überlappen sich. Die Suchenden grenzen also oft auf eine Gruppe von Nachbarn ein statt auf eine einzelne Haltestelle.
-- **S-Linien:** OSM erfasst sie auf drei Arten: S2 als `tram`, S1, S5 und S11 als `light_rail`, S31 und S32 als `train`. Als S-Bahn zählt deshalb jede Linie mit „S“ und Nummer, als Tram alles mit `tram` oder `light_rail`.
+- **Beide Quellen liefern dasselbe:** 347 Haltestellen, 65 Linien, 27 Stadtteile.
+- **Mit dem Landkreis zusammen** sind es 974 Haltestellen und 140 Linien, über Overpass in gut drei Minuten geladen.
+- **Haltestellen:** Die 347 in der Stadt entstehen aus 1.575 einzelnen Halten. 144 davon haben Tram oder Stadtbahn.
+- **Dichte:** Die nächste Haltestelle liegt im Median nur 276 m entfernt, 99 % der Zonen überlappen sich. Die Suchenden grenzen also oft auf eine Gruppe von Nachbarn ein statt auf eine einzelne Haltestelle.
+- **S-Linien:** OSM erfasst sie auf drei Arten: S2 als `tram`, S1, S5 und S11 als `light_rail`, S31 und S32 als `train`. Als S-Bahn zählt deshalb jede Linie mit „S“ oder „RS“ und Nummer, als Tram alles mit `tram` oder `light_rail`.
 - **Gleiche Nummer, andere Linie:** Nummer und Verbund reichen nicht, denn im KVV gibt es zwei verschiedene S6. Maßgeblich ist die Relation `route_master`.
 - **Fernbusse** fallen heraus, sonst wären Flixbus-Halte Haltestellen.
 
-**An Baden-Württemberg geprüft**, mit den vier Auszügen um Stuttgart, Freiburg, Mannheim und Karlsruhe, zusammen 400 MB:
+**An Baden-Württemberg geprüft**, das ganze Land mit dem Auszug für Deutschland, alles Übrige mit den vier Auszügen um Stuttgart, Freiburg, Mannheim und Karlsruhe, zusammen 400 MB:
 
-- **Ganzes Land:** Dein eigener Import aus dem Geofabrik-Auszug vom 23.12.2026 hat auf Schienen 1.685 Haltestellen und 199 Linien. Mit S-Bahn und Regionalzug spielen 1.066 Haltestellen mit.
-- **S-Bahn:** 424 Haltestellen und 41 Linien in den vier Auszügen, noch ohne Bodensee, Hochrhein und Ulm. Im Median liegt die nächste Haltestelle 1.007 m entfernt, 65 % der Zonen mit 800 m überlappen sich.
-- **Fehler in OSM:** In deinem Import war Zizenhausen 23,8 km ausgedehnt, weil in der `stop_area` ein Halt aus Krauchenwies steht. Der Import trennt solche Ausreißer jetzt ab. Mit allen Verkehrsmitteln sind es in den vier Auszügen 9.123 Haltestellen, die größte ist 422 m ausgedehnt. 20 haben in OSM auch nebenan keinen Namen, 32 Paare liegen auffällig dicht beieinander. Die prüft der Host.
+- **Ganzes Land:** Auf Schienen sind es 1.748 Haltestellen und 217 Linien. Mit S-Bahn und Regionalzug spielen 1.131 Haltestellen mit, 65 mehr als in deinem eigenen Import vom 23.12.2026. Damals fehlten vor allem noch die RS-Linien in der Ortenau und um Ulm.
+- **S-Bahn:** 670 Haltestellen und 68 Linien im ganzen Land. Im Median liegt die nächste Haltestelle 1.235 m entfernt, 60 % der Zonen mit 800 m überlappen sich.
+- **Fehler in OSM:** In deinem Import war Zizenhausen 23,8 km ausgedehnt, weil in der `stop_area` ein Halt aus Krauchenwies steht. Der Import trennt solche Ausreißer jetzt ab. Mit allen Verkehrsmitteln sind es in den vier Auszügen 9.124 Haltestellen, die größte ist 422 m ausgedehnt. 20 haben in OSM auch nebenan keinen Namen, 32 Paare liegen auffällig dicht beieinander. Die prüft der Host.
 - **Verbünde:** Die Linie „S1“ gibt es viermal. Die App zeigt und vergleicht Linien deshalb immer mit Verbund, zum Beispiel „S1 (KVV)“.
 - **Aufwand:** 52 Sekunden und 380 MB Speicher. Die Gebietsdatei hat 1 MB und öffnet sich in der App in gut einer Sekunde. Die Landesgrenze hat 30.470 Punkte, fürs Handy bleiben rund 2.500.
 
 **An Deutschland geprüft**, mit dem Geofabrik-Auszug vom 25.12.2026 und einem eigenen Overpass-Server mit denselben Daten:
 
 - **Größe:** OSM zählt das Küstenmeer mit und kommt auf 380.056 km². Bis dahin waren höchstens 150.000 km² erlaubt, und die App behauptete dann fälschlich, es sei keine Fläche eingetragen. Jetzt sind es 400.000 km², und darüber nennt sie den wahren Grund.
-- **Ergebnis:** 11.734 Haltestellen auf Schienen, davon spielen mit S-Bahn und Regionalzug 6.208 mit. Dazu kommen 78.000 Orte, 10.913 Gemeinden und 19.894 Stadtteile. Auszug und Overpass liefern dasselbe, nur an 5 Haltestellen weicht ein einzelner Bahnsteig ab.
+- **Ergebnis:** 11.976 Haltestellen auf Schienen, davon spielen mit S-Bahn und Regionalzug 6.464 mit. Dazu kommen 78.000 Orte, 10.913 Gemeinden und 19.894 Stadtteile. Auszug und Overpass liefern dasselbe, nur an 5 Haltestellen weicht ein einzelner Bahnsteig ab.
 - **Prüfliste:** Eine einzige Haltestelle bleibt für den Host, weil am Alexanderplatz zwei Bahnhöfe 16 m auseinanderliegen. Vor der Suche nach fehlenden Namen waren es 27 ohne Namen und 13 Paare.
 - **Aufwand:** Mit dem Auszug von 4,9 GB sind es 10 bis 13 Minuten und bis zu 3,5 GB Speicher. Über Overpass lädt der Import in 265 Abfragen 989 MB, das dauert 10 Minuten und braucht 2 GB.
 - **Im Spiel:** Die Gebietsdatei hat 24,5 MB, ohne Stadtteile 17,2 MB. Ein nachgestelltes, vierfach gebremstes Handy öffnet sie in rund 2 Sekunden und zeigt Vorschauen in Stichproben nach 0,1 bis 2 Sekunden. Seine Seite belegt mit Karte bis zu 800 MB Speicher, ohne Stadtteile rund 200 MB weniger.
 
-**In anderen Ländern geprüft** mit Auszügen von BBBike: Probeimporte in 46 Städten aus 27 Ländern. Außerdem habe ich in 44 Ländern nachgesehen, welche Grenzen am Mittelpunkt einzelner Städte liegen, und das mit dem OSM-Wiki verglichen. Wo beides nicht passte, gilt OSM: Im Kosovo stehen die Bezirke zum Beispiel auf Ebene 5 statt 4.
+**In anderen Ländern geprüft** mit Auszügen von BBBike: Probeimporte in 50 Städten aus 29 Ländern. Außerdem habe ich in 44 Ländern nachgesehen, welche Grenzen am Mittelpunkt einzelner Städte liegen, und das mit dem OSM-Wiki verglichen. Wo beides nicht passte, gilt OSM: Im Kosovo stehen die Bezirke zum Beispiel auf Ebene 5 statt 4.
 
 - **Fehlende Ebenen:** Manche Städte haben in OSM keine Stadtteile, zum Beispiel Rotterdam, Ljubljana und Manchester. Dann bleiben nur die Gemeinden.
 - **Nummern im Namen:** In Polen trägt jeder Steig eine. Seit der Import sie erkennt, hat der Kern von Warschau 839 statt 2.086 Haltestellen, und auf der Prüfliste stehen 3 statt 546 Paare.
 - **Gegenüber ein anderer Name:** In Barcelona, Dublin und Manchester heißen die beiden Straßenseiten oft verschieden, dort bleiben 100 bis 300 Paare zu prüfen.
+- **Züge:** Im Ausland heißen sie C-3, TER oder einfach 43. Dort entscheidet `service`: `commuter` ist S-Bahn, `regional` ist Regionalzug. Bei fast jedem fünften Zug fehlt dieser Eintrag. Dann reicht eine Nummer oder ein Verbund, außer bei Fernzügen wie dem TGV. So hat London 341 statt 0 Haltestellen mit S-Bahn oder Regionalzug, Paris 226 statt 1 und Madrid 67 statt 1, und in keiner Stadt sind es weniger als vorher. Belgrad, Mailand, Rom und Athen habe ich über einen öffentlichen Overpass-Server geladen.
+- **Züge, die fehlen:** Bekannt sind sieben Haltestellen bei Manchester und Ljubljana, deren Züge in OSM weder Nummer noch Verbund haben. Reine Fernbahnhöfe und Parkbahnen bleiben mit Absicht draußen.
 
 **Quellen:** Overpass für einzelne Städte, ein OSM-Auszug als Datei für große Gebiete oder wenn Overpass nicht antwortet. Endet der Auszug genau am Rand des Gebiets, wie der von Geofabrik für Baden-Württemberg, fehlt nur das Umland. Mit einem so zugeschnittenen Karlsruher Auszug kam im Stadtgebiet dasselbe heraus wie mit dem großen.
 
@@ -392,7 +394,6 @@ Bezeichner im Code auf Englisch, Oberfläche und Anleitungen auf Deutsch.
 
 | Punkt | Warum offen | Klärung |
 |---|---|---|
-| Züge außerhalb Deutschlands | „S-Bahn“ und „Regionalzug“ erkennt die App an Nummern wie S1 oder RE 45. In Madrid heißen Vorortzüge C-3, in Lyon TER, in Stockholm 43 | sobald ihr dort mit dem Zug spielen wollt, in `config/verkehrsmittel.yaml` |
 | Umzugsdauer und Distanzen in Kilometern | die Regelseiten nennen keine Umzugsdauer und nur Meilen | ihr, mit euren Karten und Schritt 4 der [Anleitung zu Etappe 3](docs/etappe-3.md) |
 | iPhone: Beitritt über den Home-Bildschirm, Display wach halten, Foto aufnehmen, Push | geht nur auf einem echten Gerät. Ob ein QR-Code die installierte App oder Safari öffnet, ist nicht belegt | ihr, mit Schritt 5 der [Anleitung zu Etappe 2](docs/etappe-2.md) und Schritt 3 der Anleitungen zu [Etappe 3](docs/etappe-3.md) und [Etappe 4](docs/etappe-4.md) |
 | GPS und Akku auf echten Handys | im Testbrowser geprüft, draußen noch nicht | ihr, mit Schritt 4 der [Anleitung zu Etappe 5](docs/etappe-5.md) |
