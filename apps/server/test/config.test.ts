@@ -134,8 +134,14 @@ describe('Konfigurationsdateien', () => {
     [
       'kaputter regulärer Ausdruck',
       'verkehrsmittel.yaml',
-      (t) => t.replace("ref: '~^S ?[0-9]'", "ref: '~^S ?[0-9'"),
-      /„~\^S \?\[0-9“ ist kein gültiger regulärer Ausdruck/,
+      (t) => t.replace("ref: '~^R?S ?[0-9]'", "ref: '~^R?S ?[0-9'"),
+      /„~\^R\?S \?\[0-9“ ist kein gültiger regulärer Ausdruck/,
+    ],
+    [
+      'Regel, die auf alles zuträfe',
+      'verkehrsmittel.yaml',
+      (t) => t.replace('- route: subway', "- route: '-'"),
+      /verkehrsmittel, Eintrag 1 \(ubahn\), osm, Eintrag 1: braucht neben '-' einen Schlüssel/,
     ],
   ])('%s', (_name, file, change, expected) => {
     expect(errorAfter(file, change)).toMatch(expected);

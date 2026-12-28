@@ -14,8 +14,19 @@ import { whole } from './validation.ts';
  * englische. Die Schemas prüfen die Eingabe und übersetzen sie dabei.
  */
 
-/** Tag-Bedingung: exakter Wert, `*` für jeden Wert oder `~` vor einem regulären Ausdruck. */
+/**
+ * Tag-Bedingung: exakter Wert, `*` für jeden Wert, `-` für „nicht eingetragen“ oder `~`
+ * vor einem regulären Ausdruck.
+ */
 export type TagRule = Record<string, string[]>;
+
+/** Trifft die Bedingung auch zu, wenn der Schlüssel fehlt? */
+export function allowsMissing(values: string[]): boolean {
+  return values.includes('-');
+}
+
+/** Sonst träfe die Regel auf alles zu, was es in OSM gibt. */
+const needsKey = (rule: TagRule) => Object.values(rule).some((values) => !allowsMissing(values));
 
 export interface TagFilter {
   /** Ein Objekt passt, wenn mindestens eine Regel ganz zutrifft … */
@@ -93,7 +104,12 @@ const yamlValues = z.preprocess(
 
 const yamlRule = z
   .record(tagKeySchema, yamlValues)
-  .refine((rule) => Object.keys(rule).length > 0, 'braucht mindestens einen Schlüssel');
+  .refine((rule) => Object.keys(rule).length > 0, {
+    error: 'braucht mindestens einen Schlüssel',
+    abort: true,
+  });
+
+const yamlSearchRule = yamlRule.refine(needsKey, "braucht neben '-' einen Schlüssel mit Wert");
 
 const nameSchema = z.string().trim().min(1, 'darf nicht leer sein').max(60);
 
@@ -112,7 +128,7 @@ const modeYaml = z
     id: idSchema,
     name: nameSchema,
     immer_laden: z.boolean(),
-    osm: z.array(yamlRule).min(1),
+    osm: z.array(yamlSearchRule).min(1),
     nicht: z.array(yamlRule).default([]),
   })
   .transform(
@@ -138,7 +154,7 @@ const placeTypeYaml = z
     mehrzahl: nameSchema,
     bezug: z.enum(['punkt', 'verlauf']),
     puffer_km: z.number().positive().max(300),
-    osm: z.array(yamlRule).min(1),
+    osm: z.array(yamlSearchRule).min(1),
     nicht: z.array(yamlRule).default([]),
   })
   .transform(
@@ -323,7 +339,7 @@ export function unknownNames(
 const ruleSchema = z.record(tagKeySchema, z.array(tagValueSchema).min(1).max(50));
 
 export const tagFilterSchema: z.ZodType<TagFilter> = z.object({
-  any: z.array(ruleSchema).min(1).max(20),
+  any: z.array(ruleSchema.refine(needsKey)).min(1).max(20),
   none: z.array(ruleSchema).max(20),
 });
 

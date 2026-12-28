@@ -14,6 +14,7 @@
 #   tram              genau dieser Wert
 #   [tram, bus]       einer dieser Werte
 #   '*'               irgendein Wert
+#   '-'               nicht eingetragen
 #   '~^S ?[0-9]'      regulärer Ausdruck (nach dem ~)
 #
 # Nach einer Änderung den Server neu starten. Sie gilt für neue Importe.
@@ -25,18 +26,32 @@ verkehrsmittel:
     osm:
       - route: subway
 
-  # Als S-Bahn zählt jede Schienenlinie mit „S“ und Nummer. OSM erfasst sie
+  # Als S-Bahn zählt jede Schienenlinie mit „S“ oder „RS“ und Nummer. OSM erfasst sie
   # uneinheitlich: in Karlsruhe die S2 als tram, die S1 als light_rail und die
-  # S31 als train.
+  # S31 als train. Im Ausland heißen S-Bahnen anders, dort entscheidet service: So
+  # kommen die C-3 in Madrid, der DART in Dublin und der RER A in Paris dazu.
   - id: sbahn
     name: S-Bahn
     immer_laden: true
     osm:
       - route: [train, light_rail, tram]
-        ref: '~^S ?[0-9]'
+        ref: '~^R?S ?[0-9]'
+      - route: train
+        service: [commuter, light_rail]
+      # Hier fehlt service bei einigen Linien: RER D in Paris, Roslagsbanan in Stockholm,
+      # WKD in Warschau, BG Voz in Belgrad, S-Bahnen in Posen und Krakau
+      - route: train
+        network: &sbahn_netze [RER, SL, Warszawska Kolej Dojazdowa, 'БГ:Воз']
+      - route: train
+        ref: '~^(PKM|SKA) ?[0-9]'
+      # Kopenhagen
+      - route: light_rail
+        name: '~^S-tog'
+    nicht:
+      - ref: '~^(RE|RB|IRE|MEX|FEX|BRB|REX|CJX) ?[0-9]'
 
-  # In Berlin und Hamburg ist auch die S-Bahn als light_rail erfasst. Dort die
-  # S-Linien in der Prüfansicht ausschalten oder light_rail hier streichen.
+  # In Berlin, Hamburg und Kopenhagen ist auch die S-Bahn als light_rail erfasst. Dort
+  # die S-Linien in der Prüfansicht ausschalten oder light_rail hier streichen.
   - id: tram
     name: Tram und Stadtbahn
     immer_laden: true
@@ -53,12 +68,34 @@ verkehrsmittel:
       - network: '~^[Ff]lix'
       - operator: '~^[Ff]lix'
 
+  # Regionalzüge erkennt die App an der Nummer oder an service. Im Ausland fehlt service
+  # bei fast jedem fünften Zug. Hat er eine Nummer oder einen Verbund, ist es fast immer
+  # Nahverkehr, sonst meist eine Museumsbahn oder eine stillgelegte Strecke.
   - id: regionalzug
     name: Regionalzug
     immer_laden: false
     osm:
       - route: train
-        ref: '~^(RE|RB|IRE|MEX|FEX|BRB|R) ?[0-9]'
+        ref: '~^(RE|RB|IRE|MEX|FEX|BRB|REX|CJX|RS|R) ?[0-9]'
+      - route: train
+        service: '~regional'
+      - route: train
+        service: '-'
+        ref: '*'
+      - route: train
+        service: '-'
+        network: '*'
+    nicht:
+      - ref: '~^(S|PKM|SKA) ?[0-9]'
+      # dieselbe Liste wie oben bei der S-Bahn
+      - network: *sbahn_netze
+      # Museumsbahnen
+      - usage: tourism
+      # Fernzüge, bei denen service fehlt
+      - service: '-'
+        ref: '~^(IC|ICE|ICN|EC|EN|NJ|RJ|RJX|TGV|FLX)[ -]?[0-9]'
+      - service: '-'
+        name: '~^(TGV|Inter[Cc]it|ICN|Railjet|Alvia|ALVIA|Freccia|CrossCountry)'
 
 haltestellen:
   # Bahnsteige und Richtungshalte gehören zusammen, wenn sie in derselben

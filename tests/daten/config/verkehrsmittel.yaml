@@ -12,7 +12,17 @@ verkehrsmittel:
     immer_laden: true
     osm:
       - route: [train, light_rail, tram]
-        ref: '~^S ?[0-9]'
+        ref: '~^R?S ?[0-9]'
+      - route: train
+        service: [commuter, light_rail]
+      - route: train
+        network: &sbahn_netze [RER, SL, Warszawska Kolej Dojazdowa, 'БГ:Воз']
+      - route: train
+        ref: '~^(PKM|SKA) ?[0-9]'
+      - route: light_rail
+        name: '~^S-tog'
+    nicht:
+      - ref: '~^(RE|RB|IRE|MEX|FEX|BRB|REX|CJX) ?[0-9]'
 
   - id: tram
     name: Tram und Stadtbahn
@@ -35,7 +45,23 @@ verkehrsmittel:
     immer_laden: false
     osm:
       - route: train
-        ref: '~^(RE|RB|IRE|MEX|FEX|BRB|R) ?[0-9]'
+        ref: '~^(RE|RB|IRE|MEX|FEX|BRB|REX|CJX|RS|R) ?[0-9]'
+      - route: train
+        service: '~regional'
+      - route: train
+        service: '-'
+        ref: '*'
+      - route: train
+        service: '-'
+        network: '*'
+    nicht:
+      - ref: '~^(S|PKM|SKA) ?[0-9]'
+      - network: *sbahn_netze
+      - usage: tourism
+      - service: '-'
+        ref: '~^(IC|ICE|ICN|EC|EN|NJ|RJ|RJX|TGV|FLX)[ -]?[0-9]'
+      - service: '-'
+        name: '~^(TGV|Inter[Cc]it|ICN|Railjet|Alvia|ALVIA|Freccia|CrossCountry)'
 
 haltestellen:
   gleicher_name_umkreis_m: 250
