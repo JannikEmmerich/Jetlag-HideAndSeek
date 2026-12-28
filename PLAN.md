@@ -261,6 +261,7 @@ Ein Import läuft einmal pro Spielgebiet, auf dem Server oder per Skript auf dei
 - **Gegenüber ein anderer Name:** In Barcelona, Dublin und Manchester heißen die beiden Straßenseiten oft verschieden, dort bleiben 100 bis 300 Paare zu prüfen.
 - **Züge:** Im Ausland heißen sie C-3, TER oder einfach 43. Dort entscheidet `service`: `commuter` ist S-Bahn, `regional` ist Regionalzug. Bei fast jedem fünften Zug fehlt dieser Eintrag. Dann reicht eine Nummer oder ein Verbund, außer bei Fernzügen wie dem TGV. So hat London 341 statt 0 Haltestellen mit S-Bahn oder Regionalzug, Paris 226 statt 1 und Madrid 67 statt 1, und in keiner Stadt sind es weniger als vorher. Belgrad, Mailand, Rom und Athen habe ich über einen öffentlichen Overpass-Server geladen.
 - **Züge, die fehlen:** Bekannt sind sieben Haltestellen bei Manchester und Ljubljana, deren Züge in OSM weder Nummer noch Verbund haben. Reine Fernbahnhöfe und Parkbahnen bleiben mit Absicht draußen.
+- **Züge ohne Nummer** heißen wie ihre Linie in OSM (`route_master`), sonst wäre jede Richtung eine eigene. Das gilt auch, wenn jede Richtung ihre eigene Nummer hat: Lissabon hat so 13 statt 40 Linien.
 
 **Quellen:** Overpass für einzelne Städte, ein OSM-Auszug als Datei für große Gebiete oder wenn Overpass nicht antwortet. Endet der Auszug genau am Rand des Gebiets, wie der von Geofabrik für Baden-Württemberg, fehlt nur das Umland. Mit einem so zugeschnittenen Karlsruher Auszug kam im Stadtgebiet dasselbe heraus wie mit dem großen.
 
