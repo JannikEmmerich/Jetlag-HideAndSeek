@@ -3,7 +3,7 @@ import type { NetworkInterfaceInfo } from 'node:os';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { FastifyInstance } from 'fastify';
-import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, onTestFinished, test, vi } from 'vitest';
 import { APP_NAME, type AppInfo } from '@app/spiel';
 import { config } from '../../../tests/helpers/job.ts';
 import { buildApp } from '../src/app.ts';
@@ -15,8 +15,11 @@ import { lanAddress } from '../src/install.ts';
 vi.mock('node:os', async (original) => ({
   ...(await original<typeof import('node:os')>()),
   networkInterfaces: () => ({
-    wlan: [entry('192.168.1.20')],
-    docker: [entry('2001:db8:5::2', { family: 'IPv6', cidr: '2001:db8:5::2/64' })],
+    wlan: [entry('192.168.1.20', { cidr: '192.168.1.20/24' })],
+    docker: [
+      entry('172.18.0.2', { cidr: '172.18.0.2/16' }),
+      entry('2001:db8:5::2', { family: 'IPv6', cidr: '2001:db8:5::2/64' }),
+    ],
   }),
 }));
 
@@ -27,14 +30,17 @@ const KEY = 'k'.repeat(43);
 const directory = mkdtempSync(join(tmpdir(), 'web-'));
 let app: FastifyInstance;
 
-beforeAll(async () => {
-  writeFileSync(join(directory, 'index.html'), '<link rel="manifest" href="/api/manifest" />');
-  app = await buildApp({
-    env: readEnv({ HOST_PASSWORT: 'geheim-genug', DATEN_ORDNER: directory }),
+const build = (changes: NodeJS.ProcessEnv = {}) =>
+  buildApp({
+    env: readEnv({ HOST_PASSWORT: 'geheim-genug', DATEN_ORDNER: directory, ...changes }),
     config,
     db: openDb(':memory:'),
     webDir: directory,
   });
+
+beforeAll(async () => {
+  writeFileSync(join(directory, 'index.html'), '<link rel="manifest" href="/api/manifest" />');
+  app = await build();
   await app.listen({ port: 0, host: '127.0.0.1' });
 });
 afterAll(async () => {
@@ -101,9 +107,18 @@ describe('Adressen', () => {
     expect(await lanOrigin(forwarded, '172.18.0.3')).toBeNull();
   });
 
-  test('nur einem Proxy im eigenen Netz glaubt die App, wer da kommt', async () => {
+  const NEIGHBOURS = ['172.18.0.3', '::ffff:172.18.0.3', '2001:db8:5::3', '192.168.1.50'];
+  const STRANGERS = ['203.0.113.7', '2001:db8:6::3', '10.0.0.7', 'fd00::3', 'fe80::3'];
+
+  test.each([
+    ['nur dem eigenen Rechner', {}, [], [...NEIGHBOURS, ...STRANGERS]],
+    ['in Docker auch dem Netz des Containers', { PROXY_ADRESSE: 'eigenes-netz' }, NEIGHBOURS, STRANGERS],
+    ['auf Wunsch einem anderen Rechner', { PROXY_ADRESSE: '10.0.0.7' }, ['10.0.0.7'], NEIGHBOURS],
+  ])('wer da kommt, glaubt die App %s', async (_name, env, proxies, others) => {
+    const behind = await build(env);
+    onTestFinished(() => behind.close());
     const cookie = async (proxy: string) => {
-      const response = await app.inject({
+      const response = await behind.inject({
         method: 'POST',
         url: '/api/login',
         payload: { password: 'geheim-genug' },
@@ -112,12 +127,24 @@ describe('Adressen', () => {
       });
       return response.headers['set-cookie'];
     };
-    for (const proxy of ['172.18.0.3', '::ffff:172.18.0.3', 'fd00::3', '2001:db8:5::3']) {
+    for (const proxy of ['127.0.0.1', '::1', '::ffff:127.0.0.1', ...proxies]) {
       expect(await cookie(proxy), proxy).toMatch(/Secure/);
     }
-    for (const stranger of ['203.0.113.7', '2001:db8:6::3']) {
-      expect(await cookie(stranger), stranger).not.toMatch(/Secure/);
-    }
+    for (const other of others) expect(await cookie(other), other).not.toMatch(/Secure/);
+  });
+
+  test('ein Proxy, den die App nicht kennt, steht einmal im Protokoll', async () => {
+    const behind = await build();
+    onTestFinished(() => behind.close());
+    const warn = vi.spyOn(behind.log, 'warn');
+    const visit = (remoteAddress: string) =>
+      behind.inject({ url: '/api/info', headers: { 'x-forwarded-for': '203.0.113.7' }, remoteAddress });
+    await visit('127.0.0.1');
+    expect(warn).not.toHaveBeenCalled();
+    await visit('::ffff:10.0.0.7');
+    await visit('10.0.0.7');
+    expect(warn).toHaveBeenCalledOnce();
+    expect(warn.mock.calls[0][0]).toContain('PROXY_ADRESSE=10.0.0.7');
   });
 
   test('wer über einen Proxy ohne HTTPS kommt, landet bei HTTPS', async () => {

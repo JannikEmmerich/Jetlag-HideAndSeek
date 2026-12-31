@@ -10,6 +10,8 @@ services:
       NOMINATIM_URL:
       OVERPASS_URL:
       USER_AGENT:
+      # Der Proxy davor steht im selben Netz von Docker oder leitet auf diesem Server hinein.
+      PROXY_ADRESSE: ${PROXY_ADRESSE:-eigenes-netz}
     volumes:
       - daten:/app/daten
 

@@ -136,10 +136,25 @@ test('im Image steckt nur, was der Server braucht, und er läuft ohne besondere 
   ]);
 });
 
-test('ein eigener Proxy auf dem Server erreicht die App', async ({ request }) => {
+// Danach ist das Anmelden gesperrt, bis der nächste Test den Container neu anlegt.
+test('nach zehn falschen Passwörtern hilft auch eine erfundene Adresse nicht', async ({ request }) => {
+  const attempt = async (i: number) => {
+    const headers = { 'X-Forwarded-For': `203.0.113.${i}` };
+    return (await request.post('/api/login', { headers, data: { password: `falsch-${i}` } })).status();
+  };
+  for (let i = 0; i < 10; i++) expect(await attempt(i)).toBe(401);
+  expect(await attempt(10)).toBe(429);
+});
+
+test('ein eigener Proxy auf dem Server erreicht die App, und sie vertraut ihm', async ({ request }) => {
   const env = { HTTPS_WEG: 'selbst', PORT: '3999' };
   await compose(['up', '--detach', '--wait', '--remove-orphans'], { env });
-  expect((await request.get('http://localhost:3999/api/info')).ok()).toBe(true);
+  const login = await request.post('http://localhost:3999/api/login', {
+    headers: { 'X-Forwarded-Proto': 'https' },
+    data: { password: PASSWORD },
+  });
+  expect(login.status()).toBe(200);
+  expect(login.headers()['set-cookie']).toContain('Secure');
 });
 
 /** Welche Container jeder Weg startet und welche Ports sie öffnen */

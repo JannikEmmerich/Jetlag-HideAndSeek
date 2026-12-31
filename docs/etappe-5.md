@@ -156,6 +156,15 @@ Die App ist dann nur auf dem Server selbst erreichbar. Um Domain, Zertifikat und
 
 Läuft dein Proxy selbst in Docker, erreicht er `127.0.0.1` nicht. Häng ihn dann in das Netz `spiel_default` und nimm als Ziel `http://spiel-app-1:3000`.
 
+Läuft er auf einem anderen Rechner, ergänze in `.env` zwei Adressen:
+
+```
+BIND_ADRESSE=10.0.0.5
+PROXY_ADRESSE=10.0.0.2
+```
+
+Die erste ist die von diesem Server, dorthin leitet der Proxy weiter. Die zweite ist die des Proxys, denn nur ihm soll die App glauben, wer da kommt. Zwischen beiden ist nichts verschlüsselt. Mach das also nur in einem Netz, dem du vertraust.
+
 ### Ohne IPv4
 
 Das geht mit Docker ab Version 28. Folge der Anleitung, nur diese Punkte sind anders. Hat dein Server selbst IPv4 und nur Docker keins, zählen für dich bloß die Punkte 3 und 4.
@@ -279,6 +288,7 @@ Nimm für beide Befehle unter Windows die Eingabeaufforderung. PowerShell besch�
 | B: Die Seite lädt, aber die App meldet Fehler | Schalte bei Cloudflare den „Bot Fight Mode“ aus, falls er für die Domain an ist. |
 | C: „address already in use“ oder „port is already allocated“ | Port 3000 ist belegt. Trag in `.env` einen anderen ein, zum Beispiel `PORT=3001`, und leite auch den Proxy dorthin. |
 | C: „502 Bad Gateway“ | Der Proxy erreicht die App nicht. `docker compose ps` zeigt, ob sie läuft und unter welcher Adresse. Steht dort nur `3000/tcp`, haben die Netze von Docker [kein IPv4](#ohne-ipv4). |
+| C: „Zu viele Versuche“, obwohl ihr euch nicht vertippt habt | Die App hält euch und einen Fremden für denselben Besucher. Entweder fehlt im Proxy `X-Forwarded-For`, oder in `.env` fehlt `PROXY_ADRESSE`. Dann steht die richtige Zeile in `docker compose logs app`. |
 | Kein Standort | Erlaub ihn in den Einstellungen des Browsers für diese Seite, und dem Browser in den Einstellungen des Handys. |
 | `git pull` bricht ab, weil Änderungen verloren gingen | Du hast auf dem Server etwas in `config/` geändert. Leg es mit `git stash` beiseite und hol es nach dem `git pull` mit `git stash pop` zurück. |
 | Passwort vergessen | Trag in `.env` ein neues ein und starte `docker compose up -d`. Wer als Host angemeldet war, meldet sich neu an. |

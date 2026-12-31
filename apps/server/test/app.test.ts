@@ -144,6 +144,8 @@ describe('Zugang', () => {
   });
 
   test('hinter einem Proxy trifft die Sperre nur den, der falsch rät', async () => {
+    await app.close();
+    app = await start({ PROXY_ADRESSE: '172.18.0.0/16' });
     const login = (password: string, forwarded: string) =>
       app.inject({
         method: 'POST',
@@ -156,6 +158,21 @@ describe('Zugang', () => {
     for (let i = 0; i < 10; i++) await login('falsch', `198.51.100.${i}, 203.0.113.7`);
     expect((await login(PASSWORD, '203.0.113.7')).statusCode).toBe(429);
     expect((await login(PASSWORD, '203.0.113.8')).statusCode).toBe(200);
+  });
+
+  test('ohne Proxy hilft es nicht, sich bei jedem Versuch eine Adresse auszudenken', async () => {
+    const guess = async (i: number) => {
+      const { statusCode } = await app.inject({
+        method: 'POST',
+        url: '/api/login',
+        payload: { password: `falsch ${i}` },
+        headers: { 'x-forwarded-for': `198.51.100.${i}` },
+        remoteAddress: '192.168.1.50',
+      });
+      return statusCode;
+    };
+    for (let i = 0; i < 10; i++) expect(await guess(i)).toBe(401);
+    expect(await guess(10)).toBe(429);
   });
 
   test('fremde Seiten können im Namen des Hosts nichts auslösen', async () => {
