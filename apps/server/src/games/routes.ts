@@ -11,7 +11,8 @@ import {
   type JoinResult,
   type RegionEdits,
 } from '@app/spiel';
-import { FailureLimit } from '../failure-limit.ts';
+import { Allowance } from '../allowance.ts';
+import { FailureLimit, networkOf } from '../failure-limit.ts';
 import { HttpError, parseInput } from '../http-error.ts';
 import { cleanPhoto } from '../photos.ts';
 import type { RegionStore } from '../regions.ts';
@@ -20,7 +21,11 @@ import type { GameHub } from './hub.ts';
 
 /** So viele falsche Spielcodes sind je Adresse in zehn Minuten erlaubt. */
 const MAX_WRONG_CODES = 20;
- /** Das Handy verkleinert Fotos vor dem Schicken. Selbst reines Rauschen bleibt unter 4 MB. */
+/** Auch eine ganze Klasse im selben WLAN kommt damit auf einmal ins Spiel. */
+const JOINS = { most: 100, perSecond: 0.2 };
+/** Eine Probe kostet mehr als andere Anfragen, denn dafür fragt der Server woanders an. */
+const PUSH_TEST_COST = 20;
+/** Das Handy verkleinert Fotos vor dem Schicken. Selbst reines Rauschen bleibt unter 4 MB. */
 const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
 /** So viele Fotos nimmt der Server von einer Person gleichzeitig an. */
 const MAX_UPLOADS = 3;
@@ -50,6 +55,7 @@ export interface PlayerRouteOptions {
 export function addPlayerRoutes(app: FastifyInstance, options: PlayerRouteOptions): void {
   const { hub, regions, time, isHost } = options;
   const wrongCodes = new FailureLimit(MAX_WRONG_CODES, time.now);
+  const joins = new Allowance({ ...JOINS, now: time.now });
 
   /** Sechs Ziffern sind schnell durchprobiert, deshalb zählt jeder falsche Code. */
   const withCode = <T>(request: FastifyRequest, use: () => T): T => {
@@ -71,13 +77,19 @@ export function addPlayerRoutes(app: FastifyInstance, options: PlayerRouteOption
 
   app.post('/api/join', (request): JoinResult => {
     const wanted = parseInput(joinRequestSchema, request.body);
+    if (!joins.take(networkOf(request.ip))) {
+      throw new HttpError(429, 'Von deinem Anschluss kamen sehr viele Beitritte. Warte eine Minute.');
+    }
     return withCode(request, () => hub.join(wanted, isHost(request)));
   });
 
-  const accessOf = (request: FastifyRequest) => {
+  const accessOf = (request: FastifyRequest, cost = 1) => {
     const key = /^Bearer ([\w-]+)$/.exec(request.headers.authorization ?? '')?.[1];
     const found = key ? hub.find(key) : null;
     if (!found) throw new HttpError(403, 'Diesen Zugang gibt es nicht mehr.');
+    if (!found.game.admits(found.player, cost)) {
+      throw new HttpError(429, 'Das war sehr viel auf einmal. Warte eine Minute.');
+    }
     return found;
   };
 
@@ -164,7 +176,7 @@ export function addPlayerRoutes(app: FastifyInstance, options: PlayerRouteOption
 
   app.post('/api/play/push/test', async (request): Promise<{ error: string | null }> => {
     const { endpoint } = parseInput(deviceSchema, request.body);
-    const { game, player } = accessOf(request);
+    const { game, player } = accessOf(request, PUSH_TEST_COST);
     return { error: await hub.notifier.test(game.id, player, endpoint) };
   });
 

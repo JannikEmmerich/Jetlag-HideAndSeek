@@ -1,10 +1,12 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, test } from 'vitest';
+import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest';
+import { WebSocket } from 'ws';
 import {
   elapsed,
   gameTimeIn,
+  PROTOCOL_VERSION,
   type GameList,
   type JoinInfo,
   type Region,
@@ -158,10 +160,14 @@ describe('Verbindung', () => {
     const nonsense = await Phone.dial(server);
     nonsense.send('kein JSON');
     await nonsense.closed;
+    const incomplete = await Phone.dial(server);
+    incomplete.send('{"t":"do","id":"a"}');
+    await incomplete.closed;
     const silent = await Phone.dial(server);
     time.advance(10_000);
     await silent.closed;
-    expect([early, nonsense, silent].flatMap((p) => p.received)).toEqual([]);
+    const all = [early, nonsense, incomplete, silent];
+    expect(all.flatMap((p) => p.received)).toEqual([]);
   });
 
   test('in der Lobby ist zu sehen, wer gerade da ist', async () => {
@@ -184,6 +190,87 @@ describe('Verbindung', () => {
     const path = `/api/play/region/${anna.view.map.region}`;
     expect((await server.fetch(path, { key: keys.anna })).status).toBe(200);
     expect((await server.fetch(path, { key: keys.ben })).status).toBe(403);
+  });
+});
+
+describe('Überlastung', () => {
+  /** Kein Handy schickt je so viel auf einmal. */
+  function flood(phone: Phone): void {
+    for (let i = 0; i < 1000; i++) {
+      const action = { type: 'rename', name: `Ben ${i}` } as const;
+      phone.send({ t: 'do', id: `flut-${i}`, madeAt: time.now(), action });
+    }
+  }
+  const actionsOf = (player: string) =>
+    server.db.prepare('SELECT count(*) FROM game_actions WHERE player = ?').pluck().get(player);
+
+  test('wer den Server mit Aktionen überschüttet, wird getrennt, die anderen spielen weiter', async () => {
+    const { keys, anna, ben } = await lobby();
+    flood(ben);
+    await ben.closed;
+    expect(actionsOf('p2')).toBeLessThanOrEqual(500);
+    expect(await anna.do({ type: 'startRound', team: 't2' })).toBeNull();
+
+    // Kein Abschied für immer: Nach einer Weile geht es ganz normal weiter.
+    expect(ben.goodbye).toBeNull();
+    await server.pass(MINUTE);
+    const back = await server.connect(keys.ben);
+    expect(await back.do({ type: 'pause' })).toBeNull();
+  });
+
+  test('alle Verbindungen und Anfragen einer Person zählen zusammen', async () => {
+    const { keys, ben, cem } = await lobby();
+    const access = async (key: string) => (await server.fetch('/api/play/access', { key })).status;
+    expect(await access(keys.ben)).toBe(200);
+    flood(ben);
+    await ben.closed;
+    expect(await access(keys.ben)).toBe(429);
+    const again = await Phone.dial(server);
+    again.send({ t: 'hello', version: PROTOCOL_VERSION, key: keys.ben });
+    await again.closed;
+    expect(again.received).toEqual([]);
+
+    expect(await access(keys.cem)).toBe(200);
+    expect(await cem.do({ type: 'rename', name: 'Cemal' })).toBeNull();
+  });
+
+  test('große Nachrichten zählen mehr', async () => {
+    const { ben } = await lobby();
+    const stations = Array.from({ length: 5000 }, (_, i) => `n${10 ** 10 + i}`);
+    for (let i = 0; i < 20; i++) {
+      const action = { type: 'markStations', round: 1, stations, excluded: true } as const;
+      ben.send({ t: 'do', id: `groß-${i}`, madeAt: time.now(), action });
+    }
+    await ben.closed;
+    expect(actionsOf('p2')).toBeLessThan(10);
+  });
+
+  test('öffnet jemand zu viele Verbindungen, endet die älteste', async () => {
+    const { keys, ben, cem } = await lobby();
+    const more = [];
+    for (let i = 0; i < 5; i++) more.push(await server.connect(keys.ben));
+    await ben.closed;
+    expect([...more, cem].map((phone) => phone.isOpen)).toEqual(Array(6).fill(true));
+  });
+
+  test('liest ein Handy nichts mehr, sammelt der Server nicht endlos Nachrichten dafür', async () => {
+    const { anna, ben } = await lobby();
+    const waiting = vi.spyOn(WebSocket.prototype, 'bufferedAmount', 'get');
+    onTestFinished(() => waiting.mockRestore());
+    waiting.mockReturnValue(5 * 1024 * 1024);
+    anna.send({ t: 'do', id: 'a', madeAt: time.now(), action: { type: 'rename', name: 'Anne' } });
+    await ben.closed;
+    expect(ben.goodbye).toBeNull();
+  });
+
+  test('ständiges Beitreten wird gebremst', async () => {
+    const { code } = await server.createGame();
+    const attempt = async () =>
+      (await server.fetch('/api/join', { body: { code, name: 'Anna', team: { id: 't1' } } })).status;
+    for (let i = 0; i < 100; i++) expect(await attempt()).toBe(409);
+    expect(await attempt()).toBe(429);
+    time.advance(MINUTE);
+    expect(await attempt()).toBe(409);
   });
 });
 
