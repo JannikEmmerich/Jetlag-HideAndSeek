@@ -48,6 +48,9 @@ async function start(...options: string[]): Promise<void> {
     expect((await visitor.get('https://localhost/api/info')).ok()).toBe(true);
   }).toPass({ timeout: 20_000 });
   await visitor.dispose();
+  // Mit neuen Containern bekommt auch dieser Rechner IPv6-Adressen. Sie gelten erst nach ein bis
+  // zwei Sekunden, und in dem Moment bricht Chromium alles ab, was es gerade lädt.
+  await new Promise((resolve) => setTimeout(resolve, 3_000));
 }
 
 async function phone(browser: Browser, options = {}) {
