@@ -73,10 +73,19 @@ describe('Speichern', () => {
     expect(names.sort()).toEqual(['Bahnhof', 'Busbahnhof', 'Dorfanger', 'Friedhof']);
   });
 
-  test('gelöscht ist weg', async () => {
+  test('laden es viele gleichzeitig, liegt es trotzdem nur einmal im Speicher', async () => {
     const store = new RegionStore(openDb(':memory:'));
     const { id } = await store.add(tinyRegion());
+    const first = store.packedData(id);
+    expect(store.packedData(id)).toBe(first);
+  });
+
+  test('gelöscht ist weg, auch wenn es noch jemand lädt', async () => {
+    const store = new RegionStore(openDb(':memory:'));
+    const { id } = await store.add(tinyRegion());
+    const loading = store.packedData(id);
     store.remove(id);
+    expect(loading.length).toBeGreaterThan(0);
     expect(store.list()).toEqual([]);
     for (const action of [() => store.get(id), () => store.packedData(id), () => store.remove(id), () => store.rename(id, 'x')]) {
       expect(action).toThrow('Dieses Spielgebiet gibt es nicht mehr.');

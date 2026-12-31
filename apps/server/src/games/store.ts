@@ -1,6 +1,7 @@
 import type { FinishedGame, PlayerPosition, RecordedEvent, RegionEdits } from '@app/spiel';
 import type { Db } from '../db.ts';
 import type { Recipient } from '../push.ts';
+import { SharedData } from '../shared-data.ts';
 
 /**
  * Spiele in der Datenbank: Ereignisse, erledigte Aktionen, Zugänge, Standorte, Fotos und
@@ -38,6 +39,7 @@ const MAX_DEVICES = 5;
 
 export class GameStore {
   private readonly db: Db;
+  private readonly photos = new SharedData();
   /** Seit dem letzten Aufräumen wurde etwas gelöscht. */
   private dirty = false;
 
@@ -146,10 +148,8 @@ export class GameStore {
   }
 
   photo(id: string): Buffer | null {
-    const row = this.db.prepare('SELECT data FROM photos WHERE id = ?').get(id) as
-      | { data: Buffer }
-      | undefined;
-    return row?.data ?? null;
+    const select = this.db.prepare('SELECT data FROM photos WHERE id = ?').pluck();
+    return this.photos.get(id, () => (select.get(id) as Buffer | undefined) ?? null);
   }
 
   addPhoto(game: string, { id, data }: Photo): void {
@@ -157,6 +157,7 @@ export class GameStore {
   }
 
   removePhoto(id: string): void {
+    this.photos.forget(id);
     this.delete('DELETE FROM photos WHERE id = ?', id);
   }
 
