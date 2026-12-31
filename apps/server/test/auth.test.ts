@@ -1,4 +1,5 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test } from 'vitest';
@@ -55,12 +56,42 @@ test('nach einem Neustart bleibt man angemeldet, mit neuem Passwort nicht', () =
   expect(new HostAuth(db, 'neues-passwort').isValid(token)).toBe(false);
 });
 
-test('in der Datenbank steht weder das Passwort noch der Sitzungsschlüssel', () => {
+/** Damit ließe sich zu Hause in Ruhe ausprobieren, welches Passwort passt. */
+const checksum = createHash('sha256').update('geheim-genug').digest('hex');
+
+test('aus der Datenbank lassen sich weder Passwort noch Sitzungsschlüssel erraten', () => {
   const db = openDb(':memory:');
   const token = new HostAuth(db, 'geheim-genug').login('geheim-genug', '1.1.1.1')!;
   const stored = JSON.stringify(db.prepare('SELECT * FROM host_sessions').all());
-  expect(stored).not.toContain(token);
-  expect(stored).not.toContain('geheim-genug');
+  for (const secret of [token, 'geheim-genug', checksum]) expect(stored).not.toContain(secret);
+});
+
+test('aus einer älteren Datenbank verschwindet die Prüfsumme des Passworts', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'db-'));
+  const path = join(directory, 'spiel.db');
+  try {
+    const old = openDb(path);
+    old.exec(`
+      DROP TABLE host_sessions;
+      CREATE TABLE host_sessions (
+        token_hash TEXT PRIMARY KEY,
+        password_hash TEXT NOT NULL,
+        expires_at INTEGER NOT NULL
+      ) STRICT;
+      INSERT INTO host_sessions VALUES ('abc', '${checksum}', ${Date.now() + 60 * MINUTE});
+      PRAGMA user_version = 4;
+    `);
+    old.close();
+    expect(readFileSync(path).includes(checksum)).toBe(true);
+
+    const db = openDb(path);
+    const auth = new HostAuth(db, 'geheim-genug');
+    expect(auth.isValid(auth.login('geheim-genug', '1.1.1.1')!)).toBe(true);
+    db.close();
+    expect(readFileSync(path).includes(checksum)).toBe(false);
+  } finally {
+    rmSync(directory, { recursive: true });
+  }
 });
 
 test('eine Datenbank aus einer neueren Version wird nicht angefasst', () => {

@@ -98,6 +98,11 @@ const MIGRATIONS = [
     results TEXT NOT NULL
   ) STRICT;
   `,
+  `
+  -- Aus der Prüfsumme des Passworts ließ sich ein einfaches Passwort erraten.
+  DELETE FROM host_sessions;
+  ALTER TABLE host_sessions DROP COLUMN password_hash;
+  `,
 ];
 
 /** `source`: Pfad der Datei oder ihr Inhalt. Der Inhalt bleibt im Arbeitsspeicher. */
