@@ -24,6 +24,8 @@ const TTL_S = 30 * 60;
 const TIMEOUT_MS = 10_000;
 /** Ein Ausweis gilt zwölf Stunden. Apple will ihn nicht öfter als jede Stunde neu sehen. */
 const PASS_MS = 6 * 60 * 60_000;
+/** So viele Ausweise merkt sich der Server. Mit erfundenen Adressen gäbe es endlos viele. */
+const MAX_PASSES = 100;
 
 export function isPushService(endpoint: string): boolean {
   const { protocol, hostname, port } = new URL(endpoint);
@@ -113,6 +115,7 @@ export class PushSender {
     const key = `${service} ${contact}`;
     const known = this.passes.get(key);
     if (known && known.until > now) return known.value;
+    if (this.passes.size >= MAX_PASSES) this.passes.clear();
     const { Authorization: value } = getVapidHeaders(
       service,
       contact,

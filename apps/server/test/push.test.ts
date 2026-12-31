@@ -5,8 +5,15 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import type { AppInfo, LonLat } from '@app/spiel';
-import { isPushService, post } from '../src/push.ts';
-import { GameServer, HOUR, MINUTE } from '../../../tests/helpers/game-server.ts';
+import { openDb } from '../src/db.ts';
+import { isPushService, post, PushSender } from '../src/push.ts';
+import {
+  GameServer,
+  HOUR,
+  ManualTime,
+  MINUTE,
+  repeatableRandom,
+} from '../../../tests/helpers/game-server.ts';
 import { PushDevice } from '../../../tests/helpers/push.ts';
 
 let directory: string;
@@ -209,6 +216,31 @@ describe('Zustellen', () => {
     // Apple nimmt nur Ausweise an, die höchstens einen Tag gelten und nicht ständig wechseln.
     expect((claims.exp as number) - Date.now() / 1000).toBeLessThan(24 * 3600);
     expect(second.Authorization).toBe(first.Authorization);
+  });
+
+  test('der Server merkt sich nicht für jede erfundene Adresse einen Ausweis', async () => {
+    const passes: string[] = [];
+    const sender = new PushSender({
+      db: openDb(':memory:'),
+      time: new ManualTime(),
+      random: repeatableRandom(),
+      post: async (_url, { headers }) => {
+        passes.push(headers.Authorization);
+        return 201;
+      },
+    });
+    const { keys } = new PushDevice('https://echt.notify.windows.com/w').target;
+    const send = (service: string) => {
+      const endpoint = `https://${service}.notify.windows.com/w`;
+      const recipient = { endpoint, keys, contact: 'https://spiel.example' };
+      return sender.send(recipient, { title: 'Pause', body: '', tag: 'pause' });
+    };
+    await send('echt');
+    await send('echt');
+    for (let i = 0; i < 100; i++) await send(`erfunden-${i}`);
+    await send('echt');
+    expect(passes[1]).toBe(passes[0]);
+    expect(passes.at(-1)).not.toBe(passes[0]);
   });
 
   test('die fertige Anfrage geht unverändert raus', async () => {
