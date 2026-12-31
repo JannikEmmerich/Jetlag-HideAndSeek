@@ -11,6 +11,12 @@ export default defineConfig({
     },
   ],
   server: { proxy: { '/api': { target: `http://localhost:${process.env.PORT || 3000}`, ws: true } } },
-  // MapLibre allein ist gut 1 MB groß und lädt erst mit der ersten Karte.
-  build: { target: 'es2022', chunkSizeWarningLimit: 1600 },
+  build: {
+    target: 'es2022',
+    // MapLibre allein ist gut 1 MB groß und lädt erst mit der ersten Karte.
+    chunkSizeWarningLimit: 1600,
+    // Reißt so ein Vorabladen ab, merkt sich Safari das, und auch neu laden hilft nicht mehr:
+    // https://bugs.webkit.org/show_bug.cgi?id=270357
+    modulePreload: false,
+  },
 });

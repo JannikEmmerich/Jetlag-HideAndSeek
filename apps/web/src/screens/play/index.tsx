@@ -12,9 +12,10 @@ import { useOwnPosition } from '../../game/own-position.ts';
 import { clearNotifications, renewPush } from '../../game/push.ts';
 import { RemoteBoard } from '../../game/remote-board.ts';
 import { api } from '../../lib/api.ts';
+import { loadPart, reloadPage } from '../../lib/load-part.ts';
 import { isInstalled, isIos } from '../../lib/platform.ts';
 import { Link, navigate } from '../../lib/router.tsx';
-import { deviceStorage, windowStorage } from '../../lib/storage.ts';
+import { deviceStorage } from '../../lib/storage.ts';
 import { Button, IconButton, Loading, Notice } from '../../ui/controls.tsx';
 import { Header, Page } from '../../ui/page.tsx';
 import { Lobby } from './lobby.tsx';
@@ -23,7 +24,7 @@ import { Waiting } from './waiting.tsx';
 import { WhoseLink } from './whose-link.tsx';
 
 const loadRound = () => import('./round.tsx');
-const Round = lazy(loadRound);
+const Round = lazy(() => loadPart(loadRound));
 
 /** Das laufende Spiel dieses Geräts, von der Lobby bis zum Ende der Runde */
 export function PlayScreen({ info, startKey }: { info: AppInfo; startKey?: string }) {
@@ -194,20 +195,11 @@ function Connecting() {
   );
 }
 
-const RELOADED = 'neu-geladen';
-const RELOAD_PAUSE_MS = 60_000;
-
 function Ended({ reason, accessKey }: { reason: 'unknown' | 'outdated'; accessKey: string }) {
   useEffect(() => {
-    if (reason === 'unknown') {
-      forgetAccess(accessKey);
-      return;
-    }
+    if (reason === 'unknown') forgetAccess(accessKey);
     // Der Server ist neuer als diese Seite. Einmal neu laden behebt das meistens.
-    const last = Number(windowStorage.getItem(RELOADED) ?? 0);
-    if (Date.now() - last < RELOAD_PAUSE_MS) return;
-    windowStorage.setItem(RELOADED, String(Date.now()));
-    window.location.reload();
+    else reloadPage();
   }, [reason, accessKey]);
 
   return (

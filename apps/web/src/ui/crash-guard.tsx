@@ -3,8 +3,8 @@ import { Button, Notice } from './controls.tsx';
 import { Page } from './page.tsx';
 
 /**
- * Zeigt nach einem Fehler in der Oberfläche einen Ausweg statt einer leeren Seite. Das
- * passiert auch, wenn der Server neu ist und eine Datei der alten App nicht mehr hat.
+ * Zeigt nach einem Fehler in der Oberfläche einen Ausweg statt einer leeren Seite. Das passiert
+ * auch, wenn ein Teil der App nicht ankommt und load-part.ts sich nicht zu helfen weiß.
  */
 export class CrashGuard extends Component<{ children: ReactNode }, { crashed: boolean }> {
   override state = { crashed: false };
