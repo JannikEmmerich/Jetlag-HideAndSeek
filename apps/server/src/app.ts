@@ -23,7 +23,7 @@ import {
 } from '@app/spiel';
 import { HostAuth } from './auth.ts';
 import type { Db } from './db.ts';
-import type { Env } from './env.ts';
+import { OWN_NETWORK, type Env } from './env.ts';
 import { GameHub } from './games/hub.ts';
 import { addHostRoutes, addPlayerRoutes } from './games/routes.ts';
 import { acceptSockets } from './games/sockets.ts';
@@ -56,14 +56,14 @@ const HALF_YEAR_S = 180 * 86_400;
 const MAX_UPLOAD_BYTES = 60 * 1024 * 1024;
 
 /**
- * Nur ein Proxy in diesen Netzen darf die Adresse der Mitspielenden weitergeben. Mit IPv6 hat
- * auch das Netz von Docker manchmal öffentliche Adressen, also zählen die eigenen Netze dazu.
+ * Nur diesen glaubt die App, von welcher Adresse jemand kommt. Alle anderen könnten sich bei
+ * jedem falschen Passwort eine neue ausdenken und so der Sperre entgehen.
  */
-function proxyNetworks(): string[] {
+function trustedProxies(proxies: string[]): string[] {
   const own = Object.values(networkInterfaces())
     .flatMap((entries) => entries ?? [])
-    .flatMap(({ family, cidr }) => (family === 'IPv6' && cidr ? [cidr] : []));
-  return ['loopback', 'linklocal', 'uniquelocal', ...own];
+    .flatMap(({ cidr }) => cidr ?? []);
+  return ['loopback', ...proxies.flatMap((proxy) => (proxy === OWN_NETWORK ? own : proxy))];
 }
 
 export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
@@ -74,7 +74,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   const app = Fastify({
     logger: options.logger ? { level: 'warn' } : false,
     bodyLimit: 20 * 1024 * 1024,
-    trustProxy: proxyNetworks(),
+    trustProxy: trustedProxies(env.proxies),
     // Browser halten Verbindungen auf Vorrat offen. Darauf soll das Beenden nicht warten.
     forceCloseConnections: true,
   });
@@ -129,7 +129,14 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
     "frame-ancestors 'none'",
   ].join('; ');
 
+  let hinted = false;
   app.addHook('onRequest', async (request, reply) => {
+    // Glaubt die App dem Absender, steht hinter dessen Adresse noch die weitergereichte.
+    if (!hinted && request.headers['x-forwarded-for'] && request.ips?.length === 1) {
+      hinted = true;
+      const from = request.ip.replace('::ffff:', '');
+      app.log.warn(`Ist ${from} dein Reverse Proxy? Dann trag PROXY_ADRESSE=${from} in .env ein.`);
+    }
     // Ohne HTTPS gibt es kein GPS. Caddy leitet selbst um, der Tunnel von Cloudflare nicht.
     if (request.headers['x-forwarded-proto'] === 'http') {
       return reply.redirect(`https://${request.headers.host}${request.url}`, 308);

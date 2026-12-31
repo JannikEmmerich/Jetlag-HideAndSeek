@@ -159,7 +159,13 @@ describe('Umgebungsvariablen', () => {
       userAgent: DEFAULT_USER_AGENT,
       overpassUrl: 'https://overpass-api.de/api/interpreter',
       mapStyle: 'https://tiles.openfreemap.org/styles/liberty',
+      proxies: [],
     });
+  });
+
+  test('mehrere Proxys, einzeln oder als ganzes Netz', () => {
+    const { proxies } = readEnv({ ...password, PROXY_ADRESSE: 'eigenes-netz, 10.0.0.7,fd00::/8' });
+    expect(proxies).toEqual(['eigenes-netz', '10.0.0.7', 'fd00::/8']);
   });
 
   test('leere Einträge zählen als nicht gesetzt', () => {
@@ -193,6 +199,7 @@ describe('Umgebungsvariablen', () => {
     ['falsche Adresse', { ...password, OVERPASS_URL: 'overpass-api.de' }, /OVERPASS_URL muss mit http/],
     ['gefährliche Adresse', { ...password, NOMINATIM_URL: 'file:///etc/passwd' }, /NOMINATIM_URL muss mit http/],
     ['Umlaut im User-Agent', { ...password, USER_AGENT: 'Versteckspiel für uns' }, /USER_AGENT darf keine Umlaute/],
+    ['Name statt Adresse', { ...password, PROXY_ADRESSE: 'proxy.local' }, /^PROXY_ADRESSE braucht Adressen wie 192\.168\.1\.10/],
   ])('%s', (_name, source, message) => {
     expect(() => readEnv(source)).toThrow(message);
   });

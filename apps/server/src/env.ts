@@ -14,7 +14,17 @@ export interface Env {
   nominatimUrl: string | null;
   userAgent: string;
   mapStyle: string;
+  /** Adressen und Netze von Proxys, die sagen dürfen, wer da kommt, oder OWN_NETWORK */
+  proxies: string[];
 }
+
+/** Steht für alle Netze, in denen dieser Rechner ist. In Docker sind das die des Containers. */
+export const OWN_NETWORK = 'eigenes-netz';
+
+const proxy = z.union(
+  [z.literal(OWN_NETWORK), z.ipv4(), z.ipv6(), z.cidrv4(), z.cidrv6()],
+  'braucht Adressen wie 192.168.1.10 oder 10.0.0.0/8, getrennt durch Kommas',
+);
 
 const httpUrl = z.url({ protocol: /^https?$/, error: 'muss mit http:// oder https:// beginnen' });
 
@@ -32,6 +42,11 @@ const envSchema = z.object({
     .regex(/^[\x20-\x7e]+$/, 'darf keine Umlaute oder Sonderzeichen enthalten')
     .default(DEFAULT_USER_AGENT),
   KARTENSTIL_URL: httpUrl.default('https://tiles.openfreemap.org/styles/liberty'),
+  PROXY_ADRESSE: z
+    .string()
+    .transform((list) => list.split(',').map((entry) => entry.trim()))
+    .pipe(z.array(proxy))
+    .default([]),
 });
 
 export class EnvError extends Error {
@@ -57,6 +72,7 @@ export function readEnv(source: NodeJS.ProcessEnv = process.env): Env {
     nominatimUrl: e.NOMINATIM_URL ?? null,
     userAgent: e.USER_AGENT,
     mapStyle: e.KARTENSTIL_URL,
+    proxies: e.PROXY_ADRESSE,
   };
 }
 
