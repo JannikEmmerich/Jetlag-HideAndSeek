@@ -12,7 +12,8 @@ async function main(): Promise<void> {
   loadEnvFile();
   const env = readEnv();
   const config = loadConfig(env.configDir);
-  mkdirSync(env.dataDir, { recursive: true });
+  // Darin stehen Standorte. Andere Benutzer dieses Rechners gehen sie nichts an.
+  mkdirSync(env.dataDir, { recursive: true, mode: 0o700 });
   const db = openDb(join(env.dataDir, 'spiel.db'));
 
   // Gebaut liegt diese Datei in apps/server/dist, in der Entwicklung in apps/server/src.

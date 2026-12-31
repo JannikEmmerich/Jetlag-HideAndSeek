@@ -1,10 +1,12 @@
-import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { Db } from './db.ts';
 import { FailureLimit } from './failure-limit.ts';
 
 /**
  * Anmeldung des Hosts mit dem Passwort aus HOST_PASSWORT. Mitspielende brauchen
- * keine Anmeldung. Gespeichert wird nur der Hash des Sitzungsschlüssels.
+ * keine Anmeldung. Gespeichert wird je Sitzung nur eine Prüfsumme aus ihrem Schlüssel und dem
+ * Passwort. Mit einem neuen Passwort gilt sie nicht mehr, und ohne den Schlüssel lässt sich
+ * daran auch kein Passwort ausprobieren.
  */
 
 const SESSION_DAYS = 30;
@@ -23,11 +25,7 @@ export class HostAuth {
     this.passwordHash = sha256(password);
     this.now = now;
     this.failures = new FailureLimit(MAX_FAILURES, now);
-    // Mit einem neuen Passwort gelten alte Anmeldungen nicht mehr.
-    db.prepare('DELETE FROM host_sessions WHERE password_hash <> ? OR expires_at < ?').run(
-      this.passwordHash.toString('hex'),
-      now(),
-    );
+    db.prepare('DELETE FROM host_sessions WHERE expires_at < ?').run(now());
   }
 
   /** true, wenn von dieser Adresse zuletzt zu viele falsche Passwörter kamen */
@@ -44,12 +42,8 @@ export class HostAuth {
     this.failures.clear(address);
     const token = randomBytes(32).toString('base64url');
     this.db
-      .prepare('INSERT INTO host_sessions (token_hash, password_hash, expires_at) VALUES (?, ?, ?)')
-      .run(
-        sha256(token).toString('hex'),
-        this.passwordHash.toString('hex'),
-        this.now() + SESSION_DAYS * 86_400_000,
-      );
+      .prepare('INSERT INTO host_sessions (token_hash, expires_at) VALUES (?, ?)')
+      .run(this.sessionHash(token), this.now() + SESSION_DAYS * 86_400_000);
     return token;
   }
 
@@ -57,17 +51,19 @@ export class HostAuth {
     if (!token) return false;
     const row = this.db
       .prepare('SELECT 1 FROM host_sessions WHERE token_hash = ? AND expires_at > ?')
-      .get(sha256(token).toString('hex'), this.now());
+      .get(this.sessionHash(token), this.now());
     return row !== undefined;
   }
 
   logout(token: string): void {
-    this.db
-      .prepare('DELETE FROM host_sessions WHERE token_hash = ?')
-      .run(sha256(token).toString('hex'));
+    this.db.prepare('DELETE FROM host_sessions WHERE token_hash = ?').run(this.sessionHash(token));
   }
 
   get cookieMaxAge(): number {
     return SESSION_DAYS * 86_400;
+  }
+
+  private sessionHash(token: string): string {
+    return createHmac('sha256', this.passwordHash).update(token).digest('hex');
   }
 }
