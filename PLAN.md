@@ -328,11 +328,13 @@ Bezeichner im Code auf Englisch, Oberfläche und Anleitungen auf Deutsch.
 
 **Löschen:** Live-Standorte und Fotos verschwinden schon am Ende der Runde, Standorte spätestens nach 24 Stunden. 24 Stunden nach Spielende werden auch Fragen samt dem Ort, an dem sie gestellt wurden, Haltestellen, Flüche und Push-Adressen gelöscht. Es bleiben Teamnamen und Zeiten. Dazu das Datum und der Name des Gebiets, sonst ließen sich die Ergebnisse nicht zuordnen. Spiele ohne Aktivität enden nach 48 Stunden automatisch, vor der ersten Runde erst nach 14 Tagen, damit die Einladungen früh rausgehen können. Der Host kann ein Spiel auf der Startseite auch sofort löschen. Es verschwindet dann auch auf den anderen Geräten aus „Weiterspielen“.
 
-**Server im Netz:** `compose.yaml` startet die App und je nach `HTTPS_WEG` in `.env` Caddy, den Tunnel von Cloudflare oder keins von beiden. Dann übernimmt ein eigener Reverse Proxy. Das Image baut der Server selbst aus dem Repository, denn ein fertiges bräuchte dort einen zweiten Zugang zu GitHub. `config/` steckt mit im Image, so passen Einstellungen und Code immer zusammen. Die Daten liegen in einem eigenen Speicher von Docker und überstehen jedes Update. Von außen ist der Port der App nie erreichbar. Nur für den eigenen Proxy öffnet sie ihn auf `127.0.0.1`.
+**Server im Netz:** `compose.yaml` startet die App und je nach `HTTPS_WEG` in `.env` Caddy, den Tunnel von Cloudflare oder keins von beiden. Dann übernimmt ein eigener Reverse Proxy. Das Image baut der Server selbst aus dem Repository, denn ein fertiges bräuchte dort einen zweiten Zugang zu GitHub. `config/` steckt mit im Image, so passen Einstellungen und Code immer zusammen. Die Daten liegen in einem eigenen Speicher von Docker und überstehen jedes Update. Von außen ist der Port der App nicht erreichbar. Nur für den eigenen Proxy öffnet sie ihn, auf `127.0.0.1` oder der Adresse aus `BIND_ADRESSE`.
 
-**Hinter dem Proxy:** Wer ohne HTTPS kommt, wird umgeleitet, denn der Tunnel macht das nicht von selbst. Fehlversuche bei Passwort und Spielcode zählen je Anschluss: bei IPv4 je Adresse, bei IPv6 je Block, weil dort jeder seine Adresse ständig wechseln kann.
+**Hinter dem Proxy:** Wer ohne HTTPS kommt, wird umgeleitet, denn der Tunnel macht das nicht von selbst. Danach merkt sich der Browser ein halbes Jahr lang, dass es die App nur mit HTTPS gibt. Fehlversuche bei Passwort und Spielcode zählen je Anschluss: bei IPv4 je Adresse, bei IPv6 je Block, weil dort jeder seine Adresse ständig wechseln kann. Woher jemand kommt, glaubt die App nur einem Proxy auf demselben Rechner, in Docker auch einem im eigenen Netz und sonst dem aus `PROXY_ADRESSE`. Jeder andere könnte sich für jeden Versuch eine neue Adresse ausdenken.
 
-**Ohne IPv4:** Auf deinen Wunsch läuft die App auch dort, wo Docker oder der ganze Server kein IPv4 hat. Sie hört auf beides und startet auch, wenn eins davon fehlt. In einem Netz ohne IPv4 gibt Docker unter `127.0.0.1` nichts frei, deshalb lässt sich die Adresse für den eigenen Proxy mit `BIND_ADRESSE` ändern. `::1` ist nicht die Vorgabe, denn damit startet der Container auf einem Server ohne IPv6 nicht. Mit IPv6 haben Container manchmal öffentliche Adressen. Deshalb glaubt die App einem Proxy auch dann, wer der Besucher ist, wenn er in ihrem eigenen Netz liegt.
+**Überlastung:** Eine einzelne Person soll den Server nicht lahmlegen können, weder von außen noch im Spiel. Große Dateien nimmt er nur vom Host an, von allen anderen nur Fotos bis 5 MB. Er öffnet nur JPEG bis 4 Megapixel und immer eins nach dem anderen. Das Handy verkleinert sie vorher noch stärker. Jede Person kann 500 Nachrichten und Abrufe auf einmal schicken und danach zehn pro Sekunde, mehr als jedes Handy braucht. In eine Runde passen 300 Fragen und 50 Flüche. Gegen einen gezielten Angriff von vielen Rechnern hilft das nicht. Davor schützt am ehesten der Weg über Cloudflare.
+
+**Ohne IPv4:** Auf deinen Wunsch läuft die App auch dort, wo Docker oder der ganze Server kein IPv4 hat. Sie hört auf beides und startet auch, wenn eins davon fehlt. In einem Netz ohne IPv4 gibt Docker unter `127.0.0.1` nichts frei, deshalb lässt sich die Adresse für den eigenen Proxy mit `BIND_ADRESSE` ändern. `::1` ist nicht die Vorgabe, denn damit startet der Container auf einem Server ohne IPv6 nicht. Mit IPv6 haben Container manchmal öffentliche Adressen. Deshalb liest die App beim Start nach, welche Netze ihre eigenen sind.
 
 **Sicherung:** Sie enthält nur Gebiete und Ergebnisse. Laufende Spiele fehlen, sonst lägen Standorte länger als 24 Stunden herum. Beim Wiederherstellen kommt nur dazu, was fehlt.
 
@@ -382,6 +384,17 @@ Bezeichner im Code auf Englisch, Oberfläche und Anleitungen auf Deutsch.
 - **Umfang:** Dockerfile und Compose-Datei, Caddy mit eigener Domain, auf deinen Wunsch auch ein Tunnel über Cloudflare und der Betrieb hinter einem eigenen Reverse Proxy und ohne IPv4, Update, Sicherung, Anleitung vom leeren Mietserver bis zum ersten Spiel.
 - **Tests:** Auf GitHub baut ein Test das Image, startet es mit Caddy und spielt mit zwei Browsern über HTTPS mit GPS. Er tauscht mitten in der Runde beide Container aus und bringt eine Sicherung auf einen leeren Server. Dasselbe läuft dort noch einmal in einem Docker-Netz ohne IPv4. Die Befehle der Anleitung habe ich auf einem frischen Debian 13 durchgespielt, die Installation von Docker auch auf Ubuntu 26.04. Mit der Vorlage für nginx lief eine Runde hinter dem nginx aus Debian 13. Einen Server ganz ohne IPv4 habe ich in einer virtuellen Maschine nachgestellt, mit allen drei Wegen. Nicht prüfen konnte ich ein echtes Zertifikat, die Strecke über Cloudflare, Docker Desktop und Server mit ARM-Prozessor.
 - **Ausprobieren:** Server einrichten, dann die Checkliste für echte Handys draußen: GPS, wach bleiben, Push, Funkloch. Schritt für Schritt steht das in [docs/etappe-5.md](docs/etappe-5.md).
+
+### Nach Etappe 5: Sicherheitsprüfung
+- **Stand:** geprüft und behoben am 31.12.2026, auf deinen Wunsch.
+- **Umfang:** Server, Rollen und Rechte, Fotos, Push, Oberfläche, Import-Skript, Container, GitHub Actions, alle verwendeten Pakete und die Historie des Repositorys.
+- **Behoben:**
+  - Fremde und Mitspielende konnten den Server mit wenig Aufwand überlasten. Was jetzt dagegen hilft, steht in Abschnitt 8 unter „Überlastung“.
+  - Aus demselben Netz ließ sich die Sperre nach falschen Passwörtern und Spielcodes umgehen.
+  - Wer die Datenbank in die Hände bekam, konnte darin ein einfaches Host-Passwort erraten.
+  - Ein Paket hatte eine bekannte Lücke. Hier war sie nicht auszunutzen, es ist trotzdem aktualisiert.
+- **Tests:** Jede Lücke im eigenen Code habe ich zuerst an einem eigenen Server nachgestellt. Zu jeder gibt es einen Test, der vorher fehlschlug.
+- **Bleibt so:** Wer mitspielt, kann weiterhin stören, etwa ständig pausieren oder falsch antworten. Dann hilft nur, diese Person aus dem Spiel zu entfernen.
 
 ### Deine Abnahmekriterien
 
