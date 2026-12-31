@@ -51,7 +51,10 @@ export interface AppOptions {
 }
 
 const HOST_COOKIE = 'host';
+const MINUTE_MS = 60_000;
 const HALF_YEAR_S = 180 * 86_400;
+/** Mehr nimmt der Server nur vom Host an. Sonst könnte ihm jeder den Speicher füllen. */
+const MAX_REQUEST_BYTES = 16 * 1024;
 /** So viel muss auch ein Proxy davor durchlassen, siehe docs/etappe-5.md. */
 const MAX_UPLOAD_BYTES = 60 * 1024 * 1024;
 
@@ -73,7 +76,10 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
 
   const app = Fastify({
     logger: options.logger ? { level: 'warn' } : false,
-    bodyLimit: 20 * 1024 * 1024,
+    bodyLimit: MAX_REQUEST_BYTES,
+    // Wer mittendrin aufhört zu senden oder zu lesen, belegt nicht für immer Speicher.
+    requestTimeout: 10 * MINUTE_MS,
+    connectionTimeout: 5 * MINUTE_MS,
     trustProxy: trustedProxies(env.proxies),
     // Browser halten Verbindungen auf Vorrat offen. Darauf soll das Beenden nicht warten.
     forceCloseConnections: true,
@@ -109,7 +115,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   await app.register(cookie);
   app.addContentTypeParser(
     'application/octet-stream',
-    { parseAs: 'buffer', bodyLimit: MAX_UPLOAD_BYTES },
+    { parseAs: 'buffer' },
     (_request, body, done) => done(null, body),
   );
 
@@ -226,8 +232,11 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   addPlayerRoutes(app, { hub, regions, time, isHost });
   addInstallRoutes(app, options.webDir);
 
-  // Alles Weitere darf nur der Host.
+  // Alles Weitere darf nur der Host, auch große Dateien schicken.
   await app.register(async (host) => {
+    host.addHook('onRoute', (route) => {
+      route.bodyLimit = MAX_UPLOAD_BYTES;
+    });
     host.addHook('onRequest', async (request) => {
       if (!isHost(request)) throw new HttpError(401, 'Bitte melde dich als Host an.');
     });
