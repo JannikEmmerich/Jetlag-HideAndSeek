@@ -37,7 +37,7 @@ export class FailureLimit {
  * Mit IPv6 hat ein Anschluss unzählige Adressen und kann sie ständig wechseln. Die ersten
  * drei Blöcke bleiben dabei gleich, deshalb zählen dort nur sie.
  */
-function networkOf(address: string): string {
+export function networkOf(address: string): string {
   if (address.includes('.')) return address;
   const [a, b = '', c = ''] = address.split('::')[0].split(':');
   return [a, b, c].join(':');

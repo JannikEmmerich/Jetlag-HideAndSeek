@@ -34,6 +34,7 @@ import {
   type ServerMessage,
   type Track,
 } from '@app/spiel';
+import { Allowance } from '../allowance.ts';
 import type { RegionStore } from '../regions.ts';
 import type { Time } from '../time.ts';
 import type { ActionResult, GameStore, Photo, StoredGame } from './store.ts';
@@ -73,6 +74,10 @@ export interface GameParts {
 const NEWS_MS = 10 * 60_000;
 /** Laufen die Suchenden am Rand der Zone hin und her, soll das Handy nicht ständig klingeln. */
 const REMINDER_PAUSE_MS = 5 * 60_000;
+/** So viele Geräte und Tabs einer Person hält der Server gleichzeitig auf dem Laufenden. */
+const MAX_CONNECTIONS = 5;
+/** So viele Kilobyte oder Anfragen darf eine Person auf einmal schicken und so viele auf Dauer. */
+const ALLOWANCE = { most: 500, perSecond: 10 };
 
 /**
  * Ein laufendes Spiel. Es prüft Aktionen, speichert Ereignisse, löst Fristen aus und
@@ -92,6 +97,7 @@ export class Game {
   /** Die letzten Standorte je Person. Nach einem Neustart beginnen sie neu. */
   private readonly tracks = new Map<string, Track>();
   private readonly connections = new Map<Connection, Sent>();
+  private readonly allowance: Allowance;
   /** Das versteckte Team weiß schon, dass die Suchenden da sind. */
   private reminded = false;
   private nextReminder = 0;
@@ -103,6 +109,7 @@ export class Game {
     this.regionId = stored.regionId;
     this.edits = stored.edits;
     this.parts = parts;
+    this.allowance = new Allowance({ ...ALLOWANCE, now: parts.time.now });
     const events = parts.store.events(stored.id);
     this.current = replay(events);
     this.eventCount = events.length;
@@ -128,6 +135,11 @@ export class Game {
     const { player, events } = join(this.current, request);
     this.record(this.now(), events, player, () => onJoined(player));
     this.update();
+  }
+
+  /** Zählt mit, was eine Person schickt. false: Das ist zu viel, es soll nicht mehr zählen. */
+  admits(player: string, amount: number): boolean {
+    return this.allowance.take(player, amount);
   }
 
   /** Führt eine Aktion aus. Das Ergebnis ist null oder die Meldung für das Handy. */
@@ -209,6 +221,11 @@ export class Game {
 
   connect(connection: Connection): void {
     this.catchUp();
+    const others = [...this.connections.keys()].filter((c) => c.player === connection.player);
+    if (others.length >= MAX_CONNECTIONS) {
+      this.connections.delete(others[0]);
+      others[0].close();
+    }
     this.connections.set(connection, { view: '', positions: false });
     this.update();
   }
