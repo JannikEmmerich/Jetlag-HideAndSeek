@@ -16,6 +16,7 @@ import {
 } from '@app/spiel';
 import type { Db } from './db.ts';
 import { HttpError } from './http-error.ts';
+import { SharedData } from './shared-data.ts';
 
 /** Gespeicherte Spielgebiete. Die Importdaten liegen gepackt in der Datenbank. */
 
@@ -39,6 +40,7 @@ export class RegionStore {
   private readonly random: (size: number) => Buffer;
   /** Das zuletzt benutzte steht hinten. */
   private readonly worlds = new Map<string, World>();
+  private readonly packed = new SharedData();
 
   constructor(db: Db, random: (size: number) => Buffer = randomBytes) {
     this.db = db;
@@ -62,11 +64,10 @@ export class RegionStore {
 
   /** Die Importdaten, mit gzip gepackt */
   packedData(id: string): Buffer {
-    const row = this.db.prepare('SELECT data FROM regions WHERE id = ?').get(id) as
-      | { data: Buffer }
-      | undefined;
-    if (!row) throw notFound();
-    return row.data;
+    const select = this.db.prepare('SELECT data FROM regions WHERE id = ?').pluck();
+    const data = this.packed.get(id, () => (select.get(id) as Buffer | undefined) ?? null);
+    if (!data) throw notFound();
+    return data;
   }
 
   /** Einstellungen des Hosts, wie sie gerade sind, mit einer Kennung für diesen Stand */
@@ -144,6 +145,7 @@ export class RegionStore {
       );
     }
     const { changes } = this.db.prepare('DELETE FROM regions WHERE id = ?').run(id);
+    this.packed.forget(id);
     if (changes === 0) throw notFound();
   }
 
