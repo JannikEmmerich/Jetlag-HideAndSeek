@@ -355,6 +355,14 @@ describe('Antworten allgemein', () => {
     expect(headers['cache-control']).toBe('no-store');
   });
 
+  test('wer einmal über HTTPS da war, kommt nicht mehr ohne', async () => {
+    const visit = (headers = {}) => app.inject({ url: '/api/info', headers });
+    const { headers } = await visit({ 'x-forwarded-proto': 'https' });
+    expect(headers['strict-transport-security']).toBe('max-age=15552000');
+    // Im WLAN ohne Proxy gibt es kein HTTPS.
+    expect((await visit()).headers).not.toHaveProperty('strict-transport-security');
+  });
+
   test('unbekannte Adressen und unlesbare Anfragen', async () => {
     expect((await app.inject('/api/gibtsnicht')).json()).toEqual({ message: 'Diese Adresse gibt es nicht.' });
     const response = await app.inject({

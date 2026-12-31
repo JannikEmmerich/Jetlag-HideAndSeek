@@ -51,6 +51,7 @@ export interface AppOptions {
 }
 
 const HOST_COOKIE = 'host';
+const HALF_YEAR_S = 180 * 86_400;
 /** So viel muss auch ein Proxy davor durchlassen, siehe docs/etappe-5.md. */
 const MAX_UPLOAD_BYTES = 60 * 1024 * 1024;
 
@@ -141,6 +142,10 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
       'Permissions-Policy': 'geolocation=(self), camera=(self), microphone=()',
     });
     if (request.url.startsWith('/api/')) reply.header('Cache-Control', 'no-store');
+    if (request.protocol === 'https') {
+      // Danach fragt der Browser gar nicht erst ohne HTTPS an, auch nicht in fremdem WLAN.
+      reply.header('Strict-Transport-Security', `max-age=${HALF_YEAR_S}`);
+    }
     // Fremde Seiten dürfen im Namen des Hosts nichts auslösen.
     const site = request.headers['sec-fetch-site'];
     if (!['GET', 'HEAD'].includes(request.method) && site && site !== 'same-origin') {
