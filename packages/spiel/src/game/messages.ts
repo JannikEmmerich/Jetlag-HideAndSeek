@@ -158,6 +158,9 @@ export const photoRequestSchema = z.discriminatedUnion('type', [
 
 export type PhotoRequest = z.infer<typeof photoRequestSchema>;
 
+/** Ist ein Foto nach dieser Zeit nicht angekommen, gibt das Handy auf und fängt neu an. */
+export const PHOTO_UPLOAD_MS = 90_000;
+
 /** Aktion mit Foto. Dessen Kennung vergibt der Server. */
 export type PhotoAction =
   | { type: 'answer' | 'correct'; round: number; question: string; answer: { photo: string } }

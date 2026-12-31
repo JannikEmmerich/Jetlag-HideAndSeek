@@ -1,16 +1,25 @@
+import { once } from 'node:events';
 import { mkdtempSync, rmSync } from 'node:fs';
+import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import sharp from 'sharp';
-import { afterEach, beforeEach, describe, expect, test } from 'vitest';
-import type { Action, GameList, SeekerView, Topic } from '@app/spiel';
+import { afterEach, beforeEach, describe, expect, onTestFinished, test } from 'vitest';
+import {
+  PHOTO_UPLOAD_MS,
+  type Action,
+  type GameList,
+  type SeekerView,
+  type Topic,
+} from '@app/spiel';
 import {
   GameServer,
   MINUTE,
   type ManualTime,
   type Phone,
 } from '../../../tests/helpers/game-server.ts';
-import { cameraPhoto } from '../../../tests/helpers/photo.ts';
+import { cameraPhoto, paintedOver } from '../../../tests/helpers/photo.ts';
+import { cleanPhoto } from '../src/photos.ts';
 
 let directory: string;
 let server: GameServer;
@@ -219,17 +228,76 @@ describe('Fotos', () => {
     for (const table of tables) expect(stored(table)).toBe(0);
   });
 
-  test('was kein Foto ist, wird erklärt', async () => {
+  test('was kein Foto ist oder den Server überlasten würde, nimmt er nicht an', async () => {
     const { keys, anna } = await searching();
     await ask(anna, TREE);
-    const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9"/>';
-    for (const file of ['kein Bild', svg]) {
-      const answer = await server.sendPhoto(keys.cem, Buffer.from(file));
+    const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9"/>');
+    const png = await sharp({ create: { width: 9, height: 9, channels: 3, background: '#fff' } })
+      .png()
+      .toBuffer();
+    // Winzig als Datei, aber geöffnet belegt es viel Speicher oder kostet viel Zeit.
+    const huge = await sharp({ create: { width: 5000, height: 5000, channels: 3, background: 'red' } })
+      .jpeg()
+      .toBuffer();
+    for (const file of [Buffer.from('kein Bild'), svg, png, huge, await paintedOver(1000)]) {
+      const answer = await server.sendPhoto(keys.cem, file);
       expect(answer.status).toBe(400);
       expect(answer.body).toContain('Dieses Foto lässt sich nicht öffnen.');
     }
-    const huge = await server.sendPhoto(keys.cem, Buffer.alloc(16 * 1024 * 1024));
-    expect(huge.status).toBe(413);
+    const heavy = await server.sendPhoto(keys.cem, Buffer.alloc(6 * 1024 * 1024));
+    expect(heavy.status).toBe(413);
     expect(anna.questions[0].status).toBe('open');
+  });
+
+  test('auch ein Bild, das in vielen Schritten schärfer wird, ist erlaubt', async () => {
+    const { keys, anna } = await searching();
+    await ask(anna, TREE);
+    expect((await server.sendPhoto(keys.cem, await paintedOver(20))).body).toBe('{"error":null}');
+  });
+
+  test('der Server öffnet immer nur eines, das nächste wartet', async () => {
+    const file = await cameraPhoto(HERE);
+    let most = 0;
+    const count = () => {
+      // Ein Bild kann gerade von einem zum anderen wechseln. Die Summe zählte es dann doppelt.
+      const { queue, process } = sharp.counters();
+      most = Math.max(most, queue, process);
+    };
+    sharp.queue.on('change', count);
+    onTestFinished(() => void sharp.queue.off('change', count));
+    const photos = Array.from({ length: 5 }, () => cleanPhoto(file));
+    const broken = cleanPhoto(Buffer.from('kein Bild'));
+    await expect(broken).rejects.toThrow('lässt sich nicht öffnen');
+    await Promise.all([...photos, cleanPhoto(file)]);
+    expect(most).toBe(1);
+  });
+
+  test('wer Fotos anfängt und nicht zu Ende schickt, hält nur sich selbst auf, und das nicht lange', async () => {
+    const { keys, anna } = await searching();
+    await ask(anna, TREE);
+    const file = await cameraPhoto(HERE);
+    const stuck = Array.from({ length: 3 }, () =>
+      request(`${server.url}/api/play/photos?id=a`, {
+        method: 'POST',
+        headers: {
+          authorization: `Bearer ${keys.cem}`,
+          'content-type': 'application/octet-stream',
+          'content-length': file.length,
+          expect: '100-continue',
+        },
+      }),
+    );
+    for (const upload of stuck) upload.on('error', () => {}).flushHeaders();
+    await Promise.all(stuck.map((upload) => once(upload, 'continue')));
+    // Mit 503 versucht es das Handy von selbst noch einmal.
+    expect((await server.sendPhoto(keys.cem, file)).status).toBe(503);
+    expect((await server.sendPhoto(keys.dora, file)).body).toBe('{"error":null}');
+
+    // Reißt die Verbindung im Funkloch, erfährt der Server davon nichts. Das Handy gibt nach
+    // dieser Zeit auf und fängt neu an. Dann darf ihm der alte Versuch nicht im Weg stehen.
+    await server.pass(PHOTO_UPLOAD_MS);
+    await expect
+      .poll(async () => (await server.sendPhoto(keys.cem, file, { type: 'correct' })).status)
+      .toBe(200);
   });
 });

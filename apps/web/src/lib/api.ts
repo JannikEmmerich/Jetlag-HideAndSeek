@@ -1,22 +1,23 @@
-import type {
-  AccessInfo,
-  AppInfo,
-  GameList,
-  ImportRequest,
-  ImportStart,
-  ImportState,
-  JoinInfo,
-  JoinRequest,
-  JoinResult,
-  NewGame,
-  Outline,
-  PhotoRequest,
-  PushTarget,
-  Region,
-  RegionEdits,
-  RegionSummary,
-  SearchHit,
-  SetupInfo,
+import {
+  PHOTO_UPLOAD_MS,
+  type AccessInfo,
+  type AppInfo,
+  type GameList,
+  type ImportRequest,
+  type ImportStart,
+  type ImportState,
+  type JoinInfo,
+  type JoinRequest,
+  type JoinResult,
+  type NewGame,
+  type Outline,
+  type PhotoRequest,
+  type PushTarget,
+  type Region,
+  type RegionEdits,
+  type RegionSummary,
+  type SearchHit,
+  type SetupInfo,
 } from '@app/spiel';
 import { dataUrlToBlob } from './photo.ts';
 
@@ -32,8 +33,6 @@ export class ApiError extends Error {
 }
 
 const LOGGED_OUT = 'app:logged-out';
-/** Im Funkloch meldet der Browser sonst nie, dass ein Foto nicht ankommt. */
-const UPLOAD_TIMEOUT_MS = 90_000;
 
 /** Meldet, wenn der Server die Anmeldung nicht mehr anerkennt. */
 export function onLoggedOut(callback: () => void): () => void {
@@ -131,7 +130,8 @@ export const api = {
       `/api/play/photos?${query.toString()}`,
       dataUrlToBlob(photo),
       key,
-      AbortSignal.timeout(UPLOAD_TIMEOUT_MS),
+      // Im Funkloch meldet der Browser sonst nie, dass ein Foto nicht ankommt.
+      AbortSignal.timeout(PHOTO_UPLOAD_MS),
     );
     return ((await response.json()) as { error: string | null }).error;
   },
