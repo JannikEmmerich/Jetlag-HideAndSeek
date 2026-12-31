@@ -53,7 +53,7 @@ async function start(changes: NodeJS.ProcessEnv = {}): Promise<FastifyInstance> 
     USER_AGENT: 'test-agent/1.0',
     ...changes,
   });
-  return buildApp({ env, config, db: openDb(join(directory, 'spiel.db')) });
+  return buildApp({ env, config, db: openDb(join(directory, 'spiel.db')), passwordCost: 2 });
 }
 
 beforeEach(async () => {

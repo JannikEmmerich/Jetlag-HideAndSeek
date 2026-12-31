@@ -44,10 +44,14 @@ export interface AppOptions {
   /** Gebautes Import-Skript */
   scriptFile?: string;
   logger?: boolean;
-  /** Nur Tests geben Uhr, Zufall und den Weg zu den Push-Diensten selbst vor. */
+  /**
+   * Nur Tests geben Uhr, Zufall und den Weg zu den Push-Diensten selbst vor. Sie starten auch
+   * viele Server und machen sich das Prüfen des Passworts dabei billig, siehe auth.ts.
+   */
   time?: Time;
   random?: (size: number) => Buffer;
   sendPush?: Post;
+  passwordCost?: number;
 }
 
 const HOST_COOKIE = 'host';
@@ -84,7 +88,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
     // Browser halten Verbindungen auf Vorrat offen. Darauf soll das Beenden nicht warten.
     forceCloseConnections: true,
   });
-  const auth = new HostAuth(db, env.hostPassword, time.now);
+  const auth = new HostAuth(db, env.hostPassword, time.now, options.passwordCost);
   const regions = new RegionStore(db, random);
   const imports = new ImportRunner(regions, (message) => app.log.error(message));
   const nominatim = env.nominatimUrl
