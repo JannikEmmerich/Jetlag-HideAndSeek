@@ -408,6 +408,18 @@ describe('Antworten allgemein', () => {
     expect((await visit()).headers).not.toHaveProperty('strict-transport-security');
   });
 
+  test('das gilt auch hinter einem Proxy, den die App nicht kennt', async () => {
+    const { headers } = await app.inject({
+      method: 'POST',
+      url: '/api/login',
+      payload: { password: PASSWORD },
+      headers: { 'x-forwarded-proto': 'https' },
+      remoteAddress: '10.0.0.7',
+    });
+    expect(headers['set-cookie']).toMatch(/; Secure/);
+    expect(headers['strict-transport-security']).toBe('max-age=15552000');
+  });
+
   test('unbekannte Adressen und unlesbare Anfragen', async () => {
     expect((await app.inject('/api/gibtsnicht')).json()).toEqual({ message: 'Diese Adresse gibt es nicht.' });
     const response = await app.inject({
