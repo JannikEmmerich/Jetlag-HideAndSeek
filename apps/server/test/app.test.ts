@@ -361,6 +361,34 @@ describe('Gebiete', () => {
   });
 });
 
+describe('Überlastung', () => {
+  test('große Anfragen nimmt der Server nur vom Host an', async () => {
+    const payload = Buffer.alloc(100 * 1024);
+    for (const url of ['/api/login', '/api/join', '/api/play/push', '/api/gibtsnicht']) {
+      for (const type of ['application/json', 'application/octet-stream']) {
+        const headers = { 'content-type': type };
+        const { statusCode } = await app.inject({ method: 'POST', url, payload, headers });
+        expect(statusCode, `${url} ${type}`).toBe(413);
+      }
+    }
+    const corner = (i: number) => [8.4 + Math.cos(i / 1000) / 100, 49 + Math.sin(i / 1000) / 100];
+    const area = [[[...Array.from({ length: 6000 }, (_, i) => corner(i)), corner(0)]]];
+    const request = { ...CENTRE_REQUEST, area };
+    expect(JSON.stringify(request).length).toBeGreaterThan(200 * 1024);
+    const job = await asHost({ method: 'POST', url: '/api/job', payload: request });
+    expect(job.statusCode).toBe(200);
+  });
+
+  test('wer mittendrin aufhört zu senden oder zu lesen, wird irgendwann getrennt', () => {
+    const { requestTimeout, timeout } = app.server;
+    for (const limit of [requestTimeout, timeout]) {
+      // Ein großes Gebiet darf über eine langsame Leitung dauern.
+      expect(limit).toBeGreaterThanOrEqual(5 * 60_000);
+      expect(limit).toBeLessThanOrEqual(15 * 60_000);
+    }
+  });
+});
+
 describe('Antworten allgemein', () => {
   test('nur der Kartenserver darf eingebunden werden, und er erfährt die Adresse nicht', async () => {
     const { headers } = await app.inject('/api/info');
