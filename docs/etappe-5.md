@@ -291,4 +291,4 @@ Nimm für beide Befehle unter Windows die Eingabeaufforderung. PowerShell besch�
 | C: „Zu viele Versuche“, obwohl ihr euch nicht vertippt habt | Die App hält euch und einen Fremden für denselben Besucher. Entweder fehlt im Proxy `X-Forwarded-For`, oder in `.env` fehlt `PROXY_ADRESSE`. Dann steht die richtige Zeile in `docker compose logs app`. |
 | Kein Standort | Erlaub ihn in den Einstellungen des Browsers für diese Seite, und dem Browser in den Einstellungen des Handys. |
 | `git pull` bricht ab, weil Änderungen verloren gingen | Du hast auf dem Server etwas in `config/` geändert. Leg es mit `git stash` beiseite und hol es nach dem `git pull` mit `git stash pop` zurück. |
-| Passwort vergessen | Trag in `.env` ein neues ein und starte `docker compose up -d`. Wer als Host angemeldet war, meldet sich neu an. |
+| Passwort vergessen, oder jemand anderes kennt es | Trag in `.env` ein neues ein und starte `docker compose up -d`. Damit ist jeder Host abgemeldet und meldet sich neu an. |

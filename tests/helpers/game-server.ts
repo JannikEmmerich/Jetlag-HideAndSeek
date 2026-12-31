@@ -125,7 +125,15 @@ export class GameServer {
     const { time, random, push } = surroundings;
     const db = openDb(join(directory, 'spiel.db'));
     const env = readEnv({ HOST_PASSWORT: PASSWORD, DATEN_ORDNER: directory });
-    const app = await buildApp({ env, config, db, time, random, sendPush: push.post });
+    const app = await buildApp({
+      env,
+      config,
+      db,
+      time,
+      random,
+      sendPush: push.post,
+      passwordCost: 2,
+    });
     await app.listen({ port: 0, host: '127.0.0.1' });
     const server = new GameServer(app, db, directory, surroundings);
     const login = await server.fetch('/api/login', { body: { password: PASSWORD } });

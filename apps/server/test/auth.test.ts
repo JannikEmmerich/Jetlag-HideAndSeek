@@ -4,13 +4,16 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test } from 'vitest';
 import { HostAuth } from '../src/auth.ts';
-import { openDb } from '../src/db.ts';
+import { openDb, type Db } from '../src/db.ts';
 
 const MINUTE = 60_000;
 
+/** Wie nach dem Start des Servers, nur dass er das Passwort hier in einem Augenblick prüft. */
+const start = (db: Db, password: string, now?: () => number) => new HostAuth(db, password, now, 2);
+
 test('Anmelden, abmelden, Ablauf nach 30 Tagen', () => {
   let time = 0;
-  const auth = new HostAuth(openDb(':memory:'), 'geheim-genug', () => time);
+  const auth = start(openDb(':memory:'), 'geheim-genug', () => time);
   expect(auth.isValid(undefined)).toBe(false);
   expect(auth.isValid('ausgedacht')).toBe(false);
   const [a, b] = [auth.login('geheim-genug', '1.1.1.1')!, auth.login('geheim-genug', '1.1.1.1')!];
@@ -24,7 +27,7 @@ test('Anmelden, abmelden, Ablauf nach 30 Tagen', () => {
 
 test('nach zehn falschen Passwörtern ist die Adresse zehn Minuten gesperrt', () => {
   let time = 0;
-  const auth = new HostAuth(openDb(':memory:'), 'geheim-genug', () => time);
+  const auth = start(openDb(':memory:'), 'geheim-genug', () => time);
   for (let i = 0; i < 10; i++) {
     expect(auth.isBlocked('1.1.1.1')).toBe(false);
     expect(auth.login('falsch', '1.1.1.1')).toBeNull();
@@ -37,7 +40,7 @@ test('nach zehn falschen Passwörtern ist die Adresse zehn Minuten gesperrt', ()
 });
 
 test('mit IPv6 hilft es nicht, die Adresse zu wechseln', () => {
-  const auth = new HostAuth(openDb(':memory:'), 'geheim-genug');
+  const auth = start(openDb(':memory:'), 'geheim-genug');
   for (let i = 0; i < 10; i++) auth.login('falsch', `2001:db8:7:${i}::${i}`);
   expect(auth.isBlocked('2001:db8:7:abcd:1:2:3:4')).toBe(true);
   expect(auth.isBlocked('2001:db8:8::1')).toBe(false);
@@ -51,9 +54,11 @@ test('mit IPv6 hilft es nicht, die Adresse zu wechseln', () => {
 
 test('nach einem Neustart bleibt man angemeldet, mit neuem Passwort nicht', () => {
   const db = openDb(':memory:');
-  const token = new HostAuth(db, 'geheim-genug').login('geheim-genug', '1.1.1.1')!;
-  expect(new HostAuth(db, 'geheim-genug').isValid(token)).toBe(true);
-  expect(new HostAuth(db, 'neues-passwort').isValid(token)).toBe(false);
+  const token = start(db, 'geheim-genug').login('geheim-genug', '1.1.1.1')!;
+  expect(start(db, 'geheim-genug').isValid(token)).toBe(true);
+  expect(start(db, 'neues-passwort').isValid(token)).toBe(false);
+  // Sonst käme jemand mit einem kopierten Cookie wieder herein.
+  expect(start(db, 'geheim-genug').isValid(token)).toBe(false);
 });
 
 /** Damit ließe sich zu Hause in Ruhe ausprobieren, welches Passwort passt. */
@@ -61,9 +66,24 @@ const checksum = createHash('sha256').update('geheim-genug').digest('hex');
 
 test('aus der Datenbank lassen sich weder Passwort noch Sitzungsschlüssel erraten', () => {
   const db = openDb(':memory:');
-  const token = new HostAuth(db, 'geheim-genug').login('geheim-genug', '1.1.1.1')!;
-  const stored = JSON.stringify(db.prepare('SELECT * FROM host_sessions').all());
+  const token = start(db, 'geheim-genug').login('geheim-genug', '1.1.1.1')!;
+  const rows = ['host_sessions', 'server_values'].map((table) =>
+    db.prepare(`SELECT * FROM ${table}`).all(),
+  );
+  const stored = JSON.stringify(rows);
   for (const secret of [token, 'geheim-genug', checksum]) expect(stored).not.toContain(secret);
+});
+
+test('an der Datenbank Passwörter auszuprobieren ist mühsam', () => {
+  const [one, other] = [openDb(':memory:'), openDb(':memory:')].map((db) => {
+    const before = performance.now();
+    new HostAuth(db, 'geheim-genug');
+    // So lange braucht auch ein schneller Rechner für jeden Versuch.
+    expect(performance.now() - before).toBeGreaterThan(50);
+    return db.prepare('SELECT value FROM server_values').pluck().get();
+  });
+  // Eine fertige Liste hilft nicht, denn jeder Server speichert etwas anderes.
+  expect(one).not.toBe(other);
 });
 
 test('aus einer älteren Datenbank verschwindet die Prüfsumme des Passworts', () => {
@@ -85,10 +105,11 @@ test('aus einer älteren Datenbank verschwindet die Prüfsumme des Passworts', (
     expect(readFileSync(path).includes(checksum)).toBe(true);
 
     const db = openDb(path);
-    const auth = new HostAuth(db, 'geheim-genug');
+    const auth = start(db, 'geheim-genug');
+    // Auch solange der Server läuft, nicht erst beim Beenden
+    expect(readFileSync(path).includes(checksum)).toBe(false);
     expect(auth.isValid(auth.login('geheim-genug', '1.1.1.1')!)).toBe(true);
     db.close();
-    expect(readFileSync(path).includes(checksum)).toBe(false);
   } finally {
     rmSync(directory, { recursive: true });
   }

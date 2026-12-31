@@ -36,6 +36,7 @@ const build = (changes: NodeJS.ProcessEnv = {}) =>
     config,
     db: openDb(':memory:'),
     webDir: directory,
+    passwordCost: 2,
   });
 
 beforeAll(async () => {
