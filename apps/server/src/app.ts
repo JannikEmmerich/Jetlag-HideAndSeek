@@ -73,6 +73,13 @@ function trustedProxies(proxies: string[]): string[] {
   return ['loopback', ...proxies.flatMap((proxy) => (proxy === OWN_NETWORK ? own : proxy))];
 }
 
+/**
+ * Ob der Browser HTTPS benutzt. Das glaubt die App auch einem Proxy, den sie nicht kennt: Wer
+ * lügt, ändert nur die Antwort an sich selbst.
+ */
+const usesHttps = ({ protocol, headers }: FastifyRequest) =>
+  protocol === 'https' || headers['x-forwarded-proto'] === 'https';
+
 export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   const { env, config, db, time = systemTime, random = randomBytes } = options;
   const extractDir = join(env.dataDir, 'auszuege');
@@ -159,7 +166,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
       'Permissions-Policy': 'geolocation=(self), camera=(self), microphone=()',
     });
     if (request.url.startsWith('/api/')) reply.header('Cache-Control', 'no-store');
-    if (request.protocol === 'https') {
+    if (usesHttps(request)) {
       // Danach fragt der Browser gar nicht erst ohne HTTPS an, auch nicht in fremdem WLAN.
       reply.header('Strict-Transport-Security', `max-age=${HALF_YEAR_S}`);
     }
@@ -220,7 +227,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
       path: '/',
       httpOnly: true,
       sameSite: 'strict',
-      secure: request.protocol === 'https',
+      secure: usesHttps(request),
       maxAge: auth.cookieMaxAge,
     });
     return { ok: true };

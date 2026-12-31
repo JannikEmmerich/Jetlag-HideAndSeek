@@ -149,12 +149,13 @@ test('nach zehn falschen Passwörtern hilft auch eine erfundene Adresse nicht', 
 test('ein eigener Proxy auf dem Server erreicht die App, und sie vertraut ihm', async ({ request }) => {
   const env = { HTTPS_WEG: 'selbst', PORT: '3999' };
   await compose(['up', '--detach', '--wait', '--remove-orphans'], { env });
-  const login = await request.post('http://localhost:3999/api/login', {
-    headers: { 'X-Forwarded-Proto': 'https' },
-    data: { password: PASSWORD },
-  });
-  expect(login.status()).toBe(200);
-  expect(login.headers()['set-cookie']).toContain('Secure');
+  const login = async (visitor: string, password: string) => {
+    const options = { headers: { 'X-Forwarded-For': visitor }, data: { password } };
+    return (await request.post('http://localhost:3999/api/login', options)).status();
+  };
+  for (let i = 0; i < 10; i++) expect(await login('203.0.113.7', `falsch-${i}`)).toBe(401);
+  expect(await login('203.0.113.7', PASSWORD)).toBe(429);
+  expect(await login('203.0.113.8', PASSWORD)).toBe(200);
 });
 
 /** Welche Container jeder Weg startet und welche Ports sie öffnen */

@@ -118,20 +118,16 @@ describe('Adressen', () => {
   ])('wer da kommt, glaubt die App %s', async (_name, env, proxies, others) => {
     const behind = await build(env);
     onTestFinished(() => behind.close());
-    const cookie = async (proxy: string) => {
-      const response = await behind.inject({
-        method: 'POST',
-        url: '/api/login',
-        payload: { password: 'geheim-genug' },
-        headers: { 'x-forwarded-proto': 'https' },
-        remoteAddress: proxy,
-      });
-      return response.headers['set-cookie'];
+    behind.get('/wer', ({ ip }) => ip);
+    const visitor = '198.51.100.9';
+    const caller = async (remoteAddress: string) => {
+      const headers = { 'x-forwarded-for': visitor };
+      return (await behind.inject({ url: '/wer', headers, remoteAddress })).body;
     };
     for (const proxy of ['127.0.0.1', '::1', '::ffff:127.0.0.1', ...proxies]) {
-      expect(await cookie(proxy), proxy).toMatch(/Secure/);
+      expect(await caller(proxy), proxy).toBe(visitor);
     }
-    for (const other of others) expect(await cookie(other), other).not.toMatch(/Secure/);
+    for (const other of others) expect(await caller(other), other).toBe(other);
   });
 
   test('ein Proxy, den die App nicht kennt, steht einmal im Protokoll', async () => {
