@@ -1,6 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import type { AppInfo } from '@app/spiel';
 import { api, messageOf, onLoggedOut } from './lib/api.ts';
+import { loadPart } from './lib/load-part.ts';
 import { navigate, usePath } from './lib/router.tsx';
 import { onNotificationTap } from './lib/service-worker.ts';
 import { deviceStorage, readJson, writeJson } from './lib/storage.ts';
@@ -14,8 +15,8 @@ import { Button, Loading, Notice } from './ui/controls.tsx';
 import { Page } from './ui/page.tsx';
 
 // Die Karte ist groß und wird erst geladen, wenn eine Ansicht sie braucht.
-const NewRegionScreen = lazy(() => import('./screens/new-region.tsx'));
-const ReviewScreen = lazy(() => import('./screens/review/index.tsx'));
+const NewRegionScreen = lazy(() => loadPart(() => import('./screens/new-region.tsx')));
+const ReviewScreen = lazy(() => loadPart(() => import('./screens/review/index.tsx')));
 
 const INFO = 'info';
 

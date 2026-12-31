@@ -11,10 +11,16 @@ import {
 import 'maplibre-gl/dist/maplibre-gl.css';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import { OSM_ATTRIBUTION, type Bbox } from '@app/spiel';
+import { fetchFile } from '../lib/load-part.ts';
 import { loadStyle } from './style.ts';
 
 // MapLibre sucht seinen Worker sonst neben der gebündelten Datei und findet ihn nicht.
 setWorkerUrl(workerUrl);
+/**
+ * Kommt der Worker nicht an, bleibt die Karte leer, und MapLibre versucht es nicht noch einmal.
+ * Deshalb holt ihn die App schon vorher in den Speicher des Browsers.
+ */
+const workerReady = fetchFile(workerUrl);
 
 /** Leerer Hintergrund, falls der Kartendienst nicht antwortet */
 const BLANK_STYLE: StyleSpecification = {
@@ -90,7 +96,7 @@ export function MapView({ styleUrl, bounds, notes, children }: MapViewProps) {
     let current = true;
     let timer: number | undefined;
     const load = async () => {
-      const loaded = await loadStyle(styleUrl);
+      const [loaded] = await Promise.all([loadStyle(styleUrl), workerReady]);
       if (!current) return;
       setStyle(loaded);
       if (!loaded) timer = window.setTimeout(load, RETRY_MS);

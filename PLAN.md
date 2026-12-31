@@ -314,7 +314,7 @@ Bezeichner im Code auf Englisch, Oberfläche und Anleitungen auf Deutsch.
 
 **Timer:** Gespeichert werden nur Zeitpunkte. Fristen, die während eines Server-Ausfalls ablaufen, trägt der Server danach zum richtigen Zeitpunkt nach.
 
-**Funkloch:** Jede Aktion hat eine eindeutige Kennung, der Server ignoriert Doppelte. Antworten, Flüche, „Gefunden“ und die Wahl der Haltestelle warten beliebig lange auf Netz und überstehen auch ein Neuladen. Andere Aktionen wie „Pause“ meldet die App nach 20 Sekunden als gescheitert, viel später würden sie nur überraschen. Nach dem Verbinden kommt der komplette aktuelle Stand. Über HTTPS startet die App auch ganz ohne Netz.
+**Funkloch:** Jede Aktion hat eine eindeutige Kennung, der Server ignoriert Doppelte. Antworten, Flüche, „Gefunden“ und die Wahl der Haltestelle warten beliebig lange auf Netz und überstehen auch ein Neuladen. Andere Aktionen wie „Pause“ meldet die App nach 20 Sekunden als gescheitert, viel später würden sie nur überraschen. Nach dem Verbinden kommt der komplette aktuelle Stand. Reißt die Verbindung ab, während noch Teile der App laden, macht sie danach von selbst weiter. Wenn nötig, lädt sie dafür die Seite neu. Über HTTPS startet die App auch ganz ohne Netz.
 
 **Standort:** Ortung alle 10 Sekunden bei offener App. Vor Frage und Antwort wird bis zu 15 Sekunden neu geortet, ohne alten Zwischenwert. Bei jeder Person steht das Alter der Position. Von Hand geht es per Tipp auf die Karte oder „Ich bin an Haltestelle …“, das hilft im Tunnel.
 

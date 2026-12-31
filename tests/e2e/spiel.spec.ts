@@ -1,4 +1,4 @@
-import { devices, type Page } from '@playwright/test';
+import { devices, type Page, type Route } from '@playwright/test';
 import { expect, LAN_HOST, logIn, test } from '../helpers/app.ts';
 import { deadZone } from '../helpers/dead-zone.ts';
 import {
@@ -297,6 +297,43 @@ test('ein Neustart des Servers unterbricht die Runde nicht', async ({ app, perso
   await button(ben, 'Pause').click();
   await expect(anna.getByText('Pause von Ben.')).toBeVisible();
   await expect(onMap(ben, 'Anna')).toBeVisible();
+});
+
+test('reißt die Verbindung ab, während die Karte lädt, geht es danach von selbst weiter', async ({ person, request }) => {
+  const game = await newGame(request);
+  const anna = await play(await person(), game.anna, 'Anna');
+  const ben = await person();
+  const net = { gone: false };
+  const breakdown = Promise.withResolvers<void>();
+  await ben.route('**/api/info', (route) => (net.gone ? route.abort() : route.continue()));
+  const lost: string[] = [];
+  for (const part of ['round', 'maplibre-gl-worker']) {
+    const lose = async (route: Route) => {
+      await breakdown.promise;
+      lost.push(part);
+      await route.abort();
+    };
+    await ben.route(`**/assets/${part}-*`, lose, { times: 1 });
+  }
+  await play(ben, await game.join('Ben', { name: 'Blau' }), 'Ben');
+  await startRound(anna, 'Blau');
+  const loading = ben.getByText('Karte wird geladen');
+  await expect(loading).toBeVisible();
+
+  net.gone = true;
+  breakdown.resolve();
+  await expect.poll(() => lost).toEqual(['round']);
+  await ben.waitForTimeout(500);
+  await expect(loading).toBeVisible();
+
+  net.gone = false;
+  await hideAt(ben, 'Anger');
+  expect(lost).toEqual(['round', 'maplibre-gl-worker']);
+  // Antippen lässt sich eine Haltestelle nur, wenn die Karte sie auch zeichnet.
+  await expect(async () => {
+    await ben.locator('.map canvas').tap();
+    await expect(ben.locator('.selection')).toContainText('Anger', { timeout: 500 });
+  }).toPass();
 });
 
 test('fehlt nach einem Update ein Teil der App, hilft neu laden', async ({ person, request }) => {
