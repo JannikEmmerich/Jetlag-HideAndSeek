@@ -3,6 +3,7 @@ import { z } from 'zod';
 import {
   joinRequestSchema,
   newGameSchema,
+  PHOTO_UPLOAD_MS,
   photoRequestSchema,
   pushTargetSchema,
   type AccessInfo,
@@ -19,7 +20,10 @@ import type { GameHub } from './hub.ts';
 
 /** So viele falsche Spielcodes sind je Adresse in zehn Minuten erlaubt. */
 const MAX_WRONG_CODES = 20;
-const MAX_PHOTO_BYTES = 15 * 1024 * 1024;
+ /** Das Handy verkleinert Fotos vor dem Schicken. Selbst reines Rauschen bleibt unter 4 MB. */
+const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
+/** So viele Fotos nimmt der Server von einer Person gleichzeitig an. */
+const MAX_UPLOADS = 3;
 
 /** Spiele anlegen und verwalten. Gehört in den Bereich, den nur der Host erreicht. */
 export function addHostRoutes(app: FastifyInstance, hub: GameHub): void {
@@ -105,12 +109,30 @@ export function addPlayerRoutes(app: FastifyInstance, options: PlayerRouteOption
     return mapEdits;
   });
 
+  /** Fotos je Person, die gerade ankommen oder darauf warten, dass der Server sie öffnet */
+  const uploads = new Map<string, number>();
+
   app.post(
     '/api/play/photos',
     {
       bodyLimit: MAX_PHOTO_BYTES,
       // Ohne Zugang soll niemand erst eine große Datei schicken können.
-      onRequest: async (request) => void accessOf(request),
+      onRequest: async (request, reply) => {
+        const { game, player } = accessOf(request);
+        const person = `${game.id}/${player}`;
+        const others = uploads.get(person) ?? 0;
+        // Bei diesem Status versucht es das Handy von selbst noch einmal.
+        if (others >= MAX_UPLOADS) throw new HttpError(503, 'Es sind noch andere Fotos unterwegs.');
+        uploads.set(person, others + 1);
+        // Im Funkloch erfährt der Server nicht, dass das Handy schon aufgegeben hat.
+        const cancelTimeout = time.after(PHOTO_UPLOAD_MS, () => request.raw.destroy());
+        reply.raw.once('close', () => {
+          cancelTimeout();
+          const left = uploads.get(person)! - 1;
+          if (left > 0) uploads.set(person, left);
+          else uploads.delete(person);
+        });
+      },
     },
     async (request): Promise<{ error: string | null }> => {
       const wanted = parseInput(photoRequestSchema, request.query);
