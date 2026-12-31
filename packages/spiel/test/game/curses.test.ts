@@ -65,4 +65,11 @@ describe('Flüche', () => {
     const eva = match.join('Eva', { id: 't2' });
     expect(() => act(eva, { type: 'markCurse', curse: 'c1', done: true })).toThrow('Tritt zuerst');
   });
+
+  test('mehr als 50 gehen in einer Runde nicht', () => {
+    const { cem, act } = searchingMatch();
+    const curse = { type: 'sendCurse', text: 'Halt', minutes: null } as const;
+    for (let i = 0; i < 50; i++) act(cem, curse);
+    expect(() => act(cem, curse)).toThrow('Mehr als 50 Flüche gehen in einer Runde nicht.');
+  });
 });

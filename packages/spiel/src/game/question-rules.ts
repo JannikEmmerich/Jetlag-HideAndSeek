@@ -16,6 +16,7 @@ import {
 } from './require.ts';
 import { RuleError } from './rule-error.ts';
 import type { ActionContext } from './rules.ts';
+import { LIMITS } from './settings.ts';
 import { roleOf, type GameState, type Player, type Round } from './state.ts';
 
 /** Alle Aktionen rund um Fragen */
@@ -130,6 +131,7 @@ function ask(
   requireNoPause(state);
   requireNoClaim(round);
   requireStation(round);
+  requireRoom(round);
   const open = openQuestion(round);
   if (open) {
     const name = state.players.find((p) => p.id === open.by)?.name ?? 'Jemand';
@@ -176,6 +178,7 @@ function drawOther(
   // Die neue Strecke könnte nur fahren, wer gefragt hat.
   const stillSeeks = players.some((p) => p.id === by && p.team && p.team !== round.hidingTeam);
   if (topic.kind === 'thermometer' && !stillSeeks) return null;
+  requireRoom(round);
   const others = choicesOf(topic.kind, settings.questions, world()).filter(
     (other) =>
       !sameTopic(other, topic) &&
@@ -186,6 +189,12 @@ function drawOther(
     throw new RuleError('Es ist keine andere Frage dieser Art mehr übrig.');
   }
   return others[random(others.length)];
+}
+
+function requireRoom({ questions }: Round): void {
+  if (questions.length >= LIMITS.questions) {
+    throw new RuleError(`Mehr als ${LIMITS.questions} Fragen gehen in einer Runde nicht.`);
+  }
 }
 
 function requireFitting(

@@ -83,6 +83,11 @@ export const LIMITS = {
   name: 24,
   players: 60,
   teams: 20,
+  /** So viele gehen höchstens in einer Runde, denn jedes Handy bekommt immer die ganze Runde. */
+  questions: 300,
+  curses: 50,
+  /** Änderungen einer Antwort, die im Verlauf stehen bleiben */
+  corrections: 20,
   /** Zeitraffer im Testmodus */
   speed: 60,
 } as const;

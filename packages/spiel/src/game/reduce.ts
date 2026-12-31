@@ -13,7 +13,7 @@ import {
 import type { RecordedEvent } from './events.ts';
 import { openQuestion, timesAsked, type Question } from './questions.ts';
 import type { Result } from './results.ts';
-import type { GameSettings } from './settings.ts';
+import { LIMITS, type GameSettings } from './settings.ts';
 import type { GameState, Player, Round, Team } from './state.ts';
 
 /** Spielt Ereignisse ab. Gleiche Ereignisse ergeben immer denselben Stand. */
@@ -230,7 +230,7 @@ export function reduce(state: GameState | null, recorded: RecordedEvent): GameSt
           corrections: [
             ...corrections,
             { by: event.by, at, before: topic.kind === 'photo' ? null : answer },
-          ],
+          ].slice(-LIMITS.corrections),
         },
       }));
     case 'stationsMarked':
