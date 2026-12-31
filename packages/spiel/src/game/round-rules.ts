@@ -11,6 +11,7 @@ import {
 } from './require.ts';
 import { RuleError } from './rule-error.ts';
 import type { ActionContext } from './rules.ts';
+import { LIMITS } from './settings.ts';
 import { roleOf, type GameState, type Player, type Round } from './state.ts';
 
 /** Alle Aktionen, die den Verlauf der Runde bestimmen, ohne die Fragen */
@@ -89,6 +90,9 @@ export function decideRound(
       requireSearch(round);
       requireNoPause(state);
       requireNoClaim(round);
+      if (round.curses.length >= LIMITS.curses) {
+        throw new RuleError(`Mehr als ${LIMITS.curses} Flüche gehen in einer Runde nicht.`);
+      }
       const { text, minutes } = action;
       const photo = 'photo' in action ? action.photo : null;
       return [{ type: 'curseSent', by: me.id, text, photo, minutes }];

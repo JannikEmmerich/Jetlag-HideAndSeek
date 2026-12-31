@@ -172,6 +172,16 @@ describe('Frage stellen', () => {
     expect(cluesOf([question])).toEqual([]);
     ask(anna, PARK);
   });
+
+  test('mehr als 300 gehen in einer Runde nicht, auch nicht durch Austauschen', () => {
+    const { match, ben, cem, ask, answer, swap } = searching();
+    const tooMany = 'Mehr als 300 Fragen gehen in einer Runde nicht.';
+    ask(ben, radar(5));
+    while (match.state.round!.questions.length < 300) swap(cem, last(match).id);
+    expect(() => swap(cem, 'q300')).toThrow(tooMany);
+    answer(cem, 'q300', { choice: 'yes' });
+    expect(() => ask(ben, radar(5))).toThrow(tooMany);
+  });
 });
 
 describe('Karten', () => {
@@ -575,6 +585,20 @@ describe('Antwort korrigieren', () => {
     correct(cem, 'q1', { photo: 'zweites' });
     expect(last(match).answer).toEqual({ photo: 'zweites' });
     expect(JSON.stringify(match.view(ben))).not.toContain('erstes');
+  });
+
+  test('nach vielen Änderungen stehen nur die letzten 20 im Verlauf', () => {
+    const { match, ben, cem, ask, answer, correct } = searching();
+    ask(ben, radar(5));
+    answer(cem, 'q1', { choice: 'yes' });
+    for (let i = 0; i < 25; i++) {
+      match.pass(MINUTE);
+      correct(ben, 'q1', { choice: i % 2 === 0 ? 'no' : 'yes' });
+    }
+    const { answer: now, corrections } = last(match);
+    expect(now).toEqual({ choice: 'no' });
+    expect(corrections).toHaveLength(20);
+    expect(corrections.at(-1)).toEqual({ by: ben, at: match.at, before: { choice: 'yes' } });
   });
 
   test('ohne Antwort gibt es nichts zu korrigieren', () => {
